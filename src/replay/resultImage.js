@@ -4,12 +4,11 @@
 import { drawEraser } from '../render/drawEraser.js';
 import { eraserExtent } from '../logic/geometry.js';
 import { loadIcon } from '../ui/icons.js';
-import { T, isJa } from '../i18n.js';
+import { T, LOGO, FONT, isJa } from '../i18n.js';
 
-const LOGO_A = isJa() ? '消しゴム' : 'ERASER ';
-const LOGO_B = isJa() ? 'バトル' : 'BATTLE';
-
-const FONT = '"M PLUS Rounded 1c", sans-serif';
+// 横文字は 2つの あいだに すきま
+const LOGO_A = isJa() || /^[^A-Z]/.test(LOGO.a) ? LOGO.a : `${LOGO.a} `;
+const LOGO_B = LOGO.b;
 const S = 1080;
 
 /**

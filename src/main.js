@@ -35,7 +35,7 @@ import { makeBracket, setWinner, readyMatches, matchOf, isOut, champion, roundNa
 import { runAutoMatchAsync } from './tournament/autoMatch.js';
 import { bracketHTML } from './ui/bracketView.js';
 import { engraveHTML, winBadgeHTML, plateHTML, myPlayerName } from './ui/engraveView.js';
-import { T, LANGS, getLang, setLang, isJa } from './i18n.js';
+import { T, LANGS, getLang, setLang, LOGO, FONT } from './i18n.js';
 
 setupPwa(); // アプリとしてホーム画面に置けるように（オフラインでも動く）
 
@@ -80,7 +80,7 @@ function showSettings() {
   const st = K.getSettings();
   const el = screen(
     `<h2 class="head">${T(`{0} 設定`, ic('gear'))}</h2>
-     <h3 class="set-head">${ic('globe')} 言葉 / Language</h3>
+     <h3 class="set-head">${ic('globe')} ${{ ja: '言葉', es: 'Idioma', zh: '语言' }[getLang()] || 'Language'}${getLang() === 'en' ? '' : ' / Language'}</h3>
      <div class="lang-opts">
        ${LANGS.map((l) => `<button class="sfx-opt ${getLang() === l.id ? 'on' : ''}" data-lang="${l.id}"><b>${l.name}</b></button>`).join('')}
      </div>
@@ -158,10 +158,9 @@ const fontsReady = document.fonts?.ready ?? Promise.resolve();
 const whenFonts = (fn) => fontsReady.then(() => requestAnimationFrame(fn));
 
 // ---------- 1. タイトル ----------
-// ロゴの 文字（英語は 横に 長いので はばを そろえる）
-const LOGO = isJa()
-  ? { a: '消しゴム', b: 'バトル', sb: 98, fa: '', fb: '' }
-  : { a: 'ERASER', b: 'BATTLE', sb: 88, fa: ' textLength="188" lengthAdjust="spacingAndGlyphs"', fb: ' textLength="268" lengthAdjust="spacingAndGlyphs"' };
+// ロゴの 文字（言葉ごとの 中身は i18n.js の LOGO。横に 長い 言葉は はばを そろえる）
+const fit = (w) => (w ? ` textLength="${w}" lengthAdjust="spacingAndGlyphs"` : '');
+const LOGO_V = { ...LOGO, fa: fit(LOGO.la), fb: fit(LOGO.lb), ff: FONT.replace(/"/g, "'") };
 
 function showTitle() {
   const el = screen(
@@ -170,13 +169,13 @@ function showTitle() {
        <canvas class="title-art"></canvas>
        <h1 class="ttl-logo" aria-label="${T(`消しゴムバトル`)}">
          <svg viewBox="0 0 320 172" aria-hidden="true">
-           <g font-family="'M PLUS Rounded 1c', sans-serif" font-weight="800" text-anchor="middle">
-             <text x="164" y="58" font-size="46" fill="#4a90d9" fill-opacity=".5" letter-spacing="2"${LOGO.fa}>${LOGO.a}</text>
-             <text x="166" y="152" font-size="${LOGO.sb}" fill="#ff6b4a" fill-opacity=".62" letter-spacing="2"${LOGO.fb}>${LOGO.b}</text>
+           <g font-family="${LOGO_V.ff}" font-weight="800" text-anchor="middle">
+             <text x="164" y="58" font-size="${LOGO_V.sa}" fill="#4a90d9" fill-opacity=".5" letter-spacing="2"${LOGO_V.fa}>${LOGO_V.a}</text>
+             <text x="166" y="152" font-size="${LOGO_V.sb}" fill="#ff6b4a" fill-opacity=".62" letter-spacing="2"${LOGO_V.fb}>${LOGO_V.b}</text>
              <path d="M42 166 Q70 158 98 166 T154 166 T210 166 T266 166" fill="none" stroke="#ffd65a" stroke-width="9" stroke-linecap="round" opacity=".8" transform="translate(3 2)"/>
              <g filter="url(#kdl-wobble)" stroke="#3a3026" stroke-linejoin="round" stroke-linecap="round">
-               <text x="160" y="54" font-size="46" fill="#fffdf7" stroke-width="2.6" letter-spacing="2" paint-order="stroke"${LOGO.fa}>${LOGO.a}</text>
-               <text x="160" y="146" font-size="${LOGO.sb}" fill="#fffdf7" stroke-width="3.4" letter-spacing="2" paint-order="stroke"${LOGO.fb}>${LOGO.b}</text>
+               <text x="160" y="54" font-size="${LOGO_V.sa}" fill="#fffdf7" stroke-width="2.6" letter-spacing="2" paint-order="stroke"${LOGO_V.fa}>${LOGO_V.a}</text>
+               <text x="160" y="146" font-size="${LOGO_V.sb}" fill="#fffdf7" stroke-width="3.4" letter-spacing="2" paint-order="stroke"${LOGO_V.fb}>${LOGO_V.b}</text>
                <path d="M42 164 Q70 156 98 164 T154 164 T210 164 T266 164" fill="none" stroke-width="2.6"/>
                <path d="M283 74 L293 62 M290 86 L304 80 M286 98 L300 100" fill="none" stroke-width="2.6"/>
                <path d="M30 22 L33 30 L41 31 L35 36 L37 44 L30 40 L23 44 L25 36 L19 31 L27 30 Z" fill="#ffe066" stroke-width="2.2"/>

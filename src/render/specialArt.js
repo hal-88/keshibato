@@ -3,7 +3,7 @@
 // tv はとくせいの見た目（サイコロの目・ブースト中など）。選ぶ画面では undefined のこともある。
 
 import { roundRectPath } from './drawEraser.js';
-import { T } from '../i18n.js';
+import { T, FONT } from '../i18n.js';
 
 const rr = (ctx, x, y, w, h, r) => {
   ctx.beginPath();
@@ -55,7 +55,7 @@ const sparkle = (ctx, x, y, r, color = '#fff') => {
 };
 const text = (ctx, str, x, y, size, color, maxW) => {
   ctx.fillStyle = color;
-  ctx.font = `800 ${size}px "M PLUS Rounded 1c", sans-serif`;
+  ctx.font = `800 ${size}px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(str, x, y, maxW);

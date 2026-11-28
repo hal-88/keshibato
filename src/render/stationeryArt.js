@@ -3,7 +3,7 @@
 // 当たり判定は shape（四角・三角・丸）のまま。絵はその中におさまるように描く。
 
 import { roundRectPath } from './drawEraser.js';
-import { T } from '../i18n.js';
+import { T, FONT } from '../i18n.js';
 
 const rr = (ctx, x, y, w, h, r) => {
   ctx.beginPath();
@@ -192,7 +192,7 @@ export const STATIONERY_ART = {
     ctx.fillStyle = look.label;
     ctx.fillRect(-hl + 10, -hw, w * 0.42, h);
     ctx.fillStyle = '#fff';
-    ctx.font = `800 ${h * 0.42}px "M PLUS Rounded 1c", sans-serif`;
+    ctx.font = `800 ${h * 0.42}px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(T('のり'), -hl + 10 + w * 0.21, 1, w * 0.4);

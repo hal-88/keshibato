@@ -4,6 +4,7 @@ import { eraserExtent } from '../logic/geometry.js';
 import { STATIONERY_ART } from './stationeryArt.js';
 import { ERASER_ART } from './eraserArt.js';
 import { SPECIAL_ART } from './specialArt.js';
+import { FONT } from '../i18n.js';
 
 export function roundRectPath(ctx, x, y, w, h, r) {
   r = Math.max(0, Math.min(r, w / 2, h / 2));
@@ -148,7 +149,7 @@ export function drawEraser(ctx, def, x, y, angle, { scale = 1, alpha = 1, shadow
     if (look.sleeveText) {
       const fs = Math.min(s.w, s.h) * 0.32;
       ctx.fillStyle = look.sleeveTextColor || 'rgba(255,255,255,0.95)';
-      ctx.font = `800 ${fs}px "M PLUS Rounded 1c", sans-serif`;
+      ctx.font = `800 ${fs}px ${FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       if (!long) ctx.rotate(Math.PI / 2);

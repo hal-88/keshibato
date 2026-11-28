@@ -5,7 +5,7 @@
 import { drawEraser, roundRectPath, shapePath, drawKira } from './drawEraser.js';
 import { deskSize, eraserExtent } from '../logic/geometry.js';
 import { drawIcon } from '../ui/icons.js';
-import { T } from '../i18n.js';
+import { T, FONT } from '../i18n.js';
 
 const WORLD_MARGIN = 70; // 机のまわりに見せる床の広さ
 
@@ -905,7 +905,7 @@ export class CanvasRenderer {
     }
     if (b.closing) {
       ctx.fillStyle = 'rgba(80,60,0,0.9)';
-      ctx.font = '800 13px "M PLUS Rounded 1c", sans-serif';
+      ctx.font = `800 13px ${FONT}`;
       ctx.textAlign = 'center';
       ctx.fillText(T('次の番で 閉じる！'), 0, -b.gap / 2 - 10);
     }
@@ -1044,7 +1044,7 @@ export class CanvasRenderer {
     ctx.fill();
     ctx.rotate(-(this.view.rot || 0)); // 画面が 回っていても 文字は まっすぐ
     ctx.fillStyle = 'rgba(160,110,0,0.9)';
-    ctx.font = '800 14px "M PLUS Rounded 1c", sans-serif';
+    ctx.font = `800 14px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.fillText(T('ここから 弾くと パワーアップ'), 0, -r - 8);
     ctx.restore();
@@ -1285,7 +1285,7 @@ export class CanvasRenderer {
       ctx.fill();
     }
     ctx.fillStyle = 'rgba(255,240,180,0.85)';
-    ctx.font = '800 16px "M PLUS Rounded 1c", sans-serif';
+    ctx.font = `800 16px ${FONT}`;
     ctx.textAlign = 'center';
     const by = 70 + Math.sin(now / 300) * 3;
     ctx.fillText(T('停電中…'), this.w / 2 + 12, by);
@@ -1422,7 +1422,7 @@ export class CanvasRenderer {
       ctx.fillStyle = 'rgba(0,0,0,0.25)';
       ctx.fillRect(w / 2 - 4, -h / 2 + 2, 2, h - 4);
       ctx.fillStyle = 'rgba(255,255,255,0.9)';
-      ctx.font = `800 ${h * 0.55}px "M PLUS Rounded 1c", sans-serif`;
+      ctx.font = `800 ${h * 0.55}px ${FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(T('ガード'), -2, 1, w * 0.75);
@@ -1582,7 +1582,7 @@ export class CanvasRenderer {
     if (e.effects?.inked) {
       ctx.save();
       ctx.fillStyle = 'rgba(20,20,20,0.8)';
-      ctx.font = '800 16px "M PLUS Rounded 1c", sans-serif';
+      ctx.font = `800 16px ${FONT}`;
       ctx.textAlign = 'center';
       ctx.fillText(T('墨で 見えない！'), e.x, e.y - eraserExtent(e.def) * e.size - 14);
       ctx.restore();
@@ -1853,7 +1853,7 @@ export class CanvasRenderer {
       ctx.save();
       ctx.globalAlpha = t < 0.8 ? 1 : (1 - t) / 0.2;
       const pop = t < 0.15 ? 0.5 + (t / 0.15) * 0.7 : 1.2 - Math.min(0.2, (t - 0.15) * 0.5);
-      ctx.font = `800 ${(fx.size || 34) * pop}px "M PLUS Rounded 1c", sans-serif`;
+      ctx.font = `800 ${(fx.size || 34) * pop}px ${FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       const y = p.y - 30 - t * 40;
@@ -1890,7 +1890,7 @@ export class CanvasRenderer {
 
   _drawLabels(ctx, state, now) {
     const z = this.zoomScale;
-    ctx.font = '800 13px "M PLUS Rounded 1c", sans-serif';
+    ctx.font = `800 13px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (const e of state.erasers) {
@@ -2027,7 +2027,7 @@ export class CanvasRenderer {
     ctx.beginPath();
     roundRectPath(ctx, x, y, Math.max(bh, bw * aim.strength), bh, 8);
     ctx.fill();
-    ctx.font = '800 13px "M PLUS Rounded 1c", sans-serif';
+    ctx.font = `800 13px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
     ctx.fillStyle = 'white';
@@ -2041,7 +2041,7 @@ export class CanvasRenderer {
     // 強さの ％（バーの 右に 小さく）。カード・能力で ふつうより 強い ときは 100％を こえて 金色
     const pct = Math.round((aim.power ?? aim.strength) * 100);
     const over = pct > 100;
-    ctx.font = `800 ${over ? 14 : 12}px "M PLUS Rounded 1c", sans-serif`;
+    ctx.font = `800 ${over ? 14 : 12}px ${FONT}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.lineWidth = 3;
