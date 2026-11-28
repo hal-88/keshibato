@@ -4977,3 +4977,58 @@ canvas.board {
   border: 2px solid var(--ink);
   box-shadow: none;
 }
+
+/* ---- ガチャの 機械と カプセル（落書き風。ふちは doodle.js） ---- */
+.gacha-dome {
+  --dd-fill: #eaf5ff;
+  --dd-sh: none;
+  --dd-shine: 1;
+}
+.gacha-body {
+  --dd-fill: #ff7a59;
+}
+.gacha-machine.mode-asobi .gacha-body { --dd-fill: #4fbfb2; }
+.gacha-machine.mode-mukashi .gacha-body { --dd-fill: #d9534f; }
+.gacha-handle {
+  --dd-fill: #ffd54f;
+  --dd-r: 999px;
+  --dd-sh: none;
+}
+.gacha-handle > span {
+  --dd-fill: #fffdf7;
+  --dd-r: 6px;
+}
+.gacha-out {
+  --dd-fill: #a8442a;
+  --dd-shape: hole;
+  --dd-sh: none;
+  box-shadow: none;
+}
+.gacha-label {
+  --dd-sh: none;
+}
+.capsule {
+  --dd-fill: var(--c);
+  --dd-fill2: #fffdf7;
+  --dd-r: 999px;
+  --dd-shine: 1;
+}
+.capsule.big.r-rare { --dd-fill: #ffc94d; filter: drop-shadow(0 0 10px #ffc107); }
+.capsule.big.r-superrare { --dd-fill: url(#dd-vivid); filter: drop-shadow(0 0 12px #fff); }
+.capsule.big.r-ultra { --dd-fill: url(#dd-space); filter: drop-shadow(0 0 12px #7c4dff); }
+.capsule.big.r-legend { --dd-fill: #3a3026; --dd-fill2: #ffd54f; filter: drop-shadow(0 0 14px #ffc107); }
+/* 開ける 大きな カプセル（上と 下で 2つの 部品） */
+.cap-top {
+  --dd-fill: var(--c);
+  --dd-sh: none;
+  --dd-shine: 1;
+}
+.cap-bot {
+  --dd-fill: #fffdf7;
+  --dd-sh: none;
+}
+.cap-big.r-rare .cap-top { --dd-fill: #ffc94d; }
+.cap-big.r-superrare .cap-top { --dd-fill: url(#dd-vivid); }
+.cap-big.r-ultra .cap-top { --dd-fill: url(#dd-space); }
+.cap-big.r-legend .cap-top { --dd-fill: #3a3026; }
+.cap-big.r-legend .cap-bot { --dd-fill: #ffd54f; }

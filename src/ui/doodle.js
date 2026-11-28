@@ -14,6 +14,8 @@ export const DOODLE_SEL = [
   '.card-btn', '.hud', '.banner', '.hint', '.card', '.picker-item', '.desk-pick-btn', '.eraser-picker', '.gacha-info',
   '.invite-banner', '.test-badge', '.announce', '.secret-note', '.replay-box', '.share-modal', '.tab-arrow', '.gacha-arrow',
   '.sc-cell', '.ebar-chip', '.install-link', '.ttl-trophy', '.ttl-dot', '.om-rate', '.vs-box', '.champ-reward', '.tour-create',
+  // ガチャの 機械と カプセル
+  '.gacha-dome', '.gacha-body', '.gacha-handle', '.gacha-handle > span', '.gacha-out', '.gacha-label', '.capsule', '.cap-top', '.cap-bot',
 ].join(', ');
 
 // いつも 落書き風に する もの（CSS で もとの 背景を 消して あるので 見た目で 決められない）
@@ -27,21 +29,33 @@ const GRADS = {
   'dd-galaxy': ['#d9d2ff', '#c7dcff', '#f3d2ff'],
   'dd-legend': ['#fff0b3', '#ffd1b8', '#ffc2dc'],
   'dd-gold': ['#fff6cc', '#ffe08a'],
+  // カプセル用の 濃い色（スーパーレア・ウルトラ）
+  'dd-vivid': ['#ff6b6b', '#ffd54f', '#6fcf97', '#5aa9ef', '#b98ae6'],
+  'dd-space': ['#5b3fd6', '#3f8fe0', '#c25be8'],
 };
 
+// 角ごとに まるさが ちがう 四角（[左上, 右上, 右下, 左下]）。角は 円の 弧で
 const rr = (x, y, w, h, r) => {
-  r = Math.max(0, Math.min(r, h / 2, w / 2));
-  return `M${x + r} ${y} H${x + w - r} Q${x + w} ${y} ${x + w} ${y + r} V${y + h - r} Q${x + w} ${y + h} ${x + w - r} ${y + h} H${x + r} Q${x} ${y + h} ${x} ${y + h - r} V${y + r} Q${x} ${y} ${x + r} ${y} Z`;
+  let [tl, tr, br, bl] = (Array.isArray(r) ? r : [r, r, r, r]).map((v) => Math.max(0, v));
+  const f = Math.min(1, w / (tl + tr || 1), w / (bl + br || 1), h / (tl + bl || 1), h / (tr + br || 1));
+  [tl, tr, br, bl] = [tl, tr, br, bl].map((v) => v * f);
+  const a = (rad, ex, ey) => (rad ? `A${rad} ${rad} 0 0 1 ${ex} ${ey}` : `L${ex} ${ey}`);
+  return `M${x + tl} ${y} H${x + w - tr} ${a(tr, x + w, y + tr)} V${y + h - br} ${a(br, x + w - br, y + h)} H${x + bl} ${a(bl, x, y + h - bl)} V${y + tl} ${a(tl, x + tl, y)} Z`;
 };
 
-function svgFor(w, h, { fill, r, shadow, shape, lw }) {
-  let defs = FILTER;
+// 色（url(#dd-…) の ときは 蛍光ペンを 重ねた グラデーション）
+function paint(fill, id, defs) {
   const g = /^url\(#(dd-[a-z]+)\)$/.exec(fill);
   if (g && GRADS[g[1]]) {
     const cs = GRADS[g[1]];
-    defs += `<linearGradient id="g" x1="0" y1="0" x2="1" y2="1">${cs.map((c, i) => `<stop offset="${i / (cs.length - 1)}" stop-color="${c}"/>`).join('')}</linearGradient>`;
-    fill = 'url(#g)';
+    defs.push(`<linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1">${cs.map((c, i) => `<stop offset="${i / (cs.length - 1)}" stop-color="${c}"/>`).join('')}</linearGradient>`);
+    return `url(#${id})`;
   }
+  return fill;
+}
+
+function svgFor(w, h, { fill, fill2, r, shadow, shape, lw, shine }) {
+  const defs = [FILTER];
   if (shape === 'underline') {
     // 上の 帯：紙の 色で ぬって、下に ゆれた 線
     // まっすぐな 線は ゆれの 範囲が 0に なるので、範囲を 画面の 大きさで きめる
@@ -53,11 +67,35 @@ function svgFor(w, h, { fill, r, shadow, shape, lw }) {
   const bw = w - 3 - sx;
   const bh = h - 3 - sy;
   const body = rr(1.5, 1.5, bw, bh, r);
-  if (shadow) defs += HATCH;
+  if (shadow) defs.push(HATCH);
+  const top = paint(fill, 'g1', defs);
+  let inside = `<path d="${body}" fill="${top}"/>`;
+  if (fill2) {
+    // カプセル：上は 色、下は 紙の 色（まん中で 分ける）
+    const bottom = paint(fill2, 'g2', defs);
+    defs.push(`<clipPath id="c"><path d="${body}"/></clipPath>`);
+    inside += `<rect x="0" y="${1.5 + bh / 2}" width="${w}" height="${h}" fill="${bottom}" clip-path="url(#c)"/><path d="M1.5 ${1.5 + bh / 2} H${1.5 + bw}" stroke="${INK}" stroke-width="${lw * 0.8}" filter="url(#w)"/>`;
+  }
+  if (shape === 'hole') {
+    // 取り出し口：中を しゃせんで 暗く
+    if (!shadow) defs.push(HATCH);
+    inside += `<path d="${body}" fill="url(#h)" opacity=".45"/>`;
+  }
+  let gloss = '';
+  if (shine) {
+    // 左上に 白い ひかりの 線（丸い ものに）
+    const s = Math.min(bw, bh);
+    const cx = 1.5 + bw / 2;
+    const cy = 1.5 + s / 2;
+    const rad = s * 0.34;
+    const p = (deg) => `${(cx + rad * Math.cos((deg * Math.PI) / 180)).toFixed(1)} ${(cy + rad * Math.sin((deg * Math.PI) / 180)).toFixed(1)}`;
+    gloss = `<path d="M${p(200)} A${rad} ${rad} 0 0 1 ${p(250)}" fill="none" stroke="#fff" stroke-width="${Math.max(2, s * 0.07)}" stroke-linecap="round" opacity=".9"/>`;
+  }
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><defs>${defs}</defs>` +
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><defs>${defs.join('')}</defs>` +
     (shadow ? `<path d="${rr(1.5 + sx, 1.5 + sy, bw, bh, r)}" fill="url(#h)" opacity=".7"/>` : '') +
-    `<path d="${body}" fill="${fill}"/>` +
+    inside +
+    gloss +
     `<path d="${body}" fill="none" stroke="${INK}" stroke-width="${lw}" stroke-linejoin="round" filter="url(#w)"/></svg>`
   );
 }
@@ -79,7 +117,7 @@ function resolveColor(c, el) {
 function undraw(el) {
   el.__dd = false;
   el.__ddKey = null;
-  for (const k of ['backgroundColor', 'backgroundImage', 'backgroundSize', 'backgroundPosition', 'backgroundRepeat', 'backgroundAttachment', 'boxShadow', 'borderColor']) el.style[k] = '';
+  for (const k of ['backgroundColor', 'backgroundImage', 'backgroundSize', 'backgroundPosition', 'backgroundOrigin', 'backgroundClip', 'backgroundRepeat', 'backgroundAttachment', 'boxShadow', 'borderColor']) el.style[k] = '';
 }
 
 // もともと「四角い 部品」に 見えているか（色・影・ふちの どれかが ある）
@@ -109,36 +147,60 @@ function draw(el) {
   const h = el.offsetHeight;
   if (!w || !h) return;
   const cs = getComputedStyle(el);
-  // --dd-* は 親から 受けつがれて しまうので、親と 同じ 値なら 「この部品には 書いていない」と みなす
-  const pcs = el.parentElement ? getComputedStyle(el.parentElement) : null;
+  // --dd-* は 受けつがれない ように 登録してある（setupDoodle）。登録できない 古い 端末だけ、
+  // 親と 同じ 値なら 「この部品には 書いていない」と みなす
+  const pcs = !registered && el.parentElement ? getComputedStyle(el.parentElement) : null;
   const v = (k) => {
     const mine = cs.getPropertyValue(k).trim();
     return pcs && mine === pcs.getPropertyValue(k).trim() ? '' : mine;
   };
   const fill = resolveColor(v('--dd-fill') || '#fffdf7', el);
-  const r = v('--dd-r') ? parseFloat(v('--dd-r')) : Math.min(parseFloat(cs.borderTopLeftRadius) || 12, 40);
+  const f2 = v('--dd-fill2');
+  const fill2 = f2 ? resolveColor(f2, el) : '';
+  // 角の まるさ：--dd-r が なければ CSS の border-radius（角ごと・％も）
+  const corner = (k) => {
+    const t = (cs[`border${k}Radius`] || '0').split(' ')[0];
+    const n = parseFloat(t) || 0;
+    return t.endsWith('%') ? Math.min((n / 100) * w, h) : Math.min(n, 400);
+  };
+  const r = v('--dd-r') ? parseFloat(v('--dd-r')) : ['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'].map(corner);
+  const shine = v('--dd-shine') === '1';
   const small = Math.min(w, h) < 40;
   const shadow = v('--dd-sh') !== 'none' && !small;
   const shape = v('--dd-shape');
   const lw = small ? 2 : 2.5;
   if (shadow && shape !== 'underline') makeRoom(el, cs);
-  const key = `${w}x${h}|${fill}|${r}|${shadow}|${shape}`;
+  const key = `${w}x${h}|${fill}|${fill2}|${r}|${shadow}|${shape}|${shine}`;
   if (el.__ddKey === key) return;
   el.__ddKey = key;
-  const svg = svgFor(w, h, { fill, r, shadow, shape, lw });
+  const svg = svgFor(w, h, { fill, fill2, r, shadow, shape, lw, shine });
   const st = el.style;
   st.backgroundColor = 'transparent';
   st.backgroundImage = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
   st.backgroundSize = `${w}px ${h}px`;
   st.backgroundPosition = '0 0';
+  st.backgroundOrigin = 'border-box'; // もとの ふちの 太さで ずれないように
+  st.backgroundClip = 'border-box';
   st.backgroundRepeat = 'no-repeat';
   st.backgroundAttachment = 'local' === v('--dd-attach') ? 'local' : 'scroll';
   st.boxShadow = 'none';
   if (shape !== 'underline' && v('--dd-keep-border') !== '1') st.borderColor = 'transparent';
 }
 
+let registered = false;
 export function setupDoodle(root) {
   if (typeof document === 'undefined' || !root) return;
+  // 色などの 設定が 中の 部品に 受けつがれないように
+  registered = typeof CSS !== 'undefined' && typeof CSS.registerProperty === 'function';
+  if (registered) {
+    for (const name of ['--dd-fill', '--dd-fill2', '--dd-r', '--dd-sh', '--dd-shape', '--dd-shine', '--dd-attach', '--dd-keep-border']) {
+      try {
+        CSS.registerProperty({ name, syntax: '*', inherits: false });
+      } catch (e) {
+        if (e?.name !== 'InvalidModificationError') registered = false; // もう 登録ずみ なら そのまま
+      }
+    }
+  }
   ic('star'); // ロゴの ゆれる ペン（icons.js の フィルター）も 用意
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver((es) => es.forEach((e) => draw(e.target))) : null;
   const add = (el) => {
