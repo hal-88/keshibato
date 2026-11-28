@@ -4829,3 +4829,151 @@ canvas.board {
 .ttl-bar {
   align-self: stretch;
 }
+
+/* ================================================================
+   落書き風 その2：消しゴム以外は ぜんぶ（まど・カード・タブ・札・ガチャの 機械）
+   ふちと 影は src/ui/doodle.js（DOODLE_SEL）が 背景に 描く。ここは 色と 形だけ
+   ================================================================ */
+.hud {
+  --dd-shape: underline;
+  --dd-fill: #fffdf7;
+}
+.hint,
+.om-rate,
+.ttl-dot,
+.ebar-chip,
+.test-badge,
+.tab.on,
+.sc-cell,
+.stamp,
+.key,
+.code-display span {
+  --dd-sh: none;
+}
+.choice.selected,
+.sfx-opt.on,
+.picker-item.on,
+.count-btn.on,
+.tab.on {
+  --dd-fill: #ffe0d3;
+}
+.card,
+.card-btn {
+  --dd-fill: color-mix(in srgb, var(--type) 14%, #fffdf7);
+}
+.card.rare { --dd-fill: #fff1c2; }
+.card.superrare { --dd-fill: url(#dd-rainbow); }
+.card.ultra { --dd-fill: url(#dd-galaxy); }
+.card.legend { --dd-fill: url(#dd-legend); }
+.slot {
+  --dd-fill: color-mix(in srgb, var(--c) 16%, #fffdf7);
+}
+.ebar-chip {
+  --dd-fill: color-mix(in srgb, var(--c) 22%, #fffdf7);
+}
+.lobby-member.empty {
+  --dd-fill: #f4eee2;
+  --dd-sh: none;
+}
+.r-rare { --dd-fill: #fff1c2; }
+.r-superrare { --dd-fill: url(#dd-rainbow); }
+.r-ultra { --dd-fill: url(#dd-galaxy); }
+.r-legend { --dd-fill: url(#dd-legend); }
+.r-champion { --dd-fill: url(#dd-gold); }
+.ttl-trophy {
+  --dd-fill: #fff3c4;
+  border: none;
+}
+.ttl-dot {
+  --dd-fill: #ffe066;
+  border: none;
+}
+
+/* カードの 絵の ところ：まるい つや を やめて 平らに */
+.card-art {
+  background: color-mix(in srgb, var(--type) 18%, #fffdf7);
+  border: 2px solid var(--ink);
+}
+/* カードの うら */
+.card-back {
+  background: repeating-linear-gradient(45deg, rgba(58, 48, 38, 0.18) 0 2px, transparent 2px 7px), #ff8a65;
+  border: 3px solid var(--ink);
+  box-shadow: 4px 5px 0 rgba(58, 48, 38, 0.25);
+}
+/* 強さの メーター */
+.meter {
+  border: 1.8px solid var(--ink);
+  box-shadow: none;
+}
+.stat-power .meter i { background: #ff8a7a; }
+.stat-balance .meter i { background: #8fb8ea; }
+.stat-speed .meter i { background: #7fd3a0; }
+
+/* ---- ガチャの 機械（平らな 色＋ペンの ふち） ---- */
+.gacha-dome {
+  background: #e6f3ff;
+  border: 3px solid var(--ink);
+  border-bottom: none;
+}
+.gacha-body {
+  border: 3px solid var(--ink);
+  box-shadow: 5px 6px 0 rgba(58, 48, 38, 0.22);
+}
+.gacha-label {
+  border: 2px solid var(--ink);
+}
+.gacha-handle {
+  border: 3px solid var(--ink);
+  box-shadow: none;
+}
+.gacha-out {
+  border: 3px solid var(--ink);
+  box-shadow: inset 0 6px 0 rgba(0, 0, 0, 0.2);
+}
+.capsule {
+  border: 2px solid var(--ink);
+  box-shadow: none;
+}
+.cap-top {
+  border: 3px solid var(--ink);
+  border-bottom: none;
+  box-shadow: none;
+}
+.cap-bot {
+  border: 3px solid var(--ink);
+  border-top: 3px solid var(--ink);
+  box-shadow: none;
+}
+
+/* ---- 小さな 札（つや を やめて ペンの ふち） ---- */
+.new-ribbon,
+.new-record,
+.badge.gacha,
+.badge.chara,
+.vs-mark,
+.win-badge,
+.title-trophy,
+.engrave,
+.kira-mark,
+.ten-badge.kira,
+.ten-badge.shard,
+.rarity-tag {
+  border: 2px solid var(--ink);
+  box-shadow: none;
+  text-shadow: none;
+}
+.new-ribbon { background: #ff6b6b; }
+.new-record { background: #ff8a65; }
+.badge.gacha { background: #c79be0; }
+.badge.chara { background: #ffb74d; }
+.vs-mark { background: #ff7a59; }
+.win-badge,
+.title-trophy { background: #ffe082; }
+.engrave { background: #ffe58a; }
+.engrave.reward { background: #ffd2bd; }
+.rarity-tag.r-rare { background: #ffd54f; }
+.install-icon,
+.share-img {
+  border: 2px solid var(--ink);
+  box-shadow: none;
+}

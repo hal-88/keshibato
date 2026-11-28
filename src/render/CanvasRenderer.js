@@ -1926,6 +1926,10 @@ export class CanvasRenderer {
       ctx.beginPath();
       roundRectPath(ctx, p.x - tw / 2, y - 11, tw, 22, 11);
       ctx.fill();
+      // 落書き風：ペンの ふち
+      ctx.strokeStyle = '#3a3026';
+      ctx.lineWidth = 2;
+      ctx.stroke();
       if (isTurn) {
         ctx.beginPath();
         ctx.moveTo(p.x - 6, y + 10);
