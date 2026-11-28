@@ -9,6 +9,7 @@ import { ONLINE } from './config/online.js';
 import { Game } from './logic/Game.js';
 import { createBattle } from './battle.js';
 import { drawEraserPreview } from './render/drawEraser.js';
+import { ic } from './ui/icons.js';
 import { flipCardHTML } from './ui/cardView.js';
 import { collection } from './progress/collection.js';
 import { sfx } from './audio/sfx.js';
@@ -71,7 +72,7 @@ export function setupOnline(ui) {
     const ov = document.createElement('div');
     ov.className = 'overlay fixed show';
     ov.innerHTML = `<div class="modal invite-modal">
-        <div class="invite-head">📨 友だちを さそう</div>
+        <div class="invite-head">${ic('mail')} 友だちを さそう</div>
         <p class="note">このリンクを 送ると、タップするだけで 部屋に 入れるよ</p>
         <input class="invite-url" readonly value="${esc(url)}">
         <div class="row">
@@ -98,7 +99,7 @@ export function setupOnline(ui) {
 
   const testBadge = () =>
     isTestMode()
-      ? '<p class="test-badge">🧪 テストモード：このパソコンの 別のタブと 対戦できるよ（Firebase の設定前）</p>'
+      ? '<p class="test-badge">テストモード：このパソコンの 別のタブと 対戦できるよ（Firebase の設定前）</p>'
       : '';
 
   // ---------- メニュー ----------
@@ -108,14 +109,14 @@ export function setupOnline(ui) {
     const eraser = findEraser(st.eraserId);
     const invite = st.inviteCode;
     const el = screen(
-      `<h2 class="head">🌐 オンライン</h2>
+      `<h2 class="head">${ic('globe')} オンライン</h2>
        ${testBadge()}
-       ${invite ? `<div class="invite-banner">📨 合言葉 <b>${esc(invite)}</b> の 部屋に さそわれたよ！<br><small>名前を 入れて「この部屋に 入る」を 押してね</small></div>` : ''}
+       ${invite ? `<div class="invite-banner">${ic('mail')} 合言葉 <b>${esc(invite)}</b> の 部屋に さそわれたよ！<br><small>名前を 入れて「この部屋に 入る」を 押してね</small></div>` : ''}
        <div class="online-card">
          <label class="online-label">名前（ニックネーム・${ONLINE.nameMaxLength}文字まで）
            <input class="slot-name online-name" maxlength="${ONLINE.nameMaxLength}" value="${esc(st.name)}" autocomplete="off" enterkeyhint="done">
          </label>
-         <p class="note warn">⚠ 本当の名前（本名）は 入れないでね</p>
+         <p class="note warn">${ic('warn')} 本当の名前（本名）は 入れないでね</p>
          <div class="online-eraser">
            <canvas class="online-eraser-cv"></canvas>
            <div><small>使う消しゴム</small><br><b>${eraser.name}</b></div>
@@ -130,10 +131,10 @@ export function setupOnline(ui) {
               </div>
               <button class="btn ghost" data-act="noInvite">ほかの 遊び方</button>`
            : `<div class="online-modes">
-                <button class="om-tile om-random" data-act="random"><span class="om-rate">${tierOf(rating.get()).icon} ${rating.get()}</span><span class="om-icon">🎲</span><b>ランダムマッチ</b><small>だれかと 1対1</small></button>
-                <button class="om-tile om-create" data-act="create"><span class="om-icon">🏠</span><b>部屋を 作る</b><small>友だちと 2〜4人</small></button>
-                <button class="om-tile om-join" data-act="join"><span class="om-icon">🔢</span><b>合言葉で 入る</b><small>数字を 入れる</small></button>
-                <button class="om-tile om-tour" data-act="createTour"><span class="om-icon">🏆</span><b>トーナメント</b><small>16人まで（CPUも）</small></button>
+                <button class="om-tile om-random" data-act="random"><span class="om-rate">${ic(tierOf(rating.get()).icon)} ${rating.get()}</span><span class="om-icon">${ic('dice')}</span><b>ランダムマッチ</b><small>だれかと 1対1</small></button>
+                <button class="om-tile om-create" data-act="create"><span class="om-icon">${ic('house')}</span><b>部屋を 作る</b><small>友だちと 2〜4人</small></button>
+                <button class="om-tile om-join" data-act="join"><span class="om-icon">${ic('keys')}</span><b>合言葉で 入る</b><small>数字を 入れる</small></button>
+                <button class="om-tile om-tour" data-act="createTour"><span class="om-icon">${ic('trophy')}</span><b>トーナメント</b><small>16人まで（CPUも）</small></button>
               </div>
               <button class="btn ghost" data-act="back">戻る</button>`
        }`,
@@ -290,8 +291,8 @@ export function setupOnline(ui) {
        <p class="note" data-el="status"></p>
        <div class="row">
          <button class="btn ghost" data-act="leave">部屋を 出る</button>
-         <button class="btn" data-act="changeEraser">🔄 消しゴムを 変える</button>
-         <button class="btn" data-act="invite">📨 友だちを さそう</button>
+         <button class="btn" data-act="changeEraser">消しゴムを 変える</button>
+         <button class="btn" data-act="invite">${ic('mail')} 友だちを さそう</button>
          <button class="btn big primary hidden" data-act="start">スタート！</button>
        </div>`,
       'lobby-screen',
@@ -337,17 +338,17 @@ export function setupOnline(ui) {
       const isTour = room.meta.mode === 'tournament';
       const cap = roomCapacity(room.meta);
       el.classList.toggle('tour-lobby', isTour);
-      $('title').textContent = isTour ? '🏆 トーナメントの 待合室' : '待合室';
+      $('title').textContent = isTour ? 'トーナメントの 待合室' : '待合室';
       $('members').innerHTML = members
         .map(
           (m, i) => `
           <div class="lobby-member ${m.online === false ? 'offline' : ''}" style="--c:${GAME.playerColors[i] || '#999'}">
             <canvas data-id="${esc(m.eraserId)}"></canvas>
-            <div class="lm-name">${i === 0 ? '👑 ' : ''}${esc(m.name)}${m.wins ? ` <span class="name-trophy">🏆${m.wins}</span>` : ''}${m.uid === session.uid ? ' <small>（あなた）</small>' : ''}</div>
+            <div class="lm-name">${i === 0 ? `${ic('crown')} ` : ''}${esc(m.name)}${m.wins ? ` <span class="name-trophy">${ic('trophy')}${m.wins}</span>` : ''}${m.uid === session.uid ? ' <small>（あなた）</small>' : ''}</div>
             <div class="lm-eraser">${esc(findEraser(m.eraserId)?.name || '')}</div>
           </div>`,
         )
-        .join('') + Array.from({ length: Math.max(0, (isTour ? Math.min(cap, members.length <= 8 ? 8 : 16) : cap) - members.length) }, () => `<div class="lobby-member empty">${isTour ? '🤖 CPU' : '空き'}</div>`).join('');
+        .join('') + Array.from({ length: Math.max(0, (isTour ? Math.min(cap, members.length <= 8 ? 8 : 16) : cap) - members.length) }, () => `<div class="lobby-member empty">${isTour ? `${ic('robot')} CPU` : '空き'}</div>`).join('');
       whenFonts(() =>
         $('members').querySelectorAll('canvas').forEach((c) => {
           const d = findEraser(c.dataset.id);
@@ -375,7 +376,7 @@ export function setupOnline(ui) {
         ? enough
           ? 'みんな そろったら スタートを 押してね'
           : '友だちが 入ってくるのを 待ってね'
-        : '👑 の人が スタートを 押すのを 待ってね';
+        : '王かんの人が スタートを 押すのを 待ってね';
     }
 
     el.querySelector('[data-act=start]').onclick = async () => {
@@ -459,7 +460,7 @@ export function setupOnline(ui) {
   let searching = null; // さがしている 間の { cancel }
   function showRandomSearch() {
     const el = screen(
-      `<h2 class="head">🎲 ランダムマッチ</h2>
+      `<h2 class="head">${ic('dice')} ランダムマッチ</h2>
        ${testBadge()}
        <div class="loading random-search"><div class="spinner"></div>
          <p>相手を さがしているよ…</p>
@@ -504,7 +505,7 @@ export function setupOnline(ui) {
     session.random = true;
     session.updateMe({ rating: rating.get() }).catch(() => {});
     const el = screen(
-      `<h2 class="head">🎲 相手が 見つかった！</h2>
+      `<h2 class="head">${ic('dice')} 相手が 見つかった！</h2>
        <div class="vs online-vs random-vs" data-el="vs"></div>
        <p class="note" data-el="status">まもなく スタート！</p>`,
     );
@@ -641,7 +642,7 @@ export function setupOnline(ui) {
 
     const el = screen(
       `<div class="streak-head">
-         <span class="streak-round">🌐 オンライン 対戦</span>
+         <span class="streak-round">${ic('globe')} オンライン 対戦</span>
          <div class="vs online-vs">
            ${players
              .map(
@@ -698,7 +699,7 @@ export function setupOnline(ui) {
       createBattle(el, {
         desk: findDesk(room.meta.deskId),
         players,
-        label: '🌐',
+        label: `${ic('globe')}`,
         online: { session, myIndex, order: g.order, seq: g.seq, state: g.state },
         onEnd: (result, ps) => showResult(session, result, ps, myIndex),
         onQuit: async () => {
@@ -730,9 +731,9 @@ export function setupOnline(ui) {
     const rated = random ? rating.finish(session.lastGid, w == null ? 0.5 : w === myIndex ? 1 : 0) : null;
     const rateHTML = rated
       ? `<div class="rate-result ${rated.delta > 0 ? 'plus' : rated.delta < 0 ? 'minus' : ''}">
-           <div class="rate-tier" style="color:${tierOf(rated.after).color}">${tierOf(rated.after).icon} ${tierOf(rated.after).name}</div>
+           <div class="rate-tier" style="color:${tierOf(rated.after).color}">${ic(tierOf(rated.after).icon)} ${tierOf(rated.after).name}</div>
            <div class="rate-num">レート ${rated.before} → <b>${rated.after}</b> <span class="rate-delta">${rated.delta > 0 ? '+' : ''}${rated.delta}</span></div>
-           ${rated.up ? `<div class="rate-up">${tierOf(rated.after).icon} ${tierOf(rated.after).name}に 上がった！</div>` : ''}
+           ${rated.up ? `<div class="rate-up">${ic(tierOf(rated.after).icon)} ${tierOf(rated.after).name}に 上がった！</div>` : ''}
          </div>`
       : '';
     const el = screen(
@@ -757,7 +758,7 @@ export function setupOnline(ui) {
          <div class="row">
            ${
              random
-               ? '<button class="btn big primary" data-act="again">🎲 もう一回 さがす</button>'
+               ? `<button class="btn big primary" data-act="again">${ic('dice')} もう一回 さがす</button>`
                : '<button class="btn big primary" data-act="lobby">部屋に 戻る</button>'
            }
            <button class="btn ghost" data-act="leave">出る</button>

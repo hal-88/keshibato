@@ -1,0 +1,11 @@
+{
+  "appId": "io.github.hal88.keshibato",
+  "appName": "消しゴムバトル",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#fbf7ee"
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

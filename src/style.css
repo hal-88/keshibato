@@ -313,9 +313,9 @@ body {
   width: 42px;
   height: 42px;
   border-radius: 12px;
-  background: var(--c);
+  background: #fff;
   font-size: 24px;
-  box-shadow: 0 2px 0 var(--d);
+  box-shadow: 0 2px 0 var(--d), 0 0 0 2.5px var(--c) inset;
 }
 .ttl-txt {
   display: flex;
@@ -904,12 +904,13 @@ body {
 .hud {
   flex: none;
   width: 100%;
-  height: 56px;
+  /* 上の 時計・電池（ステータスバー）や カメラの 切りかきに かさならないように（Android アプリ・iPhone） */
+  height: calc(56px + env(safe-area-inset-top, 0px));
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 0 12px;
+  padding: env(safe-area-inset-top, 0px) max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px));
   background: rgba(255, 255, 255, 0.94);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
   z-index: 1;
@@ -958,7 +959,7 @@ body {
   --type: #888;
   position: absolute;
   left: 12px;
-  bottom: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px)); /* 下の ジェスチャーの 線に かさならないように */
   display: none;
   align-items: center;
   gap: 8px;
@@ -2044,7 +2045,7 @@ canvas.board {
 .stamp-btn {
   position: absolute;
   right: 12px;
-  bottom: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
   width: 56px;
   height: 56px;
   border-radius: 50%;
@@ -2103,7 +2104,7 @@ canvas.board {
 @media (max-width: 420px) {
   .hud {
     gap: 4px;
-    padding: 0 6px;
+    padding: env(safe-area-inset-top, 0px) 6px 0;
   }
   .turn-badge {
     font-size: 14px;
@@ -2213,15 +2214,15 @@ canvas.board {
   line-height: 1.6;
 }
 
-/* ---- 先攻・後攻のルーレット ---- */
+/* ---- 先攻・後攻の えんぴつころがし ---- */
 .roulette-box {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   background: #fff;
   border-radius: 24px;
-  padding: 18px 26px 22px;
+  padding: 18px 20px 20px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
   animation: popIn 0.35s cubic-bezier(0.3, 1.5, 0.5, 1);
 }
@@ -2229,64 +2230,120 @@ canvas.board {
   font-size: 24px;
   font-weight: 800;
 }
-.roulette {
+/* ノート（横線と 左の 赤い線） */
+.pr-paper {
   position: relative;
-  width: min(260px, 60vw, 46vh);
-  aspect-ratio: 1;
+  width: min(300px, 76vw);
+  height: 170px;
+  overflow: hidden;
+  border-radius: 14px;
+  background-color: #fffdf6;
+  background-image: linear-gradient(90deg, transparent 26px, rgba(229, 115, 115, 0.45) 26px, rgba(229, 115, 115, 0.45) 28px, transparent 28px),
+    repeating-linear-gradient(transparent 0 23px, #d9e6f2 23px 24px);
+  box-shadow: inset 0 0 0 2px #ece2cf;
 }
-.roulette-wheel {
+.pr-pencil {
+  --face: 24px;
   position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  border: 6px solid #fff;
-  box-shadow: 0 0 0 4px #333, inset 0 0 0 2px rgba(0, 0, 0, 0.15), 0 6px 0 4px rgba(0, 0, 0, 0.18);
-}
-.roulette-label {
-  position: absolute;
-  inset: 0;
+  left: 12px;
+  right: 12px;
+  top: 0;
+  height: calc(var(--face) * 3);
   display: flex;
-  justify-content: center;
-  pointer-events: none;
+  will-change: transform;
 }
-.roulette-label span {
-  margin-top: 16%;
-  color: #fff;
-  font-weight: 800;
-  font-size: clamp(13px, 4.2vw, 19px);
-  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35), 0 0 6px rgba(0, 0, 0, 0.25);
-  max-width: 34%;
-  text-align: center;
-  line-height: 1.15;
-  word-break: keep-all;
-}
-.roulette-pointer {
+.pr-shadow {
   position: absolute;
-  left: 50%;
-  top: -14px;
-  z-index: 2;
-  width: 0;
-  height: 0;
-  margin-left: -14px;
-  border-left: 14px solid transparent;
-  border-right: 14px solid transparent;
-  border-top: 26px solid #333;
-  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.2));
-}
-.roulette-hub {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 22%;
-  aspect-ratio: 1;
-  transform: translate(-50%, -50%);
+  left: 30px;
+  right: 6px;
+  bottom: -9px;
+  height: 12px;
   border-radius: 50%;
-  background: #fff;
-  border: 4px solid #333;
+  background: rgba(58, 48, 38, 0.18);
+  filter: blur(3px);
+}
+/* けずった 先（木と しん） */
+.pr-tip {
+  position: relative;
+  flex: none;
+  width: 52px;
+  clip-path: polygon(100% 0, 0 50%, 100% 100%);
+  background: linear-gradient(rgba(0, 0, 0, 0.18), transparent 34%, rgba(255, 255, 255, 0.25) 50%, transparent 66%, rgba(0, 0, 0, 0.22)), #efd1a1;
+}
+.pr-tip i {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 17px;
+  height: 20px;
+  margin-top: -10px;
+  clip-path: polygon(100% 0, 0 50%, 100% 100%);
+  background: #4a4038;
+}
+.pr-body {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+}
+.pr-strip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  will-change: transform;
+}
+.pr-face {
+  height: var(--face);
   display: flex;
   align-items: center;
   justify-content: center;
+  background: var(--c);
+  border-bottom: 1.5px solid rgba(0, 0, 0, 0.16);
+  color: #fff;
   font-weight: 800;
-  font-size: 22px;
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.25);
+}
+/* 六角形に 見える かげ（上と 下の 面は 暗く・まん中は 明るく） */
+.pr-shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(rgba(0, 0, 0, 0.34), rgba(0, 0, 0, 0.12) 33.3%, rgba(255, 255, 255, 0.16) 34%, rgba(255, 255, 255, 0.06) 50%, transparent 66%, rgba(0, 0, 0, 0.14) 66.7%, rgba(0, 0, 0, 0.36));
+}
+/* 金具と 消しゴム（消しゴムの ゲームなので） */
+.pr-band {
+  flex: none;
+  width: 18px;
+  background: linear-gradient(rgba(0, 0, 0, 0.28), transparent 34%, rgba(255, 255, 255, 0.45) 50%, transparent 66%, rgba(0, 0, 0, 0.3)),
+    repeating-linear-gradient(90deg, #c9ccd1 0 4px, #9aa0a8 4px 5.5px);
+}
+.pr-eraser {
+  flex: none;
+  width: 22px;
+  border-radius: 0 9px 9px 0;
+  background: linear-gradient(rgba(0, 0, 0, 0.2), transparent 34%, rgba(255, 255, 255, 0.3) 50%, transparent 66%, rgba(0, 0, 0, 0.22)), #f4a7b9;
+}
+/* 止まったら まん中の 面を 光らせる */
+.pr-pencil.win .pr-body::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--face);
+  height: var(--face);
+  box-shadow: inset 0 0 0 3px #ffe066;
+  animation: prWin 0.5s ease-out;
+}
+@keyframes prWin {
+  from {
+    box-shadow: inset 0 0 0 3px #ffe066, 0 0 0 10px rgba(255, 224, 102, 0.7);
+  }
+  to {
+    box-shadow: inset 0 0 0 3px #ffe066, 0 0 0 0 rgba(255, 224, 102, 0);
+  }
 }
 .roulette-result {
   min-height: 34px;
@@ -2728,9 +2785,12 @@ canvas.board {
   color: #e65100;
 }
 .br-slot.win::after {
-  content: '👑';
+  content: '';
   margin-left: auto;
-  font-size: 14px;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%22-2%20-2%2052%2052%22%3E%3Cdefs%3E%3Cfilter%20id%3D%22kdl-wobble%22%20x%3D%22-15%25%22%20y%3D%22-15%25%22%20width%3D%22130%25%22%20height%3D%22130%25%22%3E%3CfeTurbulence%20type%3D%22fractalNoise%22%20baseFrequency%3D%220.05%22%20numOctaves%3D%222%22%20seed%3D%222%22%20result%3D%22n%22%2F%3E%3CfeDisplacementMap%20in%3D%22SourceGraphic%22%20in2%3D%22n%22%20scale%3D%222.2%22%20xChannelSelector%3D%22R%22%20yChannelSelector%3D%22G%22%2F%3E%3C%2Ffilter%3E%3C%2Fdefs%3E%3Cg%20transform%3D%22translate(2.4%202.4)%22%20fill%3D%22%23f2b632%22%20fill-opacity%3D%220.45%22%3E%3Cpath%20d%3D%22M7%2016%20L15%2026%20L24%2011%20L33%2026%20L41%2016%20L38%2037%20H10%20Z%22%20%2F%3E%3C%2Fg%3E%3Cg%20filter%3D%22url(%23kdl-wobble)%22%3E%3Cpath%20d%3D%22M7%2016%20L15%2026%20L24%2011%20L33%2026%20L41%2016%20L38%2037%20H10%20Z%22%20fill%3D%22none%22%20stroke%3D%22%233a3026%22%20stroke-width%3D%222.6%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20d%3D%22M11.5%2031.5%20H36.5%22%20fill%3D%22none%22%20stroke%3D%22%233a3026%22%20stroke-width%3D%222.1%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E") center / contain no-repeat;
 }
 .br-slot.lose {
   opacity: 0.38;
@@ -2925,7 +2985,8 @@ canvas.board {
   opacity: 0.45;
 }
 .br-slot.gone .br-name b::after {
-  content: ' 📴';
+  content: '（ぬけた）';
+  font-size: 0.8em;
 }
 
 /* ---- 観戦 ---- */
@@ -4509,4 +4570,64 @@ canvas.board {
 }
 .maint-note {
   font-size: 13px;
+}
+/* 出席カード：レア度の しるしは 名前の 横に（ページの すみに 飛んで いかないように） */
+.sc-r-name .rarity-tag {
+  position: static;
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: 6px;
+}
+
+/* ---- らくがきアイコン（src/ui/icons.js） ---- */
+.ic {
+  width: 1.3em;
+  height: 1.3em;
+  vertical-align: -0.3em;
+  overflow: visible;
+  flex: none;
+}
+.ttl-ic .ic,
+.ttl-icon span .ic {
+  width: 30px;
+  height: 30px;
+  vertical-align: 0;
+}
+.om-icon .ic {
+  width: 36px;
+  height: 36px;
+  vertical-align: 0;
+}
+.mode-grid .om-icon .ic {
+  width: 42px;
+  height: 42px;
+}
+.om-rate .ic {
+  width: 1.5em;
+  height: 1.5em;
+  vertical-align: -0.45em;
+}
+/* 大きい 絵の ところ（文字の 大きさで 決めている） */
+.card-art .ic,
+.champ-trophy .ic,
+.maint-icon .ic,
+.big-ticket .ic,
+.card-btn-icon .ic,
+.stamp-btn .ic {
+  width: 1.15em;
+  height: 1.15em;
+  vertical-align: middle;
+}
+.rv-bar button .ic {
+  width: 1.4em;
+  height: 1.4em;
+  vertical-align: middle;
+}
+.gacha-info span {
+  white-space: nowrap;
+}
+.gacha-info .ic {
+  width: 1.15em;
+  height: 1.15em;
+  margin-right: 1px;
 }

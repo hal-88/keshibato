@@ -541,7 +541,7 @@ export class Game {
     this._applyMass(e);
     if (!quiet) {
       const f = faces[e.shagai];
-      this._emit('trait', { type: 'shagai', playerIndex: e.playerIndex, x: e.body.position.x, y: e.body.position.y, value: e.shagai, name: `${f.icon} ${f.name}` });
+      this._emit('trait', { type: 'shagai', playerIndex: e.playerIndex, x: e.body.position.x, y: e.body.position.y, value: e.shagai, name: f.name });
     }
   }
   _shagaiFace(e) {

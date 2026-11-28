@@ -2,11 +2,15 @@
 // ・オフラインでも動くように、サービスワーカー（public/sw.js）を登録する
 // ・タイトル画面の「📲 アプリにする」で、端末ごとのやり方を見せる
 
+import { isApp } from '../platform.js';
+import { ic } from './icons.js';
+
 let deferredPrompt = null; // Chrome・Chromebook・Android の「インストール」の合図
 
 export function setupPwa() {
   // 開発中（npm run dev）は登録しない（プログラムを直してもすぐ反映されるように）
-  if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  // Android アプリの 中では いらない（プログラムは アプリの 中に 入っている）
+  if (import.meta.env.PROD && 'serviceWorker' in navigator && !isApp()) {
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     });
@@ -19,7 +23,7 @@ export function setupPwa() {
 
 /** もうアプリとして開いているか（ホーム画面のアイコンから開いたか） */
 export const isInstalled = () =>
-  window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  isApp() || window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
 
 const isIos = () =>
   /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -32,7 +36,7 @@ export function showInstallGuide(el) {
   if (deferredPrompt) {
     body = `
       <p>ボタンを 押すと、この ゲームが アプリとして ホーム画面（デスクトップ）に入るよ。</p>
-      <button class="btn big primary" data-act="install">📲 インストール</button>`;
+      <button class="btn big primary" data-act="install">${ic('phone')} インストール</button>`;
   } else if (isIos()) {
     body = `
       <ol class="install-steps">

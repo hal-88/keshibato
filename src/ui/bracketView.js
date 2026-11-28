@@ -3,6 +3,7 @@
 import { roundName, champion } from '../tournament/bracket.js';
 import { findEraser } from '../config/erasers.js';
 import { findDesk } from '../config/desks.js';
+import { ic } from './icons.js';
 
 const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -29,7 +30,7 @@ export function bracketHTML(br, { me = -1, fresh = new Set(), now = null } = {})
     return `
       <div class="${cls}">
         <canvas class="br-eraser" data-id="${def.id}"></canvas>
-        <div class="br-name"><b>${esc(e.name)}${e.wins ? ` <span class="name-trophy">🏆${e.wins}</span>` : ''}</b><small>${def.name}</small></div>
+        <div class="br-name"><b>${esc(e.name)}${e.wins ? ` <span class="name-trophy">${ic('trophy')}${e.wins}</span>` : ''}</b><small>${def.name}</small></div>
       </div>`;
   };
   const cols = br.rounds
@@ -58,6 +59,6 @@ export function bracketHTML(br, { me = -1, fresh = new Set(), now = null } = {})
   const champ =
     c != null
       ? `<div class="br-col champ"><div class="br-round">優勝</div><div class="br-matches"><div class="br-match champ">${slot(c, { winner: c })}</div></div></div>`
-      : `<div class="br-col champ"><div class="br-round">優勝</div><div class="br-matches"><div class="br-match champ"><div class="br-slot empty">🏆</div></div></div></div>`;
+      : `<div class="br-col champ"><div class="br-round">優勝</div><div class="br-matches"><div class="br-match champ"><div class="br-slot empty">${ic('trophy')}</div></div></div></div>`;
   return `<div class="bracket n${br.size}">${cols}${champ}</div>`;
 }

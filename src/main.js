@@ -1,14 +1,20 @@
 // 画面の流れ：タイトル → モード →（1台でみんなで：だれが遊ぶ？）→ 机 → 消しゴム → カード配布 → 対戦 → 結果
 
+// 文字（M PLUS Rounded 1c）：ゲームの 中に 入れて、ネットが なくても すぐ 出るように（使う 文字の 分だけ 読みこむ）
+import '@fontsource/m-plus-rounded-1c/500.css';
+import '@fontsource/m-plus-rounded-1c/700.css';
+import '@fontsource/m-plus-rounded-1c/800.css';
 import './style.css';
 import { DESKS, findDesk } from './config/desks.js';
 import { ERASERS, REGULAR_ERASERS, GACHA_ERASERS, STATIONERY_ERASERS, SPECIAL_ERASERS, KYUSHOKU_ERASERS, MUKASHI_ERASERS, SEKAI_ERASERS, CHAMPION_ERASERS, SPINNER_ERASERS, STAT_LABELS, ERASER_RARITY, findEraser, pickByRarity } from './config/erasers.js';
 import { CARDS, drawRandomCard } from './config/cards.js';
 import { collection, isMukashiSeason, mukashiUntil, gachaModes } from './progress/collection.js';
 import { rating, tierOf } from './progress/rating.js';
+import { ic } from './ui/icons.js';
 import { startTitleHero } from './ui/titleHero.js';
 import { loginBonus } from './progress/loginBonus.js';
 import { setupMaintenance } from './ui/maintenance.js';
+import { setupAppBack } from './ui/appBack.js';
 import { resultActionsHTML, bindResultActions } from './replay/replayUI.js';
 import { getLastReplay, openReplayViewer } from './replay/replayView.js';
 import { plain } from './ui/text.js';
@@ -33,10 +39,10 @@ setupPwa(); // アプリとしてホーム画面に置けるように（オフ�
 
 const MODES = [
   // icon・name・desc（1〜2行の 短い 説明）・cls（色）
-  { id: 'cpu', icon: '🤖', name: '連勝チャレンジ', desc: 'CPUと 1対1<br>勝つと 消しゴム ゲット', cls: 'om-cpu', enabled: true },
-  { id: 'tournament', icon: '🏆', name: 'トーナメント', desc: 'CPUと 16人で<br>勝ち抜き戦', cls: 'om-tour', enabled: true },
-  { id: 'local', icon: '👫', name: '1台でみんなで', desc: '2〜4人で<br>交代で 遊ぶ', cls: 'om-join', enabled: true },
-  { id: 'online', icon: '🌐', name: 'オンライン', desc: '友だちや<br>だれかと 対戦', cls: 'om-random', enabled: true },
+  { id: 'cpu', icon: 'robot', name: '連勝チャレンジ', desc: 'CPUと 1対1<br>勝つと 消しゴム ゲット', cls: 'om-cpu', enabled: true },
+  { id: 'tournament', icon: 'trophy', name: 'トーナメント', desc: 'CPUと 16人で<br>勝ち抜き戦', cls: 'om-tour', enabled: true },
+  { id: 'local', icon: 'friends', name: '1台でみんなで', desc: '2〜4人で<br>交代で 遊ぶ', cls: 'om-join', enabled: true },
+  { id: 'online', icon: 'globe', name: 'オンライン', desc: '友だちや<br>だれかと 対戦', cls: 'om-random', enabled: true },
 ];
 
 const app = document.getElementById('app');
@@ -63,14 +69,16 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('.btn, .choice, .count-btn, .seg button')) sfx.tap();
 });
 
+const muteLabel = () => (isMuted() ? `${ic('soundOff')} 音なし` : `${ic('soundOn')} 音あり`);
+
 // ---- 設定（効果音）----
 // 弾く・ぶつかる・落ちる・勝ち の音を、それぞれ 6種類から えらべる（src/sfx.js の KeshiSfx）
 function showSettings() {
   const K = window.KeshiSfx;
   const st = K.getSettings();
   const el = screen(
-    `<h2 class="head">⚙️ 設定</h2>
-     <h3 class="set-head">🔊 効果音</h3>
+    `<h2 class="head">${ic('gear')} 設定</h2>
+     <h3 class="set-head">${ic('soundOn')} 効果音</h3>
      <p class="note">音を タップすると 試し聞き。えらんだ音が 対戦で 鳴るよ</p>
      <div class="sfx-cats fit-scroll">
        ${K.CATS.map(
@@ -89,7 +97,7 @@ function showSettings() {
        ).join('')}
      </div>
      <div class="sfx-vol">
-       <button class="btn small" data-act="mute">${isMuted() ? '🔇 音なし' : '🔊 音あり'}</button>
+       <button class="btn small" data-act="mute">${muteLabel()}</button>
        <label>音量 <input type="range" min="0" max="100" step="5" value="${Math.round(st.volume * 100)}" data-act="vol"></label>
      </div>
      <div class="row">
@@ -111,7 +119,7 @@ function showSettings() {
   vol.onchange = () => K.preview('hit', K.getSettings().choice.hit); // はなしたら 今の音量で 試し聞き
   el.querySelector('[data-act=mute]').onclick = (ev) => {
     setMuted(!isMuted());
-    ev.currentTarget.textContent = isMuted() ? '🔇 音なし' : '🔊 音あり';
+    ev.currentTarget.innerHTML = muteLabel();
   };
   el.querySelector('[data-act=reset]').onclick = () => {
     resetSound();
@@ -144,7 +152,7 @@ const whenFonts = (fn) => fontsReady.then(() => requestAnimationFrame(fn));
 function showTitle() {
   const el = screen(
     `<div class="title-box">
-       ${collection.tournamentWins() ? `<div class="ttl-trophy">🏆 優勝 ${collection.tournamentWins()}回</div>` : ''}
+       ${collection.tournamentWins() ? `<div class="ttl-trophy">${ic('trophy')} 優勝 ${collection.tournamentWins()}回</div>` : ''}
        <canvas class="title-art"></canvas>
        <h1 class="ttl-logo" aria-label="消しゴムバトル">
          <span class="ttl-l1">消しゴム</span>
@@ -154,21 +162,21 @@ function showTitle() {
        <button class="ttl-start" data-act="start"><span class="ttl-play">▶</span>始める</button>
        <div class="ttl-sub">
          <button class="ttl-card ttl-zukan" data-act="zukan">
-           <span class="ttl-ic">📖</span>
+           <span class="ttl-ic">${ic('book')}</span>
            <span class="ttl-txt"><b>図鑑</b><small>${collection.ownedErasers().length} / ${ERASERS.length}</small>
              <i class="ttl-bar"><i style="width:${Math.round((collection.ownedErasers().length / ERASERS.length) * 100)}%"></i></i></span>
          </button>
          <button class="ttl-card ttl-gacha" data-act="gacha">
-           <span class="ttl-ic">${isMukashiSeason() ? '🎍' : '🎰'}</span>
-           <span class="ttl-txt"><b>ガチャ</b><small>${collection.tickets() ? `🎫 チケット ${collection.tickets()}枚` : 'チケットで 引く'}</small></span>
+           <span class="ttl-ic">${ic(isMukashiSeason() ? 'koma' : 'gacha')}</span>
+           <span class="ttl-txt"><b>ガチャ</b><small>${collection.tickets() ? `チケット ${collection.tickets()}枚` : 'チケットで 引く'}</small></span>
            ${collection.tickets() ? `<span class="ttl-dot">${collection.tickets()}</span>` : ''}
          </button>
        </div>
        <div class="ttl-icons">
-         <button class="ttl-icon" data-act="login"><span>📅${loginBonus.canStamp() ? '<i class="ttl-new">!</i>' : ''}</span>出席</button>
-         ${getLastReplay() ? '<button class="ttl-icon" data-act="review"><span>🎬</span>ふりかえり</button>' : ''}
-         <button class="ttl-icon" data-act="settings"><span>⚙️</span>設定</button>
-         ${isInstalled() ? '' : '<button class="ttl-icon" data-act="install"><span>📲</span>アプリに</button>'}
+         <button class="ttl-icon" data-act="login"><span>${ic('calendar')}${loginBonus.canStamp() ? '<i class="ttl-new">!</i>' : ''}</span>出席</button>
+         ${getLastReplay() ? `<button class="ttl-icon" data-act="review"><span>${ic('film')}</span>ふりかえり</button>` : ''}
+         <button class="ttl-icon" data-act="settings"><span>${ic('gear')}</span>設定</button>
+         ${isInstalled() ? '' : `<button class="ttl-icon" data-act="install"><span>${ic('phone')}</span>アプリに</button>`}
        </div>
      </div>`,
     'title-screen',
@@ -187,7 +195,7 @@ function showTitle() {
 }
 
 // ---------- 📅 出席カード（ログインボーナス） ----------
-const LOGIN_PRIZE = (d) => (d.type === 'ticket' ? `🎫×${d.n}` : d.type === 'shard' ? `🧩×${d.n}` : '🌀');
+const LOGIN_PRIZE = (d) => (d.type === 'ticket' ? `${ic('ticket')}×${d.n}` : d.type === 'shard' ? `${ic('shard')}×${d.n}` : `${ic('spinner')}`);
 function showLoginBonus(el) {
   const res = loginBonus.stamp(); // きょう まだなら ハンコを 押す（もう 押していたら null）
   const card = loginBonus.card();
@@ -199,7 +207,7 @@ function showLoginBonus(el) {
       return `<div class="sc-cell ${done ? 'done' : ''} ${today ? 'today' : ''} ${i === n - 1 ? 'last' : ''} ${d.type === 'spinner' ? 'spin' : ''}">
           <small>${i + 1}日目</small>
           <span class="sc-prize">${LOGIN_PRIZE(d)}</span>
-          ${done ? `<span class="sc-stamp">${i === n - 1 ? '💮' : '出席'}</span>` : ''}
+          ${done ? `<span class="sc-stamp">${i === n - 1 ? `${ic('hanamaru')}` : '出席'}</span>` : ''}
         </div>`;
     })
     .join('');
@@ -208,24 +216,24 @@ function showLoginBonus(el) {
     const r = res.reward;
     if (r.type === 'spinner') {
       body = `<div class="sc-reward">
-          <div class="sc-r-head">🌀 ハンドスピナー！ <span data-el="color">何色かな…？</span></div>
+          <div class="sc-r-head">${ic('spinner')} ハンドスピナー！ <span data-el="color">何色かな…？</span></div>
           <canvas class="sc-spinner"></canvas>
           <div class="sc-r-name hidden" data-el="name">${r.isNew ? '<span class="sc-new">NEW!</span>' : ''}${rarityTag(r.def)} <b>${r.def.name}</b></div>
-          <div class="sc-r-trait hidden" data-el="trait">✨ <b>${r.def.trait.name}</b>：${r.def.trait.desc}</div>
+          <div class="sc-r-trait hidden" data-el="trait">${ic('sparkle')} <b>${r.def.trait.name}</b>：${r.def.trait.desc}</div>
         </div>`;
     } else if (r.type === 'ticket') {
-      body = `<div class="sc-reward"><div class="sc-big">🎫 チケット ×${r.n}</div>${r.allSpinners ? '<p class="note">ハンドスピナーは 全部 そろっているから チケット！</p>' : ''}</div>`;
+      body = `<div class="sc-reward"><div class="sc-big">${ic('ticket')} チケット ×${r.n}</div>${r.allSpinners ? '<p class="note">ハンドスピナーは 全部 そろっているから チケット！</p>' : ''}</div>`;
     } else {
-      body = `<div class="sc-reward"><div class="sc-big">🧩 かけら ×${r.n}</div>${
-        r.ticketBack ? `<p class="note">かけらが ${GAME.collection.shardsPerTicket}こ たまって、🎫チケット ${r.ticketBack}枚に なった！</p>` : `<p class="note">かけら ${collection.shards()} / ${GAME.collection.shardsPerTicket}（${GAME.collection.shardsPerTicket}こで チケット1枚）</p>`
+      body = `<div class="sc-reward"><div class="sc-big">${ic('shard')} かけら ×${r.n}</div>${
+        r.ticketBack ? `<p class="note">かけらが ${GAME.collection.shardsPerTicket}こ たまって、${ic('ticket')}チケット ${r.ticketBack}枚に なった！</p>` : `<p class="note">かけら ${collection.shards()} / ${GAME.collection.shardsPerTicket}（${GAME.collection.shardsPerTicket}こで チケット1枚）</p>`
       }</div>`;
     }
-    if (res.day === n) body += `<p class="sc-done">💮 1まい 完成！ あしたから ${card.no + 1}まいめ</p>`;
+    if (res.day === n) body += `<p class="sc-done">${ic('hanamaru')} 1まい 完成！ あしたから ${card.no + 1}まいめ</p>`;
   }
   const ov = openModal(
     el,
     `<div class="modal stamp-card">
-       <div class="sc-head">📅 出席カード <small>${card.no}まいめ・合計 ${loginBonus.total()}日</small></div>
+       <div class="sc-head">${ic('calendar')} 出席カード <small>${card.no}まいめ・合計 ${loginBonus.total()}日</small></div>
        <div class="sc-grid">${cells}</div>
        ${body}
        <button class="btn primary" data-act="close">${res ? 'やったね！' : 'とじる'}</button>
@@ -256,7 +264,12 @@ function showLoginBonus(el) {
     const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     const w = cv.clientWidth;
     const h = cv.clientHeight;
-    if (cv.width !== Math.round(w * dpr)) {
+    // 大きさが かわったら かきなおす（はば だけでなく 高さも 見る。はじめの コマで 高さが まだ きまって いないことが ある）
+    if (!w || !h) {
+      requestAnimationFrame(draw);
+      return;
+    }
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
       cv.width = Math.round(w * dpr);
       cv.height = Math.round(h * dpr);
     }
@@ -293,12 +306,12 @@ function showModeSelect() {
              : m.id === 'tournament' && collection.tournamentWins()
                ? `優勝 ${collection.tournamentWins()}回`
                : m.id === 'online' && rating.games()
-                 ? `${tierOf(rating.get()).icon} ${rating.get()}`
+                 ? `${ic(tierOf(rating.get()).icon)} ${rating.get()}`
                  : '';
          return `
          <button class="om-tile ${m.cls} ${m.enabled ? '' : 'disabled'}" data-id="${m.id}" ${m.enabled ? '' : 'disabled'}>
            ${pill ? `<span class="om-rate">${pill}</span>` : ''}
-           <span class="om-icon">${m.icon}</span>
+           <span class="om-icon">${ic(m.icon)}</span>
            <b>${m.name}</b>
            <small>${m.desc}</small>
            ${m.enabled ? '' : '<div class="badge">準備中</div>'}
@@ -425,7 +438,7 @@ function makePlayers() {
   return setup.local.slots.slice(0, setup.local.count).map((s, i) => {
     const name = s.name.trim().slice(0, GAME.nameMaxLength) || GAME.playerNames[i];
     return {
-      name: s.type === 'cpu' ? `🤖${name}` : name,
+      name: s.type === 'cpu' ? `${name}(CPU)` : name,
       type: s.type,
       level: 'normal',
       color: GAME.playerColors[i],
@@ -530,7 +543,7 @@ const rarityClass = (def) => `r-${def.rarity || 'normal'}`;
 function traitLine(def) {
   const t = def.trait;
   // 世界の遊びは「○○で 生まれた 遊び」と 国旗も
-  return `${countryLine(def)}${t ? `<div class="trait"><b>✨ ${t.name}</b> ${t.desc}</div>` : ''}`;
+  return `${countryLine(def)}${t ? `<div class="trait"><b>${ic('sparkle')} ${t.name}</b> ${t.desc}</div>` : ''}`;
 }
 
 // 消しゴムを 選ぶ 画面の シリーズ（図鑑と 同じ わけかた。持っている ものが ある シリーズだけ）
@@ -538,16 +551,16 @@ function pickerTabs() {
   const own = (list) => list.filter((e) => collection.owns(e.id));
   const favs = collection.favorites().map(findEraser).filter((e) => e && collection.owns(e.id));
   return [
-    { id: 'fav', label: '⭐お気に入り', items: favs },
+    { id: 'fav', label: `${ic('star')}お気に入り`, items: favs },
     { id: 'eraser', label: '消しゴム', items: own(REGULAR_ERASERS.filter((e) => e.kind !== 'chara')) },
     { id: 'chara', label: 'キャラ', items: own(REGULAR_ERASERS.filter((e) => e.kind === 'chara')) },
     { id: 'special', label: '特別', items: own(SPECIAL_ERASERS) },
-    { id: 'kyushoku', label: '🍱給食', items: own(KYUSHOKU_ERASERS) },
-    { id: 'mukashi', label: '🎍昔あそび', items: own(MUKASHI_ERASERS) },
-    { id: 'sekai', label: '🌏世界', items: own(SEKAI_ERASERS) },
+    { id: 'kyushoku', label: `${ic('bento')}給食`, items: own(KYUSHOKU_ERASERS) },
+    { id: 'mukashi', label: `${ic('koma')}昔あそび`, items: own(MUKASHI_ERASERS) },
+    { id: 'sekai', label: `${ic('world')}世界`, items: own(SEKAI_ERASERS) },
     { id: 'gacha', label: '文房具', items: own(STATIONERY_ERASERS) },
-    { id: 'spinner', label: '🌀スピナー', items: own(SPINNER_ERASERS) },
-    { id: 'champion', label: '🏆優勝', items: own(CHAMPION_ERASERS) },
+    { id: 'spinner', label: `${ic('spinner')}スピナー`, items: own(SPINNER_ERASERS) },
+    { id: 'champion', label: `${ic('trophy')}優勝`, items: own(CHAMPION_ERASERS) },
   ].filter((t) => t.items.length);
 }
 
@@ -609,7 +622,7 @@ function showEraserSelect(opts) {
   const lockedCount = REGULAR_ERASERS.filter((e) => !collection.owns(e.id)).length;
   const el = screen(
     `<h2 class="head">${title}</h2>
-     <p class="note tip">👆 2回タップで 決定　お気に入りは 下の ☆ で</p>
+     <p class="note tip">2回タップで 決定　お気に入りは 下の ☆ で</p>
      ${tabNavHTML(tabs, tab, (t) => `<small>${t.items.length}</small>`)}
      <div class="choices eraser-choices fit-scroll ${opts.slide > 0 ? 'slide-l' : opts.slide < 0 ? 'slide-r' : ''}">
        ${list
@@ -619,14 +632,14 @@ function showEraserSelect(opts) {
            ${collection.isFavorite(e.id) ? '<span class="fav-mark" aria-label="お気に入り">★</span>' : ''}
            ${winBadgeHTML(e.id)}
            <canvas class="eraser-thumb"></canvas>
-           <div class="choice-name">${collection.isKira(e.id) ? '✨' : ''}${e.name}</div>
+           <div class="choice-name">${collection.isKira(e.id) ? `${ic('sparkle')}` : ''}${e.name}</div>
          </button>`,
          )
          .join('')}
      </div>
      <div class="pick-detail" data-el="detail"></div>
      <p class="note small-note">消しゴム ${collection.ownedErasers().length} / ${ERASERS.length} 個 集めた${
-       lockedCount ? `　🔒 あと${lockedCount}個は CPUに勝つと 手に入るよ` : ''
+       lockedCount ? `　${ic('lock')} あと${lockedCount}個は CPUに勝つと 手に入るよ` : ''
      }</p>
      <div class="row">
        <button class="btn ghost" data-act="back">戻る</button>
@@ -646,7 +659,7 @@ function showEraserSelect(opts) {
     const fav = collection.isFavorite(def.id);
     box.innerHTML = `<div class="pick-detail-top">
         <canvas class="pick-detail-pic"></canvas>
-        <div class="pick-detail-head">${rarityTag(def)}<b>${collection.isKira(def.id) ? '✨' : ''}${def.name}</b><span>${def.desc}</span></div>
+        <div class="pick-detail-head">${rarityTag(def)}<b>${collection.isKira(def.id) ? `${ic('sparkle')}` : ''}${def.name}</b><span>${def.desc}</span></div>
         <button class="pick-fav ${fav ? 'on' : ''}" data-act="fav">${fav ? '★ お気に入り' : '☆ お気に入りに する'}</button>
       </div>
       ${traitLine(def)}
@@ -718,9 +731,9 @@ function showCardDeal(basePlayers) {
   const secret = players.map((p) => vsCpuMode && p.type === 'cpu');
   const roundLabel =
     setup.mode === 'tournament' && tour?.current
-      ? `🏆 ${roundName(tour.br.size, tour.current.r)}（机：${findDesk(setup.deskId).name}）`
+      ? `${ic('trophy')} ${roundName(tour.br.size, tour.current.r)}（机：${findDesk(setup.deskId).name}）`
       : setup.mode === 'cpu' && streak
-        ? `🔥 ${streak.count + 1}戦目`
+        ? `${ic('flame')} ${streak.count + 1}戦目`
         : '';
   const streakHead =
     roundLabel && cpu
@@ -738,7 +751,7 @@ function showCardDeal(basePlayers) {
                <div class="vs-name">相手<br><b>${cpu.eraser.name}</b></div>
              </div>
            </div>
-           ${cpu.eraser.trait ? `<div class="trait vs-trait"><b>✨ ${cpu.eraser.trait.name}</b> ${cpu.eraser.trait.desc}</div>` : ''}
+           ${cpu.eraser.trait ? `<div class="trait vs-trait"><b>${ic('sparkle')} ${cpu.eraser.trait.name}</b> ${cpu.eraser.trait.desc}</div>` : ''}
            ${collection.owns(cpu.eraser.id) || setup.mode === 'tournament' ? '' : '<small class="vs-get">勝つと この消しゴムが 手に入る！</small>'}
          </div>`
       : '';
@@ -809,9 +822,9 @@ function startBattle(players) {
     players,
     label:
       setup.mode === 'tournament' && tour?.current
-        ? `🏆${roundName(tour.br.size, tour.current.r)}`
+        ? `${ic('trophy')}${roundName(tour.br.size, tour.current.r)}`
         : setup.mode === 'cpu' && streak
-          ? `🔥${streak.count + 1}戦目`
+          ? `${ic('flame')}${streak.count + 1}戦目`
           : '',
     hideCpuCards: setup.mode === 'cpu' || setup.mode === 'tournament', // CPU のカードは使うまで ないしょ
     firstTurn: Math.floor(Math.random() * players.length), // 先攻はルーレットで（結果はここで決める）
@@ -909,9 +922,9 @@ function showResult(result, players) {
       tour.current = null;
       const final = r === tour.br.rounds.length - 1;
       streakHTML = `<div class="streak-box"><div class="streak-count">${
-        humanWon ? (final ? '🏆 優勝！' : `${roundName(tour.br.size, r)} 突破！`) : `${roundName(tour.br.size, r)}で 敗退…`
+        humanWon ? (final ? `${ic('trophy')} 優勝！` : `${roundName(tour.br.size, r)} 突破！`) : `${roundName(tour.br.size, r)}で 敗退…`
       }</div></div>`;
-      buttons = `<button class="btn big primary" data-act="bracket">${final && humanWon ? '🏆 表彰式へ' : 'トーナメント表へ →'}</button>`;
+      buttons = `<button class="btn big primary" data-act="bracket">${final && humanWon ? `${ic('trophy')} 表彰式へ` : 'トーナメント表へ →'}</button>`;
     }
   } else if (inStreak) {
     if (humanWon) {
@@ -919,7 +932,7 @@ function showResult(result, players) {
       if (collection.recordStreak(streak.count)) streak.newRecord = true;
       streakHTML = `
         <div class="streak-box">
-          <div class="streak-count">🔥 ${streak.count}連勝！</div>
+          <div class="streak-count">${ic('flame')} ${streak.count}連勝！</div>
           <div class="streak-best">${streak.newRecord ? '<span class="new-record">ベスト更新中！</span>' : `ベスト ${collection.bestStreak()}連勝`}</div>
         </div>`;
       buttons = `
@@ -977,7 +990,7 @@ let tour = null; // { br, me, eraserId, current: {r, m}, fresh, rewarded, runId 
 function pickTournamentEraser() {
   const owned = collection.ownedErasers();
   showEraserSelect({
-    title: '🏆 トーナメントで 使う消しゴムを 選ぼう',
+    title: `${ic('trophy')} トーナメントで 使う消しゴムを 選ぼう`,
     selectedId: collection.owns(setup.eraserIds[0]) ? setup.eraserIds[0] : owned[0].id,
     goLabel: 'エントリー！',
     onPick: (id) => {
@@ -1017,14 +1030,14 @@ function showBracket() {
   const waiting = pending().length > 0;
 
   const head = champ != null
-    ? '🏆 優勝が 決まった！'
+    ? `${ic('trophy')} 優勝が 決まった！`
     : mine && !waiting
       ? `つぎは ${roundName(br.size, mine.r)}！`
       : out
         ? 'ざんねん… でも 最後まで 見よう'
         : 'ほかの試合を 待っているよ…';
   const el = screen(
-    `<h2 class="head">🏆 トーナメント</h2>
+    `<h2 class="head">${ic('trophy')} トーナメント</h2>
      <p class="note">${head}</p>
      <div class="bracket-wrap">${bracketHTML(br, { me, fresh: tour.fresh, now: mine ? `${mine.r}-${mine.m}` : null })}</div>
      <div class="row bracket-buttons"></div>`,
@@ -1041,7 +1054,7 @@ function showBracket() {
   };
 
   if (champ != null) {
-    button('🏆 表彰式へ', 'big primary', showChampion);
+    button(`${ic('trophy')} 表彰式へ`, 'big primary', showChampion);
     return;
   }
   if (mine && !waiting) {
@@ -1108,7 +1121,7 @@ function showChampion() {
   const lastTrophy = isMe ? collection.engravings(winner.eraserId).find((t) => t.kind === 'win') : null;
   const el = screen(
     `<div class="result champion-result ${isMe ? 'win' : ''}">
-       <div class="champ-trophy">🏆</div>
+       <div class="champ-trophy">${ic('trophy')}</div>
        <div class="result-title">${isMe ? '優勝！' : `優勝は ${esc(winner.name)}`}</div>
        <canvas class="result-eraser"></canvas>
        <p class="result-sub">${def.name}で 優勝！</p>
@@ -1116,16 +1129,16 @@ function showChampion() {
        ${
          reward?.eraser
            ? `<div class="reward champ-reward">
-                <div class="reward-title">🎁 優勝の ごほうび！ 限定消しゴム</div>
+                <div class="reward-title">${ic('gift')} 優勝の ごほうび！ 限定消しゴム</div>
                 <canvas class="reward-eraser big" data-id="${reward.eraser.id}"></canvas>
                 <div><span class="rarity-tag r-champion">チャンピオン</span> <b>${reward.eraser.name}</b> が 手に入った！</div>
-                <div class="trait"><b>✨ ${reward.eraser.trait.name}</b> ${reward.eraser.trait.desc}</div>
+                <div class="trait"><b>${ic('sparkle')} ${reward.eraser.trait.name}</b> ${reward.eraser.trait.desc}</div>
               </div>`
            : isMe
-             ? '<div class="reward champ-reward"><div class="reward-title">🏆 限定消しゴムは ぜんぶ持っているよ！ すごい！</div></div>'
+             ? `<div class="reward champ-reward"><div class="reward-title">${ic('trophy')} 限定消しゴムは ぜんぶ持っているよ！ すごい！</div></div>`
              : ''
        }
-       ${isMe ? `<p class="note">🏆 これまでの 優勝：${collection.tournamentWins()}回</p>` : ''}
+       ${isMe ? `<p class="note">${ic('trophy')} これまでの 優勝：${collection.tournamentWins()}回</p>` : ''}
        <div class="row">
          <button class="btn ghost" data-act="title">タイトルへ</button>
          <button class="btn big primary" data-act="again">もう一度 トーナメント</button>
@@ -1165,7 +1178,7 @@ function eraserDetail(el, def, onFavChange = null) {
        ${rarityTag(def)}
        ${def.gacha ? '<div class="badge gacha static">ガチャ</div>' : ''}
        <canvas class="detail-eraser"></canvas>
-       <div class="detail-name">${collection.isKira(def.id) ? '<span class="kira-mark">✨キラ</span>' : ''}${def.name}</div>
+       <div class="detail-name">${collection.isKira(def.id) ? `<span class="kira-mark">${ic('sparkle')}キラ</span>` : ''}${def.name}</div>
        <div class="detail-desc">${def.desc}</div>
        ${traitLine(def)}
        <div class="stats">${statMeters(def.stats)}</div>
@@ -1202,16 +1215,16 @@ function eraserDetail(el, def, onFavChange = null) {
 function showZukan(tab = 'eraser') {
   const favs = collection.favorites().map(findEraser).filter((e) => e && collection.owns(e.id));
   const TABS = [
-    { id: 'fav', label: '⭐お気に入り', items: favs },
+    { id: 'fav', label: `${ic('star')}お気に入り`, items: favs },
     { id: 'eraser', label: '消しゴム', items: REGULAR_ERASERS.filter((e) => e.kind !== 'chara') },
     { id: 'chara', label: 'キャラ', items: REGULAR_ERASERS.filter((e) => e.kind === 'chara') },
     { id: 'special', label: '特別', items: SPECIAL_ERASERS },
-    { id: 'kyushoku', label: '🍱給食', items: KYUSHOKU_ERASERS },
-    { id: 'mukashi', label: '🎍昔あそび', items: MUKASHI_ERASERS },
-    { id: 'sekai', label: '🌏世界', items: SEKAI_ERASERS },
+    { id: 'kyushoku', label: `${ic('bento')}給食`, items: KYUSHOKU_ERASERS },
+    { id: 'mukashi', label: `${ic('koma')}昔あそび`, items: MUKASHI_ERASERS },
+    { id: 'sekai', label: `${ic('world')}世界`, items: SEKAI_ERASERS },
     { id: 'gacha', label: '文房具', items: STATIONERY_ERASERS },
-    { id: 'spinner', label: '🌀スピナー', items: SPINNER_ERASERS },
-    { id: 'champion', label: '🏆優勝', items: CHAMPION_ERASERS },
+    { id: 'spinner', label: `${ic('spinner')}スピナー`, items: SPINNER_ERASERS },
+    { id: 'champion', label: `${ic('trophy')}優勝`, items: CHAMPION_ERASERS },
     { id: 'card', label: 'カード', items: CARDS },
   ];
   const count = (t) =>
@@ -1243,21 +1256,21 @@ function showZukan(tab = 'eraser') {
       <button class="zukan-cell ${own ? 'own ' + rarityClass(item) : 'locked'}" data-id="${item.id}" ${own ? '' : 'disabled'}>
         ${rarityTag(item)}
         <canvas></canvas>
-        <div class="zukan-name">${own && collection.isKira(item.id) ? '✨' : ''}${own || seen ? item.name : '？？？'}</div>
+        <div class="zukan-name">${own && collection.isKira(item.id) ? `${ic('sparkle')}` : ''}${own || seen ? item.name : '？？？'}</div>
         ${own ? '' : `<div class="zukan-how">${how}</div>`}
       </button>`;
   };
 
   let note = 'CPUが使っている消しゴムを 倒すと、自分も使えるようになるよ';
   if (cur.id === 'chara') note = 'キャラ消しゴムも、CPUが使っているのを 倒すと手に入るよ';
-  if (cur.id === 'gacha' || cur.id === 'special' || cur.id === 'kyushoku' || cur.id === 'mukashi' || cur.id === 'sekai') note = `🎫 チケット ${collection.tickets()}枚。ガチャで手に入るよ（CPUに勝つと チケットが もらえることがあるよ）`;
-  if (cur.id === 'champion') note = `🏆 トーナメントで 優勝すると、この中から 1つ もらえるよ（これまでの 優勝：${collection.tournamentWins()}回）`;
-  if (cur.id === 'spinner') note = '📅 出席カードの 1日目に、どれか 1つ（色は ランダム）。色で 能力が ちがうよ';
+  if (cur.id === 'gacha' || cur.id === 'special' || cur.id === 'kyushoku' || cur.id === 'mukashi' || cur.id === 'sekai') note = `${ic('ticket')} チケット ${collection.tickets()}枚。ガチャで手に入るよ（CPUに勝つと チケットが もらえることがあるよ）`;
+  if (cur.id === 'champion') note = `${ic('trophy')} トーナメントで 優勝すると、この中から 1つ もらえるよ（これまでの 優勝：${collection.tournamentWins()}回）`;
+  if (cur.id === 'spinner') note = `${ic('calendar')} 出席カードの 1日目に、どれか 1つ（色は ランダム）。色で 能力が ちがうよ`;
   if (cur.id === 'card') note = '対戦で 配られたカードが 埋まっていくよ';
-  if (cur.id === 'fav') note = `⭐ お気に入りは ${GAME.collection.maxFavorites}つまで。消しゴムを選ぶ画面で いちばん上に 出るよ（はずすときは 消しゴムを タップ）`;
+  if (cur.id === 'fav') note = `${ic('star')} お気に入りは ${GAME.collection.maxFavorites}つまで。消しゴムを選ぶ画面で いちばん上に 出るよ（はずすときは 消しゴムを タップ）`;
 
   const el = screen(
-    `<h2 class="head">📖 図鑑</h2>
+    `<h2 class="head">${ic('book')} 図鑑</h2>
      ${tabNavHTML(TABS, tab, (t) => `<small>${count(t)}/${total(t)}</small>`)}
      <div class="zukan-grid fit-scroll ${cur.id === 'card' ? 'cards' : ''} ${cur.id === 'fav' ? 'favs' : ''}">${
        cur.id === 'fav' && !cur.items.length
@@ -1267,7 +1280,7 @@ function showZukan(tab = 'eraser') {
      <p class="note">${note}</p>
      <div class="row">
        <button class="btn ghost" data-act="back">戻る</button>
-       ${cur.id === 'gacha' || cur.id === 'special' || cur.id === 'kyushoku' || cur.id === 'mukashi' || cur.id === 'sekai' ? '<button class="btn primary" data-act="gacha">🎰 ガチャへ</button>' : ''}
+       ${cur.id === 'gacha' || cur.id === 'special' || cur.id === 'kyushoku' || cur.id === 'mukashi' || cur.id === 'sekai' ? `<button class="btn primary" data-act="gacha">${ic('gacha')} ガチャへ</button>` : ''}
      </div>`,
     'zukan-screen',
   );
@@ -1305,17 +1318,17 @@ function showZukan(tab = 'eraser') {
 const CAPSULE_COLORS = ['#ff6b6b', '#ffd166', '#4fc3f7', '#81c784', '#ba68c8', '#ff8a65'];
 // カプセルが出てきたときの ひとこと（中身のレア度の ヒント）
 const CAPSULE_HINT = {
-  rare: '✨ 金色！ ✨<br>',
-  superrare: '✨ 虹色！？ ✨<br>',
-  ultra: '🌌 ギャラクシー！？ 🌌<br>',
-  legend: '👑 ま、まさか…レジェンド！？ 👑<br>',
+  rare: `${ic('sparkle')} 金色！ ${ic('sparkle')}<br>`,
+  superrare: `${ic('sparkle')} 虹色！？ ${ic('sparkle')}<br>`,
+  ultra: `${ic('sparkle')} ギャラクシー！？ ${ic('sparkle')}<br>`,
+  legend: `${ic('crown')} ま、まさか…レジェンド！？ ${ic('crown')}<br>`,
 };
 
 // ガチャの 種類ごとの 名前・色（スワイプで えらぶ）
 const GACHA_INFO = {
-  normal: { title: '🎰 特別ガチャ', label: '特別', zukan: 'special', note: '文房具・特別な消しゴム・🍱給食シリーズが出るよ。ウルトラレア・レジェンドも…！？' },
-  asobi: { title: '🌏 あそびガチャ', label: 'あそび', zukan: 'sekai', note: '🌏世界の遊びシリーズが出るよ（🎍昔あそびシリーズも まれに）。いろいろな国の 遊びを 集めよう！' },
-  mukashi: { title: '🎍 昔あそびガチャ', label: '昔あそび', zukan: 'mukashi', note: '🎍 お正月だけの ガチャ！ お手玉・こま・けん玉…昔あそびシリーズだけが 出るよ' },
+  normal: { title: `${ic('gacha')} 特別ガチャ`, label: '特別', zukan: 'special', note: `文房具・特別な消しゴム・${ic('bento')}給食シリーズが出るよ。ウルトラレア・レジェンドも…！？` },
+  asobi: { title: `${ic('world')} あそびガチャ`, label: 'あそび', zukan: 'sekai', note: `${ic('world')}世界の遊びシリーズが出るよ（${ic('koma')}昔あそびシリーズも まれに）。いろいろな国の 遊びを 集めよう！` },
+  mukashi: { title: `${ic('koma')} 昔あそびガチャ`, label: '昔あそび', zukan: 'mukashi', note: `${ic('koma')} お正月だけの ガチャ！ お手玉・こま・けん玉…昔あそびシリーズだけが 出るよ` },
 };
 let lastGachaMode = null;
 
@@ -1355,10 +1368,10 @@ function showGacha(mode = lastGachaMode || (isMukashiSeason() ? 'mukashi' : 'nor
   if (canPull && pool.kind === 'done') msg = '全部 集めた！ すごい！ ダブると キラや かけらに なるよ';
 
   const el = screen(
-    `<h2 class="head">${isEraserGacha ? '🎰 消しゴムガチャ' : info.title}</h2>
+    `<h2 class="head">${isEraserGacha ? `${ic('gacha')} 消しゴムガチャ` : info.title}</h2>
      ${switcher}
-     <p class="note gacha-phase">${isEraserGacha ? '🎉 ガチャ限定を 全部集めたから、まだ持っていない 普通の消しゴムも まざるよ' : info.note}</p>
-     <p class="note">同じものが 出ることも あるよ。2回目は ✨キラ（光る色ちがい）、3回目からは かけら（${GAME.collection.shardsPerTicket}こで チケット1枚）<br>
+     <p class="note gacha-phase">${isEraserGacha ? 'ガチャ限定を 全部集めたから、まだ持っていない 普通の消しゴムも まざるよ' : info.note}</p>
+     <p class="note">同じものが 出ることも あるよ。2回目は ${ic('sparkle')}キラ（光る色ちがい）、3回目からは かけら（${GAME.collection.shardsPerTicket}こで チケット1枚）<br>
        チケットは CPUに勝つと もらえることがあるよ（${GAME.collection.pityMatches}戦ごとに 必ず1枚）。お金は いらないよ</p>
      <div class="gacha-machine mode-${mode} ${slide > 0 ? 'slide-l' : slide < 0 ? 'slide-r' : ''}">
        <div class="gacha-dome">${capsules || '<span class="gacha-empty">空っぽ！</span>'}</div>
@@ -1369,19 +1382,19 @@ function showGacha(mode = lastGachaMode || (isMukashiSeason() ? 'mukashi' : 'nor
        </div>
      </div>
      <div class="gacha-info">
-       <span>🎫 チケット <b>${tickets}</b>枚</span>
+       <span>${ic('ticket')} チケット <b>${tickets}</b>枚</span>
        <span>集めた <b>${pool.owned}</b> / ${pool.total}</span>
-       <span>🧩 かけら <b>${collection.shards()}</b> / ${GAME.collection.shardsPerTicket}</span>
+       <span>${ic('shard')} かけら <b>${collection.shards()}</b> / ${GAME.collection.shardsPerTicket}</span>
      </div>
-     ${toNew != null ? `<p class="note gacha-pity">${toNew === 1 ? '🌟 つぎは かならず 新しいのが出る！' : `あと ${toNew}回で かならず 新しいのが出る`}</p>` : ''}
+     ${toNew != null ? `<p class="note gacha-pity">${toNew === 1 ? `${ic('sparkle')} つぎは かならず 新しいのが出る！` : `あと ${toNew}回で かならず 新しいのが出る`}</p>` : ''}
      <p class="note gacha-msg">${msg}</p>
      <button class="ten-btn" data-act="pull10" ${canPull10 ? '' : 'disabled'}>
-       <b>🎰 10連ガチャ</b>
-       <small>${canPull10 ? `🎫${TEN}枚で ${TEN}回・レア以上 1こ かくてい！` : `🎫 チケット ${TEN}枚で 引けるよ（あと ${TEN - tickets}枚）`}</small>
+       <b>${ic('gacha')} 10連ガチャ</b>
+       <small>${canPull10 ? `${ic('ticket')}${TEN}枚で ${TEN}回・レア以上 1こ かくてい！` : `${ic('ticket')} チケット ${TEN}枚で 引けるよ（あと ${TEN - tickets}枚）`}</small>
      </button>
      <div class="row">
        <button class="btn ghost" data-act="back">戻る</button>
-       <button class="btn" data-act="zukan">📖 図鑑</button>
+       <button class="btn" data-act="zukan">${ic('book')} 図鑑</button>
      </div>`,
     'gacha-screen',
   );
@@ -1521,7 +1534,7 @@ function showGacha(mode = lastGachaMode || (isMukashiSeason() ? 'mukashi' : 'nor
     stage.className = `cap-stage ten-stage r-${bestR}`;
     stage.innerHTML = `
       <div class="cap-rays"></div>
-      <div class="ten-title">🎰 10連ガチャ！</div>
+      <div class="ten-title">${ic('gacha')} 10連ガチャ！</div>
       <div class="ten-grid">
         ${results
           .map((r, i) => {
@@ -1549,11 +1562,11 @@ function showGacha(mode = lastGachaMode || (isMukashiSeason() ? 'mukashi' : 'nor
       shown.add(i);
       const r = results[i];
       const def = r.def;
-      const badge = { new: '<span class="ten-badge new">NEW!</span>', kira: '<span class="ten-badge kira">✨キラ</span>', shard: '<span class="ten-badge shard">🧩</span>' }[r.kind];
+      const badge = { new: '<span class="ten-badge new">NEW!</span>', kira: `<span class="ten-badge kira">${ic('sparkle')}キラ</span>`, shard: `<span class="ten-badge shard">${ic('shard')}</span>` }[r.kind];
       cells[i].innerHTML = `<button class="ten-card ${rarityClass(def)}" data-i="${i}">
           ${badge}
           <canvas></canvas>
-          <span class="ten-name">${r.kind === 'kira' ? '✨' : ''}${def.name}</span>
+          <span class="ten-name">${r.kind === 'kira' ? `${ic('sparkle')}` : ''}${def.name}</span>
         </button>`;
       whenFonts(() => drawEraserPreview(cells[i].querySelector('canvas'), def, -0.18, { kira: r.kind === 'kira' }));
     };
@@ -1565,8 +1578,8 @@ function showGacha(mode = lastGachaMode || (isMukashiSeason() ? 'mukashi' : 'nor
       const count = (k) => results.filter((r) => r.kind === k).length;
       const back = results.filter((r) => r.ticketBack).length;
       stage.querySelector('.ten-sum').innerHTML =
-        `<span>NEW <b>${count('new')}</b></span><span>✨キラ <b>${count('kira')}</b></span><span>🧩かけら <b>${count('shard')}</b></span>` +
-        (back ? `<span class="ten-back">🎫 かけらで チケット +${back}</span>` : '');
+        `<span>NEW <b>${count('new')}</b></span><span>${ic('sparkle')}キラ <b>${count('kira')}</b></span><span>${ic('shard')}かけら <b>${count('shard')}</b></span>` +
+        (back ? `<span class="ten-back">${ic('ticket')} かけらで チケット +${back}</span>` : '');
       stage.querySelector('.ten-ok').classList.remove('hidden');
       stage.querySelector('.ten-msg').textContent = 'さわると くわしく 見られるよ';
       if (count('new')) sfx.rare();
@@ -1617,12 +1630,12 @@ function showGacha(mode = lastGachaMode || (isMukashiSeason() ? 'mukashi' : 'nor
     const extra = { superrare: 1, ultra: 2, legend: 3 }[def.rarity] || 0; // レアなほど キラキラが ふえる
     for (let k = 0; k < extra; k++) setTimeout(() => sfx.rare(), 700 + k * 380);
     if (kind === 'kira') setTimeout(() => sfx.rare(), 500);
-    const head = { new: '<div class="reveal-new">NEW!</div>', kira: '<div class="reveal-new kira">✨ キラに なった！ ✨</div>', shard: '<div class="reveal-new shard">🧩 かけら ゲット！</div>' }[kind];
+    const head = { new: '<div class="reveal-new">NEW!</div>', kira: `<div class="reveal-new kira">${ic('sparkle')} キラに なった！ ${ic('sparkle')}</div>`, shard: `<div class="reveal-new shard">${ic('shard')} かけら ゲット！</div>` }[kind];
     const note = {
       new: '対戦で 使えるようになったよ！',
       kira: '2回目だから キラ（光る色ちがい）に なったよ！ 強さは 同じ。キラは 対戦でも 光るよ',
       shard: ticketBack
-        ? `🎫 かけらが ${GAME.collection.shardsPerTicket}こ たまって、チケット1枚に なった！`
+        ? `${ic('ticket')} かけらが ${GAME.collection.shardsPerTicket}こ たまって、チケット1枚に なった！`
         : `かけら ${shards} / ${GAME.collection.shardsPerTicket}（${GAME.collection.shardsPerTicket}こで チケット1枚）`,
     }[kind];
     // その 回で 出た 見た目（10連で あとから キラに なっても、NEW の ときは ふつうに 見せる）
@@ -1633,7 +1646,7 @@ function showGacha(mode = lastGachaMode || (isMukashiSeason() ? 'mukashi' : 'nor
          ${rarityTag(def)}
          ${head}
          <canvas class="detail-eraser"></canvas>
-         <div class="detail-name">${kiraLook ? '✨' : ''}${def.name}</div>
+         <div class="detail-name">${kiraLook ? `${ic('sparkle')}` : ''}${def.name}</div>
          <div class="detail-desc">${def.desc}</div>
          ${kind === 'new' ? traitLine(def) : ''}
          ${kind === 'new' ? `<div class="stats">${statMeters(def.stats)}</div>` : ''}
@@ -1675,6 +1688,9 @@ const online = setupOnline({
     battle = b;
   },
 });
+
+// Android アプリ：画面の 下の「戻る」
+setupAppBack({ isTitle: () => !!app.querySelector('.title-screen') });
 
 maint = setupMaintenance({
   inBattle: () => !!app.querySelector('.screen.battle-screen'),

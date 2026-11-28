@@ -6,6 +6,7 @@
 // ・数値は config/online.js の ONLINE.rating。
 
 import { ONLINE } from '../config/online.js';
+import { ic } from '../ui/icons.js';
 
 const KEY = 'keshigomu-rating-v1';
 const R = ONLINE.rating;
@@ -38,10 +39,10 @@ export function tierOf(rating) {
   return { ...ts[i], next: ts[i + 1]?.min ?? null };
 }
 
-/** 「🥉 ブロンズ 1000」 */
+/** 「（メダルの絵） ブロンズ 1000」（HTML） */
 export const ratingLabel = (r) => {
   const t = tierOf(r);
-  return `${t.icon} ${t.name} ${Math.round(r)}`;
+  return `${ic(t.icon)} ${t.name} ${Math.round(r)}`;
 };
 
 /** 勝ち（1）・引き分け（0.5）・負け（0）の あとの レート */

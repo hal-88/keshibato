@@ -3,6 +3,7 @@
 
 import { drawEraser } from '../render/drawEraser.js';
 import { eraserExtent } from '../logic/geometry.js';
+import { loadIcon } from '../ui/icons.js';
 
 const FONT = '"M PLUS Rounded 1c", sans-serif';
 const S = 1080;
@@ -81,7 +82,8 @@ export async function makeResultImage(d) {
     ctx.arc(S / 2, 400, 230, 0, Math.PI * 2);
     ctx.fill();
     eraser(d.players[d.winner].eraser, S / 2, 405, 300);
-    text('👑', S / 2, 255, 64, '#000', { weight: 400 });
+    const crown = await loadIcon('crown');
+    if (crown) ctx.drawImage(crown, S / 2 - 40, 215, 80, 80);
   }
   if (d.sub) text(d.sub, S / 2, 600, 40, '#6d5d49', { stroke: 8 });
 

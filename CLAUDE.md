@@ -69,6 +69,18 @@
 - ジャンプ（カード）・トンボン・タクロー・ケンパーの 空中は、すっと 高く 上がって（大きく なって 画面の 上へ 浮き、かげが はなれて 小さく うすく なる）、てっぺんで ふわっと、ゆっくり おりて 地面の 近くで さらに ゆっくり 着地（CanvasRenderer の airHeight）。
 - 見た目の 空中は 本当の 空中より 0.6倍 長い（Game._flyView。当たり判定は かえていない）。着地で 少し つぶれて もどり、ほこりの 輪。音も 少し おくらせた。
 
+## Android アプリ（Capacitor。2026-11-28〜 作りはじめ）
+
+- 案A：今の Web の コードを Capacitor 8.6.2 で Android アプリに 包む（オンラインは 今の Firebase の まま）。appId `io.github.hal88.keshibato`・名前「消しゴムバトル」（capacitor.config.json）。android/ フォルダが アプリの 本体。
+- ビルド（Windows）：`npm run build` → `npx cap sync android` → `cd android` → JAVA_HOME を Android Studio の jbr（Java 25）に して `./gradlew assembleDebug` → `android/app/build/outputs/apk/debug/app-debug.apk`。
+  - Java 25 は Capacitor の Gradle 8.14 では 動かないので、gradle-wrapper.properties を **Gradle 9.5.1** に した（9.6 以上は AGP 8.x が 動かない）。
+- アイコン・起動画面は `python scripts/make-android-icons.py`（public/icons/icon-512.png から 作る）。
+- アプリの 中だけ ちがう ところ（src/platform.js の isApp）：サービスワーカーなし・「アプリに」ボタンなし・メンテナンス中なし（GAME.maintenance.inApp: false）・Android の 戻る（src/ui/appBack.js：上の まど → 戻るボタン → 対戦中は やめる（2回）→ タイトルなら とじる）。
+- エミュレーター：Medium_Phone_API_37.0。`bash scripts/emu.sh install clear start wait 3 shot 名前 back devtools`（入れる・データを 消す・開く・画面を 保存・戻る・しらべる 準備）。アプリの 中の 画面を しらべる：`node scripts/app-eval.mjs "式"`。
+- 文字（M PLUS Rounded 1c）は Google Fonts を やめて、ゲームの 中に 入れた（@fontsource。main.js で 500・700・800 を 読みこむ。使う 文字の 分だけ 読む）。Google Fonts は 読みおわるまで 画面が 出ない ので、アプリで 10秒 以上 まっ白だった。ネットが なくても 同じ 文字で 出る。ビルドの あとで 古い .woff は 消す（scripts/drop-woff.mjs。woff2 だけで 十分）。
+- 上の 時計・電池と 下の ジェスチャーの 線：対戦の 上の 帯・カードの ボタン・スタンプ・強さバーは env(safe-area-inset-*) の 分 よける（アプリは 画面の はしまで 使うため。iPhone の Web にも きく）。
+- 2026-11-28 たしかめた こと（エミュレーター）：起動 約1〜3秒・タイトル・出席カード・CPU 戦・戻る（まど → やめる 2回 → タイトルで とじる）・オンライン（アプリで 部屋を 作って Web の 本番から 入り、対戦が はじまる）。
+
 ## メンテナンス中（遊べない 時間。2026-11-15）
 
 - 7:30〜12:45 と 13:08〜16:30 は「🔧 メンテナンス中（○○:○○ から 遊べるよ）」で 画面を おおう（平日＝月〜金だけ。土日は いつでも 遊べる。祝日は 区別しない。src/ui/maintenance.js。曜日は GAME.maintenance.days。時間は GAME.maintenance。enabled: false で なし）。

@@ -38,21 +38,21 @@ export const ONLINE = {
     k: 24,
     // 段位（min 以上で その段位）
     tiers: [
-      { id: 'bronze', name: 'ブロンズ', icon: '🥉', color: '#b8733d', min: 0 },
-      { id: 'silver', name: 'シルバー', icon: '🥈', color: '#8d99a6', min: 1100 },
-      { id: 'gold', name: 'ゴールド', icon: '🥇', color: '#e0a400', min: 1250 },
-      { id: 'diamond', name: 'ダイヤ', icon: '💎', color: '#2fa6d8', min: 1400 },
-      { id: 'master', name: 'マスター', icon: '👑', color: '#9b4dd6', min: 1600 },
+      { id: 'bronze', name: 'ブロンズ', icon: 'bronze', color: '#b8733d', min: 0 },
+      { id: 'silver', name: 'シルバー', icon: 'silver', color: '#8d99a6', min: 1100 },
+      { id: 'gold', name: 'ゴールド', icon: 'gold', color: '#e0a400', min: 1250 },
+      { id: 'diamond', name: 'ダイヤ', icon: 'diamond', color: '#2fa6d8', min: 1400 },
+      { id: 'master', name: 'マスター', icon: 'crown', color: '#9b4dd6', min: 1600 },
     ],
   },
   stampCooldownMs: 1500, // スタンプを続けて送れない時間
   // 送れるスタンプ（チャットのかわり。決まったことばだけ）
   stamps: [
-    { id: 'nice', text: 'ナイス！', icon: '👍' },
-    { id: 'yarareta', text: 'やられた〜', icon: '😵' },
-    { id: 'ganbare', text: 'がんばれ！', icon: '📣' },
-    { id: 'sugoi', text: 'すごい！', icon: '✨' },
-    { id: 'donmai', text: 'ドンマイ', icon: '🤝' },
-    { id: 'arigato', text: 'ありがとう', icon: '😊' },
+    { id: 'nice', text: 'ナイス！', icon: 'thumb' },
+    { id: 'yarareta', text: 'やられた〜', icon: 'guruguru' },
+    { id: 'ganbare', text: 'がんばれ！', icon: 'megaphone' },
+    { id: 'sugoi', text: 'すごい！', icon: 'sparkle' },
+    { id: 'donmai', text: 'ドンマイ', icon: 'heart' },
+    { id: 'arigato', text: 'ありがとう', icon: 'smile' },
   ],
 };

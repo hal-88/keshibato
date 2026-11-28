@@ -3,6 +3,7 @@
 
 import { unpackView } from '../online/viewCodec.js';
 import { CanvasRenderer } from '../render/CanvasRenderer.js';
+import { ic } from '../ui/icons.js';
 
 let lastReplay = null;
 /** 前回の 試合（タイトル画面の「前回の 試合を ふりかえる」用。ページを 読みなおすと 消える） */
@@ -25,19 +26,19 @@ export function openReplayViewer(replay, { title = '試合の ふりかえり', 
   root.innerHTML = `
     <canvas class="rv-board"></canvas>
     <div class="rv-top">
-      <span class="rv-title">🎬 ${esc(title)}</span>
+      <span class="rv-title">${ic('film')} ${esc(title)}</span>
       <span class="rv-turn" data-el="turn"></span>
     </div>
     <div class="rv-bar">
-      <button data-a="prev" aria-label="前の 番">⏮</button>
-      <button data-a="play" class="rv-play" aria-label="再生">⏸</button>
-      <button data-a="next" aria-label="次の 番">⏭</button>
+      <button data-a="prev" aria-label="前の 番">${ic('prev')}</button>
+      <button data-a="play" class="rv-play" aria-label="再生">${ic('pause')}</button>
+      <button data-a="next" aria-label="次の 番">${ic('next')}</button>
       <button data-a="speed" class="rv-speed">1倍</button>
       <div class="rv-seek" data-el="seek">
         <div class="rv-fill" data-el="fill"></div>
         ${(marks || []).map((m) => `<span class="rv-mark" style="left:${pct(m.t)};--c:${m.color || '#e53935'}" title="${esc(m.text || '')}"></span>`).join('')}
       </div>
-      <button data-a="hide" aria-label="ボタンを かくす">👁 かくす</button>
+      <button data-a="hide" aria-label="ボタンを かくす">${ic('eye')} かくす</button>
       <button data-a="close" aria-label="とじる">✕</button>
     </div>
     <div class="rv-hint">画面を タップすると ボタンが もどるよ</div>`;
@@ -95,7 +96,7 @@ export function openReplayViewer(replay, { title = '試合の ふりかえり', 
   };
   const setPlaying = (p) => {
     playing = p;
-    btn('play').textContent = playing ? '⏸' : '▶';
+    btn('play').innerHTML = ic(playing ? 'pause' : 'play');
   };
 
   function draw(now) {

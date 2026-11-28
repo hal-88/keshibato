@@ -23,6 +23,7 @@ export const GAME = {
   // メンテナンス中（遊べない 時間。この 端末の 時計）。enabled を false に すると なし
   maintenance: {
     enabled: true,
+    inApp: false, // Android アプリでは メンテナンスなし（学校の 時間に 合わせた しくみなので）
     days: [1, 2, 3, 4, 5], // 月〜金だけ（0 日曜・6 土曜。祝日は 区別しない）
     windows: [
       ['07:30', '12:45'],

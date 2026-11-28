@@ -5,6 +5,8 @@
 // ・開発中（npm run dev）だけ、URL に ?time=08:00 を つけると その 時刻の つもりで ためせる。
 
 import { GAME } from '../config/game.js';
+import { isApp } from '../platform.js';
+import { ic } from './icons.js';
 
 const toMin = (s) => {
   const [h, m] = String(s).split(':').map(Number);
@@ -34,6 +36,7 @@ function nowDay() {
 export function maintenanceNow(min = nowMin(), day = nowDay()) {
   const c = GAME.maintenance;
   if (!c?.enabled) return null;
+  if (isApp() && !c.inApp) return null; // Android アプリでは なし
   if (c.days && !c.days.includes(day)) return null; // 平日だけ（土日は いつでも 遊べる）
   for (const [from, until] of c.windows) {
     if (min >= toMin(from) && min < toMin(until)) return { from, until };
@@ -60,7 +63,7 @@ export function setupMaintenance({ inBattle, onEnd }) {
     ov.dataset.until = key;
     ov.innerHTML = `
       <div class="maint-box">
-        <div class="maint-icon">🔧</div>
+        <div class="maint-icon">${ic('wrench')}</div>
         <h2>メンテナンス中</h2>
         <p>いまは 遊べないよ</p>
         <div class="maint-next"><b>${info.until}</b> から 遊べるよ</div>

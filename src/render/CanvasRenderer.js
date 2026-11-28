@@ -4,6 +4,7 @@
 
 import { drawEraser, roundRectPath, shapePath, drawKira } from './drawEraser.js';
 import { deskSize, eraserExtent } from '../logic/geometry.js';
+import { drawIcon } from '../ui/icons.js';
 
 const WORLD_MARGIN = 70; // 机のまわりに見せる床の広さ
 
@@ -12,6 +13,17 @@ const WORLD_MARGIN = 70; // 机のまわりに見せる床の広さ
  * すっと 上がって（さいしょの 3わり）、てっぺんで ふわっと 止まり、ゆっくり おりて 地面の 近くで さらに ゆっくり（着地が やわらか）。
  * 着地が のびている（下に だれかが いる）ときは 少し 浮いた まま
  */
+/** 画面の 下の 安全な 余白（Android の ジェスチャーの 線・iPhone の ホームバー）。px */
+function safeAreaBottom() {
+  if (typeof document === 'undefined') return 0;
+  const d = document.createElement('div');
+  d.style.cssText = 'position:fixed;visibility:hidden;padding-bottom:env(safe-area-inset-bottom, 0px)';
+  document.body.appendChild(d);
+  const v = parseFloat(getComputedStyle(d).paddingBottom) || 0;
+  d.remove();
+  return v;
+}
+
 function airHeight(t) {
   if (t >= 1) return 0.08;
   if (t < 0.3) {
@@ -41,6 +53,7 @@ export class CanvasRenderer {
   /** 画面サイズが変わったら呼ぶ。縦長の画面では机を90度回して大きく見せる */
   resize(desk) {
     const rect = this.canvas.getBoundingClientRect();
+    this.safeBottom = safeAreaBottom(); // 下の ジェスチャーの 線（強さバーを その上に）
     this.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     this.w = rect.width;
     this.h = rect.height;
@@ -979,10 +992,7 @@ export class CanvasRenderer {
     ctx.lineWidth = 2;
     ctx.stroke();
     ctx.globalAlpha = 1;
-    ctx.font = `${Math.round(r * 0.7)}px sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('❄', r * 0.55, -r * 0.55);
+    drawIcon(ctx, 'snow', r * 0.55, -r * 0.55, r * 0.8);
     ctx.restore();
   }
 
@@ -1035,7 +1045,7 @@ export class CanvasRenderer {
     ctx.fillStyle = 'rgba(160,110,0,0.9)';
     ctx.font = '800 14px "M PLUS Rounded 1c", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('🎯 ここから 弾くと パワーアップ', 0, -r - 8);
+    ctx.fillText('ここから 弾くと パワーアップ', 0, -r - 8);
     ctx.restore();
   }
 
@@ -1276,7 +1286,9 @@ export class CanvasRenderer {
     ctx.fillStyle = 'rgba(255,240,180,0.85)';
     ctx.font = '800 16px "M PLUS Rounded 1c", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('🔌 停電中…', this.w / 2, 70 + Math.sin(now / 300) * 3);
+    const by = 70 + Math.sin(now / 300) * 3;
+    ctx.fillText('停電中…', this.w / 2 + 12, by);
+    drawIcon(ctx, 'blackout', this.w / 2 - 34, by - 5, 24, { ink: '#fff0b4' });
     ctx.restore();
   }
 
@@ -1844,13 +1856,33 @@ export class CanvasRenderer {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       const y = p.y - 30 - t * 40;
-      if (fx.stroke) {
-        ctx.lineWidth = 5;
-        ctx.strokeStyle = 'rgba(0,0,0,0.35)';
-        ctx.strokeText(fx.text, p.x, y);
+      const fs = (fx.size || 34) * pop;
+      let x = p.x;
+      if (fx.icon) {
+        // らくがきアイコン（文字が ないときは 大きく 1つ）
+        const isz = fx.text ? fs * 1.35 : fs * 1.25;
+        const gap = fx.text ? fs * 0.25 : 0;
+        const tw = fx.text ? ctx.measureText(fx.text).width : 0;
+        const left = p.x - (isz + gap + tw) / 2;
+        if (fx.text) {
+          // 白い まるの 上に のせて、どんな 机でも 見えるように
+          ctx.fillStyle = 'rgba(255,255,255,0.85)';
+          ctx.beginPath();
+          ctx.arc(left + isz / 2, y, isz * 0.55, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        drawIcon(ctx, fx.icon, left + isz / 2, y, isz);
+        x = left + isz + gap + tw / 2;
       }
-      ctx.fillStyle = fx.color || '#fff';
-      ctx.fillText(fx.text, p.x, y);
+      if (fx.text) {
+        if (fx.stroke) {
+          ctx.lineWidth = 5;
+          ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+          ctx.strokeText(fx.text, x, y);
+        }
+        ctx.fillStyle = fx.color || '#fff';
+        ctx.fillText(fx.text, x, y);
+      }
       ctx.restore();
     }
   }
@@ -1868,23 +1900,28 @@ export class CanvasRenderer {
       const isTurn = state.phase === 'aim' && state.turnIndex === e.playerIndex;
       const bob = isTurn ? Math.sin(now / 200) * 3 : 0;
       const y = p.y - eraserExtent(e.def) * e.size * z - 18 + bob;
-      let text = player.name;
-      if (e.effects.big) text += ' 🐘';
-      if (e.effects.mini) text += ' 🐜';
-      if (e.effects.grip) text += ' 🧤';
-      if (e.effects.confused) text += ' 🍓混乱';
-      if (e.effects.clear && !e.trait.camo) text += ' 👻';
-      if (e.trait.dice) text += ' 🎲' + e.trait.dice;
-      if (e.trait.charging) text += ' 💤ためる';
-      if (e.effects.invisible) text += ' 🌫️';
-      if (e.effects.shield) text += ' 🛡️';
-      if (e.effects.extraLife) text += ' 🔁';
-      if (e.effects.reversed) text += ' 🔃逆さま';
-      if (e.effects.power) text += ' 🔋';
-      if (e.trait.happy) text += ' 💮';
-      if (e.effects.anchor) text += ' ⚓';
-      if (e.effects.hold) text += ' 🦶';
-      const tw = ctx.measureText(text).width + 18;
+      // しるし（アイコン と 短い 文字）
+      const marks = [];
+      if (e.effects.big) marks.push(['big']);
+      if (e.effects.mini) marks.push(['mini']);
+      if (e.effects.grip) marks.push(['grip']);
+      if (e.effects.confused) marks.push(['berry', '混乱']);
+      if (e.effects.clear && !e.trait.camo) marks.push(['ghost']);
+      if (e.trait.dice) marks.push(['dice', String(e.trait.dice)]);
+      if (e.trait.charging) marks.push(['skip', 'ためる']);
+      if (e.effects.invisible) marks.push(['invisible']);
+      if (e.effects.shield) marks.push(['pencase']);
+      if (e.effects.extraLife) marks.push(['extralife']);
+      if (e.effects.reversed) marks.push(['reverse', '逆さま']);
+      if (e.effects.power) marks.push(['tameuchi']);
+      if (e.trait.happy) marks.push(['hanamaru']);
+      if (e.effects.anchor) marks.push(['anchor']);
+      if (e.effects.hold) marks.push(['hold']);
+      const text = player.name;
+      const IS = 18; // アイコンの 大きさ
+      const nameW = ctx.measureText(text).width;
+      const markW = marks.reduce((w, [, t]) => w + 4 + IS + (t ? ctx.measureText(t).width + 1 : 0), 0);
+      const tw = nameW + markW + 18;
       ctx.fillStyle = player.color;
       ctx.beginPath();
       roundRectPath(ctx, p.x - tw / 2, y - 11, tw, 22, 11);
@@ -1898,7 +1935,26 @@ export class CanvasRenderer {
         ctx.fill();
       }
       ctx.fillStyle = 'white';
-      ctx.fillText(text, p.x, y + 1);
+      let x = p.x - tw / 2 + 9;
+      ctx.textAlign = 'left';
+      ctx.fillText(text, x, y + 1);
+      x += nameW;
+      for (const [icon, t] of marks) {
+        x += 4;
+        // アイコンは 白い まるの 上に（札の 色に まけないように）
+        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+        ctx.beginPath();
+        ctx.arc(x + IS / 2, y, IS / 2 + 1, 0, Math.PI * 2);
+        ctx.fill();
+        drawIcon(ctx, icon, x + IS / 2, y, IS);
+        x += IS;
+        if (t) {
+          ctx.fillStyle = 'white';
+          ctx.fillText(t, x + 1, y + 1);
+          x += ctx.measureText(t).width + 1;
+        }
+      }
+      ctx.textAlign = 'center';
     }
   }
 
@@ -1957,7 +2013,7 @@ export class CanvasRenderer {
     const bw = Math.min(260, this.w * 0.6);
     const bh = 16;
     const x = (this.w - bw) / 2;
-    const y = this.h - 30;
+    const y = this.h - 30 - (this.safeBottom || 0);
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
     ctx.beginPath();
     roundRectPath(ctx, x - 3, y - 3, bw + 6, bh + 6, 11);
@@ -1974,7 +2030,7 @@ export class CanvasRenderer {
     // ハンドスピナー：止まっているときは、横から 引けているか 見せる（回転の かわりに）
     const pe = state?.erasers?.[aim.playerIndex];
     if (pe?.trait?.id === 'spinner' && pe.trait.spinLeft === 0) {
-      label += Math.abs(aim.spin || 0) >= (pe.def.trait.respinMin ?? 0.35) ? '　🌀回し直し！' : '　🌀横から 引いて';
+      label += Math.abs(aim.spin || 0) >= (pe.def.trait.respinMin ?? 0.35) ? '　回し直し！' : '　横から 引いて';
     } else if (Math.abs(aim.spin || 0) > 0.01) label += '　回転 ' + (aim.spin > 0 ? '↻' : '↺');
     ctx.fillText(label, this.w / 2, y - 6);
     // 強さの ％（バーの 右に 小さく）。カード・能力で ふつうより 強い ときは 100％を こえて 金色

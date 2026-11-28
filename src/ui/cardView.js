@@ -1,6 +1,7 @@
 // 能力カードの見た目（HTML）。タイプ別の色・レアは光る枠。
 
 import { CARD_TYPES, RARITY } from '../config/cards.js';
+import { ic } from './icons.js';
 
 export function cardHTML(def, extraClass = '') {
   const type = CARD_TYPES[def.type];
@@ -11,7 +12,7 @@ export function cardHTML(def, extraClass = '') {
         <span class="card-type">${type.label}</span>
         <span class="card-rarity">${RARITY[def.rarity].label}</span>
       </div>
-      <div class="card-art"><span>${def.icon}</span></div>
+      <div class="card-art"><span>${ic(def.icon)}</span></div>
       <div class="card-name">${def.name}</div>
       <div class="card-desc">${def.desc}</div>
     </div>`;
