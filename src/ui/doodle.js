@@ -2,6 +2,7 @@
 // 絵は その部品の 背景（background-image）に する。中身を かきかえても 消えない・スクロールしても ずれない。
 // 色は CSS の --dd-fill（色 か url(#dd-rainbow) など）、角の まるさは --dd-r、
 // --dd-sh: none で 影なし、--dd-shape: underline で 下に 線だけ（上の 帯など）。
+// --dd-grid: 1 で 方眼の 紙、--dd-dash: 1 で ふちを 点線に、--dd-ink で ふちの 色。
 import { ic } from './icons.js';
 
 // 消しゴム以外の 部品。ここに 入れると 落書き風に なる
@@ -54,7 +55,7 @@ function paint(fill, id, defs) {
   return fill;
 }
 
-function svgFor(w, h, { fill, fill2, r, shadow, shape, lw, shine }) {
+function svgFor(w, h, { fill, fill2, r, shadow, shape, lw, shine, grid, dash, ink = INK }) {
   const defs = [FILTER];
   if (shape === 'underline') {
     // 上の 帯：紙の 色で ぬって、下に ゆれた 線
@@ -76,6 +77,11 @@ function svgFor(w, h, { fill, fill2, r, shadow, shape, lw, shine }) {
     defs.push(`<clipPath id="c"><path d="${body}"/></clipPath>`);
     inside += `<rect x="0" y="${1.5 + bh / 2}" width="${w}" height="${h}" fill="${bottom}" clip-path="url(#c)"/><path d="M1.5 ${1.5 + bh / 2} H${1.5 + bw}" stroke="${INK}" stroke-width="${lw * 0.8}" filter="url(#w)"/>`;
   }
+  if (grid) {
+    // 方眼の ノート（20px ごとの うすい 線）
+    defs.push(`<pattern id="gr" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0 V20 M0 20 H20" fill="none" stroke="#ece2cf" stroke-width="1"/></pattern>`);
+    inside += `<path d="${body}" fill="url(#gr)"/>`;
+  }
   if (shape === 'hole') {
     // 取り出し口：中を しゃせんで 暗く
     if (!shadow) defs.push(HATCH);
@@ -96,7 +102,7 @@ function svgFor(w, h, { fill, fill2, r, shadow, shape, lw, shine }) {
     (shadow ? `<path d="${rr(1.5 + sx, 1.5 + sy, bw, bh, r)}" fill="url(#h)" opacity=".7"/>` : '') +
     inside +
     gloss +
-    `<path d="${body}" fill="none" stroke="${INK}" stroke-width="${lw}" stroke-linejoin="round" filter="url(#w)"/></svg>`
+    `<path d="${body}" fill="none" stroke="${ink}" stroke-width="${lw}" stroke-linejoin="round"${dash ? ' stroke-dasharray="7 6" stroke-linecap="round"' : ''} filter="url(#w)"/></svg>`
   );
 }
 
@@ -169,11 +175,14 @@ function draw(el) {
   const shadow = v('--dd-sh') !== 'none' && !small;
   const shape = v('--dd-shape');
   const lw = small ? 2 : 2.5;
+  const grid = v('--dd-grid') === '1';
+  const dash = v('--dd-dash') === '1';
+  const ink = v('--dd-ink') ? resolveColor(v('--dd-ink'), el) : INK;
   if (shadow && shape !== 'underline') makeRoom(el, cs);
-  const key = `${w}x${h}|${fill}|${fill2}|${r}|${shadow}|${shape}|${shine}`;
+  const key = `${w}x${h}|${fill}|${fill2}|${r}|${shadow}|${shape}|${shine}|${grid}|${dash}|${ink}`;
   if (el.__ddKey === key) return;
   el.__ddKey = key;
-  const svg = svgFor(w, h, { fill, fill2, r, shadow, shape, lw, shine });
+  const svg = svgFor(w, h, { fill, fill2, r, shadow, shape, lw, shine, grid, dash, ink });
   const st = el.style;
   st.backgroundColor = 'transparent';
   st.backgroundImage = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
@@ -193,7 +202,7 @@ export function setupDoodle(root) {
   // 色などの 設定が 中の 部品に 受けつがれないように
   registered = typeof CSS !== 'undefined' && typeof CSS.registerProperty === 'function';
   if (registered) {
-    for (const name of ['--dd-fill', '--dd-fill2', '--dd-r', '--dd-sh', '--dd-shape', '--dd-shine', '--dd-attach', '--dd-keep-border']) {
+    for (const name of ['--dd-fill', '--dd-fill2', '--dd-r', '--dd-sh', '--dd-shape', '--dd-shine', '--dd-attach', '--dd-keep-border', '--dd-grid', '--dd-dash', '--dd-ink']) {
       try {
         CSS.registerProperty({ name, syntax: '*', inherits: false });
       } catch (e) {

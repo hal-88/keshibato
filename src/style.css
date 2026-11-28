@@ -5032,3 +5032,48 @@ canvas.board {
 .cap-big.r-ultra .cap-top { --dd-fill: url(#dd-space); }
 .cap-big.r-legend .cap-top { --dd-fill: #3a3026; }
 .cap-big.r-legend .cap-bot { --dd-fill: #ffd54f; }
+
+/* ---- 出席カード（落書き風） ---- */
+.stamp-card {
+  --dd-grid: 1;
+  --dd-fill: #fffdf6;
+}
+.sc-cell {
+  --dd-dash: 1;
+  --dd-ink: #b3a58e;
+  --dd-r: 12px;
+}
+.sc-cell.done {
+  --dd-dash: 0;
+  --dd-ink: #3a3026;
+}
+.sc-cell.spin {
+  --dd-fill: #dff2fd;
+}
+.sc-cell.last {
+  --dd-fill: #fff1bf;
+}
+.sc-stamp {
+  top: 54%;
+  width: 54px;
+  height: 54px;
+  border: none;
+  border-radius: 0;
+  background: none;
+  opacity: 0.92;
+  mix-blend-mode: multiply;
+}
+.sc-hanko {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.sc-r-trait {
+  background: #fffdf7;
+  border: 1.8px solid var(--ink);
+}
+/* 押した 日は ごほうびを うすく して、ハンコが 先に 目に 入るように */
+.sc-cell.done > small,
+.sc-cell.done > .sc-prize {
+  opacity: 0.4;
+}

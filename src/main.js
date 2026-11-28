@@ -209,6 +209,8 @@ function showTitle() {
 
 // ---------- 📅 出席カード（ログインボーナス） ----------
 const LOGIN_PRIZE = (d) => (d.type === 'ticket' ? `${ic('ticket')}×${d.n}` : d.type === 'shard' ? `${ic('shard')}×${d.n}` : `${ic('spinner')}`);
+// 手で 押した ハンコ（ふちが ゆれて、朱肉が ところどころ かすれる）
+const HANKO = `<svg class="sc-hanko" viewBox="0 0 60 60" aria-hidden="true"><defs><filter id="sc-k" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.55" numOctaves="1" seed="7" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2.6 0 0 0 2.25" result="m"/><feComposite in="SourceGraphic" in2="m" operator="in" result="c"/><feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="2" seed="3" result="d"/><feDisplacementMap in="c" in2="d" scale="3.2" xChannelSelector="R" yChannelSelector="G"/></filter></defs><g filter="url(#sc-k)" fill="#e0463a"><path d="M30 5.5a24.5 24.5 0 1 1-.1 0Z" fill="none" stroke="#e0463a" stroke-width="3.6"/><text x="30" y="36" text-anchor="middle" font-size="16" font-weight="800">出席</text></g></svg>`;
 function showLoginBonus(el) {
   const res = loginBonus.stamp(); // きょう まだなら ハンコを 押す（もう 押していたら null）
   const card = loginBonus.card();
@@ -220,7 +222,7 @@ function showLoginBonus(el) {
       return `<div class="sc-cell ${done ? 'done' : ''} ${today ? 'today' : ''} ${i === n - 1 ? 'last' : ''} ${d.type === 'spinner' ? 'spin' : ''}">
           <small>${i + 1}日目</small>
           <span class="sc-prize">${LOGIN_PRIZE(d)}</span>
-          ${done ? `<span class="sc-stamp">${i === n - 1 ? `${ic('hanamaru')}` : '出席'}</span>` : ''}
+          ${done ? `<span class="sc-stamp">${i === n - 1 ? `${ic('hanamaru')}` : HANKO}</span>` : ''}
         </div>`;
     })
     .join('');
