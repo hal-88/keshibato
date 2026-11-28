@@ -11,12 +11,13 @@
 // autoCamera  … 大きい机で、カメラが消しゴムのいるあたりにズームする
 // suddenDeath … サドンデスの数値をこの机だけ変える（game.js の suddenDeath と同じ形）
 // badge       … 選ぶ画面の右上に出る文字
+import { T } from '../i18n.js';
 
 export const DESKS = [
   {
     id: 'study',
-    name: '学習机',
-    desc: '普通の机。まずはここから',
+    name: T('学習机'),
+    desc: T('普通の机。まずはここから'),
     shape: { type: 'rect', w: 640, h: 420 },
     frictionScale: 1.0,
     startSpreadY: 0.34, seatTilt: 0.6, // 手前の左と むこうの右（まっすぐ上下だと近すぎて、先攻が有利すぎる）
@@ -24,8 +25,8 @@ export const DESKS = [
   },
   {
     id: 'kyushoku',
-    name: '給食台',
-    desc: '細長くて、すぐ落ちる',
+    name: T('給食台'),
+    desc: T('細長くて、すぐ落ちる'),
     shape: { type: 'rect', w: 780, h: 250 },
     frictionScale: 1.0,
     seatTilt: 0.95, // 細長いので、手前の左と むこうの右に ななめに すわる（まっすぐ上下だと近すぎる）
@@ -33,16 +34,16 @@ export const DESKS = [
   },
   {
     id: 'round',
-    name: '丸テーブル',
-    desc: '角がなくて、狭い',
+    name: T('丸テーブル'),
+    desc: T('角がなくて、狭い'),
     shape: { type: 'circle', radius: 235 },
     frictionScale: 1.0,
     look: { style: 'wood', top: '#d9a873', edge: '#94653b', grain: '#c58f58' },
   },
   {
     id: 'wax',
-    name: 'ワックス机',
-    desc: 'つるつるで、よく滑る',
+    name: T('ワックス机'),
+    desc: T('つるつるで、よく滑る'),
     shape: { type: 'rect', w: 640, h: 420 },
     frictionScale: 0.75,
     startSpreadY: 0.34, seatTilt: 0.6,
@@ -50,9 +51,9 @@ export const DESKS = [
   },
   {
     id: 'night',
-    name: '夜の教室',
-    desc: '真っ暗！ 光る消しゴムが 強くなる',
-    badge: '暗い',
+    name: T('夜の教室'),
+    desc: T('真っ暗！ 光る消しゴムが 強くなる'),
+    badge: T('暗い'),
     shape: { type: 'rect', w: 640, h: 420 },
     frictionScale: 1.0,
     startSpreadY: 0.34, seatTilt: 0.6,
@@ -61,9 +62,9 @@ export const DESKS = [
   },
   {
     id: 'giant',
-    name: '巨人の机',
-    desc: '超巨大！広々使える',
-    badge: 'でかい！',
+    name: T('巨人の机'),
+    desc: T('超巨大！広々使える'),
+    badge: T('でかい！'),
     shape: { type: 'rect', w: 1300, h: 860 },
     frictionScale: 1.0,
     startSpread: 0.13,
@@ -75,9 +76,9 @@ export const DESKS = [
   // ---- 教室シリーズ（しかけつき。features の書き方は Game.js の _setupStage） ----
   {
     id: 'han',
-    name: '班の机',
-    desc: '4つの机をくっつけた。すき間で止まる',
-    badge: 'すき間',
+    name: T('班の机'),
+    desc: T('4つの机をくっつけた。すき間で止まる'),
+    badge: T('すき間'),
     shape: { type: 'rect', w: 760, h: 520 },
     frictionScale: 1.0,
     seatTiltAll: Math.PI / 4, // すき間の十字をさけて、それぞれの机に すわる
@@ -92,9 +93,9 @@ export const DESKS = [
   },
   {
     id: 'rika',
-    name: '理科室の机',
-    desc: '真ん中にガスバーナー。はしの流しに落ちる！',
-    badge: '流し',
+    name: T('理科室の机'),
+    desc: T('真ん中にガスバーナー。はしの流しに落ちる！'),
+    badge: T('流し'),
     shape: { type: 'rect', w: 720, h: 440 },
     frictionScale: 1.0,
     startSpreadY: 0.34, seatTilt: 0.6,
@@ -115,9 +116,9 @@ export const DESKS = [
   },
   {
     id: 'zuko',
-    name: '図工室の机',
-    desc: '彫刻刀のみぞで曲がる。絵の具はつるっ',
-    badge: 'みぞ',
+    name: T('図工室の机'),
+    desc: T('彫刻刀のみぞで曲がる。絵の具はつるっ'),
+    badge: T('みぞ'),
     shape: { type: 'rect', w: 660, h: 430 },
     frictionScale: 1.0,
     startSpreadY: 0.34, seatTilt: 0.6,
@@ -137,9 +138,9 @@ export const DESKS = [
   },
   {
     id: 'kateika',
-    name: '家庭科室の調理台',
-    desc: 'ステンレスでつるつる。まな板はすべりにくい',
-    badge: 'つるつる',
+    name: T('家庭科室の調理台'),
+    desc: T('ステンレスでつるつる。まな板はすべりにくい'),
+    badge: T('つるつる'),
     shape: { type: 'rect', w: 680, h: 440 },
     frictionScale: 0.7,
     startSpreadY: 0.34, seatTilt: 0.6,
@@ -158,9 +159,9 @@ export const DESKS = [
   },
   {
     id: 'kyushokuTime',
-    name: '給食の時間',
-    desc: 'トレーのふちが段差。牛乳がこぼれる！',
-    badge: '牛乳',
+    name: T('給食の時間'),
+    desc: T('トレーのふちが段差。牛乳がこぼれる！'),
+    badge: T('牛乳'),
     shape: { type: 'rect', w: 660, h: 430 },
     frictionScale: 1.0,
     startSpreadY: 0.34, seatTilt: 0.6,

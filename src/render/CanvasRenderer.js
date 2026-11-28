@@ -5,6 +5,7 @@
 import { drawEraser, roundRectPath, shapePath, drawKira } from './drawEraser.js';
 import { deskSize, eraserExtent } from '../logic/geometry.js';
 import { drawIcon } from '../ui/icons.js';
+import { T } from '../i18n.js';
 
 const WORLD_MARGIN = 70; // 机のまわりに見せる床の広さ
 
@@ -906,7 +907,7 @@ export class CanvasRenderer {
       ctx.fillStyle = 'rgba(80,60,0,0.9)';
       ctx.font = '800 13px "M PLUS Rounded 1c", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('次の番で 閉じる！', 0, -b.gap / 2 - 10);
+      ctx.fillText(T('次の番で 閉じる！'), 0, -b.gap / 2 - 10);
     }
     ctx.restore();
   }
@@ -1045,7 +1046,7 @@ export class CanvasRenderer {
     ctx.fillStyle = 'rgba(160,110,0,0.9)';
     ctx.font = '800 14px "M PLUS Rounded 1c", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('ここから 弾くと パワーアップ', 0, -r - 8);
+    ctx.fillText(T('ここから 弾くと パワーアップ'), 0, -r - 8);
     ctx.restore();
   }
 
@@ -1287,7 +1288,7 @@ export class CanvasRenderer {
     ctx.font = '800 16px "M PLUS Rounded 1c", sans-serif';
     ctx.textAlign = 'center';
     const by = 70 + Math.sin(now / 300) * 3;
-    ctx.fillText('停電中…', this.w / 2 + 12, by);
+    ctx.fillText(T('停電中…'), this.w / 2 + 12, by);
     drawIcon(ctx, 'blackout', this.w / 2 - 34, by - 5, 24, { ink: '#fff0b4' });
     ctx.restore();
   }
@@ -1424,7 +1425,7 @@ export class CanvasRenderer {
       ctx.font = `800 ${h * 0.55}px "M PLUS Rounded 1c", sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('ガード', -2, 1, w * 0.75);
+      ctx.fillText(T('ガード'), -2, 1, w * 0.75);
     } else {
       // パーツのつなぎ目のポッチ
       ctx.fillStyle = 'rgba(0,0,0,0.2)';
@@ -1583,7 +1584,7 @@ export class CanvasRenderer {
       ctx.fillStyle = 'rgba(20,20,20,0.8)';
       ctx.font = '800 16px "M PLUS Rounded 1c", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('墨で 見えない！', e.x, e.y - eraserExtent(e.def) * e.size - 14);
+      ctx.fillText(T('墨で 見えない！'), e.x, e.y - eraserExtent(e.def) * e.size - 14);
       ctx.restore();
       return;
     }
@@ -1905,14 +1906,14 @@ export class CanvasRenderer {
       if (e.effects.big) marks.push(['big']);
       if (e.effects.mini) marks.push(['mini']);
       if (e.effects.grip) marks.push(['grip']);
-      if (e.effects.confused) marks.push(['berry', '混乱']);
+      if (e.effects.confused) marks.push(['berry', T('混乱')]);
       if (e.effects.clear && !e.trait.camo) marks.push(['ghost']);
       if (e.trait.dice) marks.push(['dice', String(e.trait.dice)]);
-      if (e.trait.charging) marks.push(['skip', 'ためる']);
+      if (e.trait.charging) marks.push(['skip', T('ためる')]);
       if (e.effects.invisible) marks.push(['invisible']);
       if (e.effects.shield) marks.push(['pencase']);
       if (e.effects.extraLife) marks.push(['extralife']);
-      if (e.effects.reversed) marks.push(['reverse', '逆さま']);
+      if (e.effects.reversed) marks.push(['reverse', T('逆さま')]);
       if (e.effects.power) marks.push(['tameuchi']);
       if (e.trait.happy) marks.push(['hanamaru']);
       if (e.effects.anchor) marks.push(['anchor']);
@@ -2030,12 +2031,12 @@ export class CanvasRenderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
     ctx.fillStyle = 'white';
-    let label = aim.strength >= 1 ? '強さ MAX！' : '強さ';
+    let label = aim.strength >= 1 ? T('強さ MAX！') : T('強さ');
     // ハンドスピナー：止まっているときは、横から 引けているか 見せる（回転の かわりに）
     const pe = state?.erasers?.[aim.playerIndex];
     if (pe?.trait?.id === 'spinner' && pe.trait.spinLeft === 0) {
-      label += Math.abs(aim.spin || 0) >= (pe.def.trait.respinMin ?? 0.35) ? '　回し直し！' : '　横から 引いて';
-    } else if (Math.abs(aim.spin || 0) > 0.01) label += '　回転 ' + (aim.spin > 0 ? '↻' : '↺');
+      label += Math.abs(aim.spin || 0) >= (pe.def.trait.respinMin ?? 0.35) ? T('　回し直し！') : T('　横から 引いて');
+    } else if (Math.abs(aim.spin || 0) > 0.01) label += T('　回転 ') + (aim.spin > 0 ? '↻' : '↺');
     ctx.fillText(label, this.w / 2, y - 6);
     // 強さの ％（バーの 右に 小さく）。カード・能力で ふつうより 強い ときは 100％を こえて 金色
     const pct = Math.round((aim.power ?? aim.strength) * 100);

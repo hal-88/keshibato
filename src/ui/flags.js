@@ -1,5 +1,6 @@
 // 国旗（世界の遊びシリーズ）。絵文字の 国旗は Windows などで 文字に なってしまうので、SVG で かく。
 // どれも 3:2 の かんたんな 形（子どもが「どこの国？」と 調べる きっかけ用）。
+import { T } from '../i18n.js';
 
 const W = 30;
 const H = 20;
@@ -73,5 +74,5 @@ export function flagSVG(code) {
 export function countryLine(def) {
   const c = def?.country;
   if (!c) return '';
-  return `<div class="country-line">${flagSVG(c.flag)}<span>${c.name}で 生まれた 遊び</span></div>`;
+  return `<div class="country-line">${flagSVG(c.flag)}<span>${T(`{0}で 生まれた 遊び`, c.name)}</span></div>`;
 }

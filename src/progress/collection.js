@@ -3,6 +3,7 @@
 
 import { ERASERS, START_ERASER_IDS, GACHA_ERASERS, REGULAR_ERASERS, CHAMPION_ERASERS, MUKASHI_ERASERS, findEraser, pickByRarity } from '../config/erasers.js';
 import { GAME } from '../config/game.js';
+import { T } from '../i18n.js';
 
 const KEY = 'keshigomu-collection-v1';
 
@@ -105,7 +106,7 @@ export const collection = {
       return { ok: true, on: false };
     }
     if (fav.length >= GAME.collection.maxFavorites) {
-      return { ok: false, on: false, reason: `お気に入りは ${GAME.collection.maxFavorites}つまで。どれかを はずしてね` };
+      return { ok: false, on: false, reason: T(`お気に入りは {0}つまで。どれかを はずしてね`, GAME.collection.maxFavorites) };
     }
     data.favorites = [...fav, id];
     save();
@@ -330,7 +331,7 @@ export const collection = {
    * トーナメントで優勝したとき：優勝限定の消しゴムを ランダムで1つ（まだ持っていないもの）
    * @returns {{ eraser: object|null, wins: number }} eraser は もらえた消しゴム（ぜんぶ持っていたら null）
    */
-  winTournament({ size = 8, cup = 'CPU杯', name = 'あなた', usedEraserId = null } = {}) {
+  winTournament({ size = 8, cup = T('CPU杯'), name = T('あなた'), usedEraserId = null } = {}) {
     const left = CHAMPION_ERASERS.filter((e) => !data.owned.includes(e.id));
     const eraser = left.length ? left[Math.floor(Math.random() * left.length)] : null;
     if (eraser) {

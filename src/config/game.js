@@ -1,10 +1,11 @@
 // ゲーム全体の数値・操作・CPU の設定
+import { T } from '../i18n.js';
 
 export const GAME = {
   // プレイヤーの色（1人目, 2人目, 3人目, 4人目）
   playerColors: ['#ff6b4a', '#3b82f6', '#22a35a', '#a855f7'],
   // 1台でみんなで遊ぶときの、はじめの名前（色とおそろい）
-  playerNames: ['赤', '青', '緑', '紫'],
+  playerNames: [T('赤'), T('青'), T('緑'), T('紫')],
   nameMaxLength: 6,
   minPlayers: 2,
   maxPlayers: 4,

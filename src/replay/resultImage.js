@@ -4,6 +4,10 @@
 import { drawEraser } from '../render/drawEraser.js';
 import { eraserExtent } from '../logic/geometry.js';
 import { loadIcon } from '../ui/icons.js';
+import { T, isJa } from '../i18n.js';
+
+const LOGO_A = isJa() ? '消しゴム' : 'ERASER ';
+const LOGO_B = isJa() ? 'バトル' : 'BATTLE';
 
 const FONT = '"M PLUS Rounded 1c", sans-serif';
 const S = 1080;
@@ -63,11 +67,11 @@ export async function makeResultImage(d) {
 
   // ロゴ
   ctx.font = `800 66px ${FONT}`;
-  const w1 = ctx.measureText('消しゴム').width;
-  const w2 = ctx.measureText('バトル').width;
+  const w1 = ctx.measureText(LOGO_A).width;
+  const w2 = ctx.measureText(LOGO_B).width;
   const lx = S / 2 - (w1 + w2) / 2;
-  text('消しゴム', lx, 78, 66, '#3b2f22', { align: 'left', stroke: 10 });
-  text('バトル', lx + w1, 78, 66, '#ff6b4a', { align: 'left', stroke: 10 });
+  text(LOGO_A, lx, 78, 66, '#3b2f22', { align: 'left', stroke: 10 });
+  text(LOGO_B, lx + w1, 78, 66, '#ff6b4a', { align: 'left', stroke: 10 });
 
   // 結果
   const winColor = d.winner != null ? d.players[d.winner]?.color || '#3b2f22' : '#3b2f22';
@@ -104,7 +108,7 @@ export async function makeResultImage(d) {
     ctx.roundRect?.(x, y, cw, 250, 26);
     ctx.fill();
     ctx.stroke();
-    text(`${r + 1}位`, x + cw / 2, y + 34, 34, r === 0 && d.winner != null ? '#e0a800' : '#8a7a66');
+    text(T(`{0}位`, r + 1), x + cw / 2, y + 34, 34, r === 0 && d.winner != null ? '#e0a800' : '#8a7a66');
     eraser(p.eraser, x + cw / 2, y + 112, Math.min(110, cw * 0.55));
     text(p.name, x + cw / 2, y + 182, 34, p.color, { stroke: 0 });
     ctx.font = `700 24px ${FONT}`;
@@ -114,7 +118,7 @@ export async function makeResultImage(d) {
   // 机・ターン・日付・URL
   const dt = new Date();
   const date = `${dt.getFullYear()}/${dt.getMonth() + 1}/${dt.getDate()}`;
-  text(`${d.deskName ? `机：${d.deskName}　` : ''}${d.turns ? `${d.turns}ターン　` : ''}${date}`, S / 2, 960, 32, '#6d5d49');
+  text(`${d.deskName ? `${T(`机：{0}`, d.deskName)}　` : ''}${d.turns ? `${T(`{0}ターン`, d.turns)}　` : ''}${date}`, S / 2, 960, 32, '#6d5d49');
   // いま 開いている ページの URL（リポジトリの 名前を かえても そのまま 合う）
   const here = typeof location !== 'undefined' ? `${location.host}${location.pathname.replace(/\/[^/]*$/, '')}` : '';
   text(here || 'hal-88.github.io/keshibato', S / 2, 1022, 30, '#ff6b4a');
@@ -127,7 +131,7 @@ export async function shareOrSaveFile(blob, name, title) {
   const file = new File([blob], name, { type: blob.type });
   if (navigator.canShare?.({ files: [file] })) {
     try {
-      await navigator.share({ files: [file], title, text: `${title} #消しゴムバトル` });
+      await navigator.share({ files: [file], title, text: T(`{0} #消しゴムバトル`, title) });
       return 'shared';
     } catch (e) {
       if (e?.name === 'AbortError') return 'cancel';

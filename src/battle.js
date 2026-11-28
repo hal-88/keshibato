@@ -21,15 +21,16 @@ import { packView, unpackView, packEvent, unpackEvent } from './online/viewCodec
 import { createReplayRecorder } from './replay/replay.js';
 import { drawEraser } from './render/drawEraser.js';
 import { eraserExtent } from './logic/geometry.js';
+import { T } from './i18n.js';
 
 // 名前を HTML に入れるときは、記号をそのまま文字として出す
 const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 const PLACE_HINT = {
-  pencil: '鉛筆を置くところを触って、そのままぐるっと向きを決めよう',
-  circle: 'つるつるにしたいところを タップ！',
-  eraser: 'ワープしたいところを タップ！',
+  pencil: T('鉛筆を置くところを触って、そのままぐるっと向きを決めよう'),
+  circle: T('つるつるにしたいところを タップ！'),
+  eraser: T('ワープしたいところを タップ！'),
 };
 
 // オンラインで、ほかの人の画面にも送る「できごと」（音や演出のため）
@@ -49,11 +50,11 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
       <div class="turn-badge" data-el="turn"></div>
       <div class="hud-mid">
         <span class="turn-count" data-el="count"></span>
-        <span class="sd-badge" data-el="sd">サドンデス</span>
+        <span class="sd-badge" data-el="sd">${T(`サドンデス`)}</span>
       </div>
       <div class="hud-right">
-        <button class="btn small ghost" data-el="sound" aria-label="音"></button>
-        <button class="btn small ghost" data-el="quit">やめる</button>
+        <button class="btn small ghost" data-el="sound" aria-label="${T(`音`)}"></button>
+        <button class="btn small ghost" data-el="quit">${T(`やめる`)}</button>
       </div>
     </div>
     <div class="stage">
@@ -63,10 +64,10 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
       <div class="toast" data-el="toast"></div>
       <div class="hint" data-el="hint"></div>
       <button class="card-btn" data-el="cardBtn"></button>
-      ${online ? `<button class="stamp-btn" data-el="stampBtn" aria-label="スタンプ">${ic('chat')}</button><div class="stamp-palette" data-el="stamps"></div>` : ''}
+      ${online ? `<button class="stamp-btn" data-el="stampBtn" aria-label="${T(`スタンプ`)}">${ic('chat')}</button><div class="stamp-palette" data-el="stamps"></div>` : ''}
       <div class="banner" data-el="banner">
         <span data-el="bannerText"></span>
-        <button class="btn small ghost" data-el="bannerCancel">やめる</button>
+        <button class="btn small ghost" data-el="bannerCancel">${T(`やめる`)}</button>
       </div>
       <div class="overlay" data-el="overlay"></div>
     </div>`;
@@ -142,9 +143,9 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
   // ---- 表示 ----
   function updateHud(text) {
     const p = game.players[game.turnIndex];
-    $('turn').textContent = text || `${p.name}の番`;
+    $('turn').textContent = text || T(`{0}の番`, p.name);
     $('turn').style.background = p.color;
-    $('count').innerHTML = `${label ? label + ' ' : ''}ターン ${game.turnCount}`; // label は アイコン入りの HTML
+    $('count').innerHTML = T(`{0}ターン {1}`, label ? label + ' ' : '', game.turnCount); // label は アイコン入りの HTML
     $('sd').classList.toggle('show', game.turnCount >= GAME.suddenDeath.startTurn);
     updateEbar();
   }
@@ -158,7 +159,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
         const t = def.trait;
         return `<button class="ebar-chip ${i === game.turnIndex ? 'now' : ''} ${e && !e.alive ? 'out' : ''}" data-i="${i}" style="--c:${p.color}">
             <canvas class="ebar-pic" width="76" height="56"></canvas>
-            <b>${esc(p.name)}</b><span>${esc(def.name)}</span><small>${t ? `${ic('sparkle')}${esc(t.name)}` : 'とくせい なし'}</small>
+            <b>${esc(p.name)}</b><span>${esc(def.name)}</span><small>${t ? `${ic('sparkle')}${esc(t.name)}` : T('とくせい なし')}</small>
           </button>`;
       })
       .join('');
@@ -188,7 +189,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     box.dataset.i = String(i);
     box.style.top = `${$('ebar').offsetTop + $('ebar').offsetHeight + 4}px`; // 帯の すぐ下
     box.style.setProperty('--c', game.players[i].color);
-    box.innerHTML = `<b>${esc(def.name)}</b>${t ? `　${ic('sparkle')}${esc(t.name)}<br>${esc(t.desc)}` : '　とくせい なし'}`;
+    box.innerHTML = `<b>${esc(def.name)}</b>${t ? `　${ic('sparkle')}${esc(t.name)}<br>${esc(t.desc)}` : T('　とくせい なし')}`;
     box.classList.add('show');
     clearTimeout(box._t);
     box._t = setTimeout(() => box.classList.remove('show'), 5000);
@@ -243,23 +244,23 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     }
     if (p.type === 'remote') {
       // オンラインの相手の番：見ているだけ
-      if (!again) toast(`${p.name}の番！`, '#fff');
-      setHint(spectator ? '観戦中（スタンプで 応援できるよ）' : '', '', 'eye');
+      if (!again) toast(T(`{0}の番！`, p.name), '#fff');
+      setHint(spectator ? T('観戦中（スタンプで 応援できるよ）') : '', '', 'eye');
       return;
     }
-    if (!again) toast(online ? 'あなたの番！' : `${p.name}の番！`, '#fff');
+    if (!again) toast(online ? T('あなたの番！') : T(`{0}の番！`, p.name), '#fff');
     if (game.isReversed(game.turnIndex)) {
-      setHint('逆さま！ 引っぱる向きが 反対になるよ（矢印のほうに飛ぶ）', '', 'reverse');
+      setHint(T('逆さま！ 引っぱる向きが 反対になるよ（矢印のほうに飛ぶ）'), '', 'reverse');
     } else if (game.turn.powerMul >= 2) {
-      setHint('パワーが たまった！ 2倍の強さで 弾けるよ', '', 'tameuchi');
+      setHint(T('パワーが たまった！ 2倍の強さで 弾けるよ'), '', 'tameuchi');
     } else if (game.isConfused(game.turnIndex)) {
-      setHint('混乱中！ 5回に1回くらい、反対に 弱く 飛んじゃうよ', '', 'berry');
+      setHint(T('混乱中！ 5回に1回くらい、反対に 弱く 飛んじゃうよ'), '', 'berry');
     } else if (game.spinStopped(game.turnIndex)) {
-      setHint('回転が 止まっている！ 横から 引いて 弾くと 回し直せるよ', '', 'spinner');
+      setHint(T('回転が 止まっている！ 横から 引いて 弾くと 回し直せるよ'), '', 'spinner');
     } else if (game.extrasOf(game.turnIndex).length) {
-      setHint('2つに分かれているよ。弾くほうを 触ってね');
+      setHint(T('2つに分かれているよ。弾くほうを 触ってね'));
     } else {
-      setHint(flickedOnce.has(game.turnIndex) ? '' : 'ひっぱれ！', 'pull'); // 試合の 最初の 自分の番だけ、この1語（説明は 初回ガイドで）
+      setHint(flickedOnce.has(game.turnIndex) ? '' : T('ひっぱれ！'), 'pull'); // 試合の 最初の 自分の番だけ、この1語（説明は 初回ガイドで）
     }
   }
 
@@ -277,7 +278,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
       btn.dataset.pi = key;
       btn.style.setProperty('--type', CARD_TYPES[def.type].color);
       btn.innerHTML = `<span class="card-btn-icon">${ic(def.icon)}</span>
-        <span class="card-btn-text"><small>カードを使う</small>${def.name}</span>`;
+        <span class="card-btn-text"><small>${T(`カードを使う`)}</small>${def.name}</span>`;
     }
     if (!show) btn.dataset.pi = '';
     btn.classList.toggle('show', show);
@@ -293,8 +294,8 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
       <div class="modal">
         ${cardHTML(def, 'big')}
         <div class="row">
-          <button class="btn ghost" data-act="cancel">やめる</button>
-          <button class="btn primary" data-act="use">使う！</button>
+          <button class="btn ghost" data-act="cancel">${T(`やめる`)}</button>
+          <button class="btn primary" data-act="use">${T(`使う！`)}</button>
         </div>
       </div>`);
     ov.querySelector('[data-act=cancel]').onclick = closeOverlay;
@@ -325,7 +326,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
         game.useCard(i, { target });
       },
     });
-    $('bannerText').textContent = `${def.name}：だれに 使う？ 相手の消しゴムを タップ！`;
+    $('bannerText').textContent = T(`{0}：だれに 使う？ 相手の消しゴムを タップ！`, def.name);
     $('banner').classList.add('show');
     setHint('');
   }
@@ -340,7 +341,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
         if (r.ok) endPlacement();
         else toast(r.reason, '#ffd54f');
       },
-      onInvalid: (reason) => toast(reason || 'そこには置けないよ', '#ffd54f'),
+      onInvalid: (reason) => toast(reason || T('そこには置けないよ'), '#ffd54f'),
     });
     $('bannerText').textContent = def.placeHint || PLACE_HINT[def.place];
     $('banner').classList.add('show');
@@ -371,10 +372,10 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
           sfx.tap();
           next();
         },
-        onInvalid: (reason) => toast(reason || 'そこには置けないよ', '#ffd54f'),
+        onInvalid: (reason) => toast(reason || T('そこには置けないよ'), '#ffd54f'),
       });
-      const who = piece.playerIndex === i ? '自分' : owner.name;
-      $('bannerText').textContent = `席替え（${k + 1}/${order.length}）：${who}の ${piece.def.name}を 置くところを タップ！`;
+      const who = piece.playerIndex === i ? T('自分') : owner.name;
+      $('bannerText').textContent = T(`席替え（{0}/{1}）：{2}の {3}を 置くところを タップ！`, k + 1, order.length, who, piece.def.name);
       $('banner').classList.add('show');
       setHint('');
     };
@@ -439,7 +440,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     const p = game.players[idx];
     const ov = openOverlay(`
       <div class="announce">
-        <div class="announce-title" style="color:${p.color}">${esc(p.name)}が カードを使った！</div>
+        <div class="announce-title" style="color:${p.color}">${T(`{0}が カードを使った！`, esc(p.name))}</div>
         ${flipCardHTML(p.card.def)}
       </div>`);
     later(250, () => {
@@ -457,15 +458,15 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     sfx.flick(strength);
     if (backfire) {
       sfx.boing();
-      toast('あっ！ 反対に 飛んじゃった！', '#ff6f91', 'berry');
+      toast(T('あっ！ 反対に 飛んじゃった！'), '#ff6f91', 'berry');
     }
     if (game.players[playerIndex].type === 'human') {
       flickedOnce.add(playerIndex);
       setHint(
         game.turn.curve?.brush
-            ? '動いている間に 画面を さわると ブラシで のびるよ！'
+            ? T('動いている間に 画面を さわると ブラシで のびるよ！')
             : game.turn.curve
-              ? '画面をなぞると 曲がるよ！'
+              ? T('画面をなぞると 曲がるよ！')
               : '',
       );
     }
@@ -477,9 +478,9 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     // 当たり方：まん中を 強く ついた／回転で 当てた（小さく 出す）
     if (just) {
       renderer.addEffect({ type: 'ring', x, y, color: '#ffd54f', dur: 380, r: 12, grow: 46 });
-      renderer.addEffect({ type: 'text', x, y, text: 'ジャスト！', color: '#ffd54f', stroke: true, size: 18, dur: 800 });
+      renderer.addEffect({ type: 'text', x, y, text: T('ジャスト！'), color: '#ffd54f', stroke: true, size: 18, dur: 800 });
     } else if (spun) {
-      renderer.addEffect({ type: 'text', x, y, text: '回転！', icon: 'spinner', color: '#81d4fa', stroke: true, size: 16, dur: 800 });
+      renderer.addEffect({ type: 'text', x, y, text: T('回転！'), icon: 'spinner', color: '#81d4fa', stroke: true, size: 16, dur: 800 });
     }
   });
 
@@ -487,17 +488,17 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     const p = game.players[playerIndex];
     if (gone) {
       // オンラインで通信が切れて脱落
-      toast(`${p.name}は 通信が切れたので 脱落…`, p.color);
+      toast(T(`{0}は 通信が切れたので 脱落…`, p.name), p.color);
       return;
     }
     sfx.fall();
-    toast(`${p.name}が 落ちた！`, p.color);
+    toast(T(`{0}が 落ちた！`, p.name), p.color);
     updateEbar();
     // ふりかえり：落ちた ときを しるしに
     {
       const shooter = game.turnIndex;
       const sp = game.players[shooter];
-      const text = shooter === playerIndex || !sp ? `${p.name}が 落ちた` : `${sp.name}が ${p.name}を 落とした`;
+      const text = shooter === playerIndex || !sp ? T(`{0}が 落ちた`, p.name) : T(`{0}が {1}を 落とした`, sp.name, p.name);
       replay.knockout(performance.now(), { text, fallen: playerIndex, shooter, color: p.color });
     }
     slow = { start: performance.now(), idx: playerIndex };
@@ -511,15 +512,15 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     renderer.shake(250, 5);
     renderer.addEffect({ type: 'ring', x, y, color: p.color, dur: 600, r: 20, grow: 50 });
     renderer.addEffect({ type: 'ring', x: x2, y: y2, color: p.color, dur: 600, r: 20, grow: 50 });
-    renderer.addEffect({ type: 'text', x: (x + x2) / 2, y: (y + y2) / 2, text: 'パカッ！', color: '#ff9f43', stroke: true, size: 30, dur: 1300 });
-    toast(`${p.name}が 2つに分かれた！`, p.color);
-    if (p.type === 'human') setHint('どっちを弾くか、触って選べるよ');
+    renderer.addEffect({ type: 'text', x: (x + x2) / 2, y: (y + y2) / 2, text: T('パカッ！'), color: '#ff9f43', stroke: true, size: 30, dur: 1300 });
+    toast(T(`{0}が 2つに分かれた！`, p.name), p.color);
+    if (p.type === 'human') setHint(T('どっちを弾くか、触って選べるよ'));
   });
   on('pieceFall', ({ playerIndex, x, y }) => {
     const p = game.players[playerIndex];
     sfx.fall();
-    renderer.addEffect({ type: 'text', x, y, text: 'セーフ！', color: '#4fc3f7', stroke: true, size: 26, dur: 1300 });
-    later(300, () => toast(`かけらが落ちた！ でも ${p.name}は まだ残ってる`, p.color));
+    renderer.addEffect({ type: 'text', x, y, text: T('セーフ！'), color: '#4fc3f7', stroke: true, size: 26, dur: 1300 });
+    later(300, () => toast(T(`かけらが落ちた！ でも {0}は まだ残ってる`, p.name), p.color));
   });
   on('trait', ({ type, playerIndex, x, y, left, look, value, name, x2, y2 }) => {
     const p = game.players[playerIndex];
@@ -527,86 +528,86 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     const ring = (color, r = 20, grow = 40, dur = 500, at = { x, y }) => renderer.addEffect({ type: 'ring', x: at.x, y: at.y, color, dur, r, grow });
     if (type === 'coverOff' && look === 'neta') {
       sfx.whoosh();
-      say('ネタが 飛んだ！', '#ff7043');
+      say(T('ネタが 飛んだ！'), '#ff7043');
       ring('#ff8a65');
     } else if (type === 'coverOff') {
       sfx.whoosh();
-      renderer.addEffect({ type: 'text', x, y, text: 'カバーが 取れた！', color: '#26a69a', stroke: true, size: 22, dur: 1300 });
+      renderer.addEffect({ type: 'text', x, y, text: T('カバーが 取れた！'), color: '#26a69a', stroke: true, size: 22, dur: 1300 });
       renderer.addEffect({ type: 'ring', x, y, color: '#26a69a', dur: 500, r: 20, grow: 40 });
     } else if (type === 'dice') {
       sfx.tap();
       say(`${value}「${name}」`, '#455a64', 20, 1500, 'dice');
     } else if (type === 'boost') {
       sfx.whoosh();
-      say('ブースト！', '#ff6d00', 24);
+      say(T('ブースト！'), '#ff6d00', 24);
     } else if (type === 'block') {
       sfx.hit(4, true);
-      say('ブロック！', '#1e88e5', 20);
+      say(T('ブロック！'), '#1e88e5', 20);
     } else if (type === 'dodge') {
       sfx.whoosh();
       renderer.addEffect({ type: 'burst', x, y, color: '#b0bec5', dur: 450 });
-      say('ドロン！', '#455a64', 26, 1400);
+      say(T('ドロン！'), '#455a64', 26, 1400);
       ring('#90a4ae', 14, 30, 400, { x: x2, y: y2 });
     } else if (type === 'ghost') {
       sfx.whoosh();
-      say('すり抜け！', '#7986cb', 26, 1400, 'ghost');
+      say(T('すり抜け！'), '#7986cb', 26, 1400, 'ghost');
     } else if (type === 'mirror') {
       sfx.boing();
       ring('#eceff1', 24, 50, 500);
-      say('はねかえし！', '#78909c', 26, 1400);
+      say(T('はねかえし！'), '#78909c', 26, 1400);
     } else if (type === 'tail') {
       sfx.hit(7);
-      say('しっぽ ペシッ！', '#43a047', 22);
+      say(T('しっぽ ペシッ！'), '#43a047', 22);
     } else if (type === 'corner') {
       sfx.hit(10);
       renderer.shake(250, 7);
-      say('角アタック！', '#1565c0', 26, 1400, 'sparkle');
+      say(T('角アタック！'), '#1565c0', 26, 1400, 'sparkle');
     } else if (type === 'hatch') {
       sfx.rare();
       ring('#ffe082', 20, 60, 600);
-      say(`パカッ！ ${name}が 出てきた！`, '#f57f17', 22, 1800);
+      say(T(`パカッ！ {0}が 出てきた！`, name), '#f57f17', 22, 1800);
     } else if (type === 'topple') {
       sfx.boing();
-      say('ゴロン！ 倒れた！', '#b8860b', 22, 1300, 'trophy');
+      say(T('ゴロン！ 倒れた！'), '#b8860b', 22, 1300, 'trophy');
     } else if (type === 'hop') {
-      say(['ケン！', 'ケン！', 'パ！'][Math.min(2, (value || 1) - 1)], '#1565c0', 18, 700);
+      say([T('ケン！'), T('ケン！'), T('パ！')][Math.min(2, (value || 1) - 1)], '#1565c0', 18, 700);
     } else if (type === 'snowGrow') {
-      say('大きくなった！', '#4fc3f7', 18, 1100);
+      say(T('大きくなった！'), '#4fc3f7', 18, 1100);
     } else if (type === 'molkky') {
       if (value) sfx.hit(6);
-      say(value ? `まとめて ドン！（${value}こ）` : 'ドン', '#8d6e63', 18, 1100);
+      say(value ? T(`まとめて ドン！（{0}こ）`, value) : T('ドン'), '#8d6e63', 18, 1100);
     } else if (type === 'shagai') {
       sfx.flip();
       say(`${name}！`, '#fff', 22, 1300);
-      if (p.type === 'human') later(300, () => toast(`シャガイ：${name}${{ 0: '（速い）', 1: '（重い）', 2: '（やわらか）', 3: '（はね返す）' }[value] || ''}`, '#f3e5c8'));
+      if (p.type === 'human') later(300, () => toast(T(`シャガイ：{0}{1}`, name, { 0: T('（速い）'), 1: T('（重い）'), 2: T('（やわらか）'), 3: T('（はね返す）') }[value] || ''), '#f3e5c8'));
     } else if (type === 'capoeira') {
       sfx.whoosh();
       renderer.addEffect({ type: 'ring', x, y, color: '#ffd600', dur: 600, r: 30, grow: 110 });
-      say('回しげり！', '#009c3b', 22, 1300, 'hold');
+      say(T('回しげり！'), '#009c3b', 22, 1300, 'hold');
     } else if (type === 'dominoSet') {
-      say('ドミノ 準備OK', '#fafafa', 16, 1000);
+      say(T('ドミノ 準備OK'), '#fafafa', 16, 1000);
     } else if (type === 'domino') {
       sfx.hit(4, true);
-      say('パタッ', '#fafafa', 16, 600);
+      say(T('パタッ'), '#fafafa', 16, 600);
     } else if (type === 'homerun') {
       sfx.hit(12);
       renderer.shake(300, 7);
-      say('カキーン！ ホームラン！', '#e53935', 26, 1700);
+      say(T('カキーン！ ホームラン！'), '#e53935', 26, 1700);
     } else if (type === 'bambooSet') {
-      say('竹を 置いた！', '#8bc34a', 18, 1100);
+      say(T('竹を 置いた！'), '#8bc34a', 18, 1100);
     } else if (type === 'bamboo') {
       sfx.hit(8, true);
-      say(value ? `カチャン！ ${name}が はさまれた！` : 'カチャン！', '#558b2f', 20, 1600);
+      say(value ? T(`カチャン！ {0}が はさまれた！`, name) : T('カチャン！'), '#558b2f', 20, 1600);
     } else if (type === 'takraw') {
-      say(`宙返り キック！（あと${value}回）`, '#ffb300', 20, 1200);
+      say(T(`宙返り キック！（あと{0}回）`, value), '#ffb300', 20, 1200);
     } else if (type === 'takrawHit') {
       sfx.hit(12);
-      say('ドーン！ 2倍！', '#ff7043', 24, 1200);
+      say(T('ドーン！ 2倍！'), '#ff7043', 24, 1200);
     } else if (type === 'petanque') {
       sfx.rare();
-      say('まんなか！ パワーアップ', '#ffb300', 20, 1300, 'center');
+      say(T('まんなか！ パワーアップ'), '#ffb300', 20, 1300, 'center');
     } else if (type === 'kabaddi') {
-      say('カバディ！ カバディ！', '#ff9933', 24, 1400);
+      say(T('カバディ！ カバディ！'), '#ff9933', 24, 1400);
       // その国の 遊び方：「カバディ」と 声に 出す（音あり のときだけ）
       if (!isMuted() && 'speechSynthesis' in window) {
         try {
@@ -620,87 +621,87 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
           /* 声が 出せない 端末 */
         }
       }
-      if (p.type === 'human') setHint('カバディ！ もう1回 弾けるよ');
+      if (p.type === 'human') setHint(T('カバディ！ もう1回 弾けるよ'));
     } else if (type === 'kabaddiBack') {
-      say('あっ もどった…', '#ff9933', 16, 1000);
+      say(T('あっ もどった…'), '#ff9933', 16, 1000);
     } else if (type === 'knight') {
       sfx.whoosh();
-      say('カクッ！', '#eceff1', 20, 900);
+      say(T('カクッ！'), '#eceff1', 20, 900);
     } else if (type === 'brush') {
       sfx.whoosh();
-      say('ゴシゴシ！', '#90caf9', 22, 1100);
+      say(T('ゴシゴシ！'), '#90caf9', 22, 1100);
     } else if (type === 'yut') {
       sfx.flip();
       const strong = value >= 4;
       say(`${name}！`, strong ? '#ffd54f' : value <= 1 ? '#bdbdbd' : '#fff', strong ? 28 : 22, 1600);
-      if (p.type === 'human') later(300, () => toast(`ユンノリ：${name}${value === 5 ? ' ものすごく 強い！' : value === 4 ? ' 強い！' : value === 1 ? ' 弱い…' : ''}`, strong ? '#ffd54f' : '#fff'));
+      if (p.type === 'human') later(300, () => toast(T(`ユンノリ：{0}{1}`, name, value === 5 ? T(' ものすごく 強い！') : value === 4 ? T(' 強い！') : value === 1 ? T(' 弱い…') : ''), strong ? '#ffd54f' : '#fff'));
     } else if (type === 'kickback') {
       sfx.boing();
-      say('けり上げ！', '#e53935', 22, 1300);
+      say(T('けり上げ！'), '#e53935', 22, 1300);
     } else if (type === 'doll') {
       sfx.rare();
-      say(`中から もう1人！（あと${left}人）`, '#d32f2f', 20, 1600);
+      say(T(`中から もう1人！（あと{0}人）`, left), '#d32f2f', 20, 1600);
     } else if (type === 'pinata') {
       sfx.rare();
       renderer.shake(250, 5);
-      say('割れた！ お菓子と カード！', '#ec407a', 22, 1600);
+      say(T('割れた！ お菓子と カード！'), '#ec407a', 22, 1600);
     } else if (type === 'ink') {
       sfx.whoosh();
-      say('墨で ×！', '#212121', 22);
-      if (p.type === 'human') later(400, () => toast(`${p.name}は 顔に 墨！ 次は ねらいの線が 見えないよ`, '#424242'));
+      say(T('墨で ×！'), '#212121', 22);
+      if (p.type === 'human') later(400, () => toast(T(`{0}は 顔に 墨！ 次は ねらいの線が 見えないよ`, p.name), '#424242'));
     } else if (type === 'kite') {
-      say('風に 乗った！', '#29b6f6', 18, 1000);
+      say(T('風に 乗った！'), '#29b6f6', 18, 1000);
     } else if (type === 'wind') {
-      say('ひゅ〜', '#81d4fa', 16, 800);
+      say(T('ひゅ〜'), '#81d4fa', 16, 800);
     } else if (type === 'respin') {
       sfx.whoosh();
       renderer.addEffect({ type: 'ring', x, y, color: '#80d8ff', dur: 500, r: 20, grow: 50 });
-      say('シュッ！ 回し直した！', '#4fc3f7', 22, 1200, 'spinner');
+      say(T('シュッ！ 回し直した！'), '#4fc3f7', 22, 1200, 'spinner');
     } else if (type === 'spinStop') {
-      say('回転が 止まった…（次は 横から 引いて 弾くと 回し直せる）', '#90a4ae', 16, 1800, 'spinner');
+      say(T('回転が 止まった…（次は 横から 引いて 弾くと 回し直せる）'), '#90a4ae', 16, 1800, 'spinner');
     } else if (type === 'freeze') {
       sfx.boing();
       renderer.addEffect({ type: 'ring', x, y, color: '#b3e5fc', dur: 600, r: 24, grow: 40 });
-      say('カチコチ！', '#81d4fa', 22, 1200, 'snow');
+      say(T('カチコチ！'), '#81d4fa', 22, 1200, 'snow');
     } else if (type === 'topTired') {
-      say('回転が 止まった…', '#8d6e63', 18, 1200);
+      say(T('回転が 止まった…'), '#8d6e63', 18, 1200);
     } else if (type === 'menko') {
       sfx.hit(10);
-      say('バシッ！ ひっくり返った！', '#1565c0', 22, 1500);
-      later(400, () => toast(`${p.name}は ひっくり返って 次の番 お休み！`, '#1565c0'));
+      say(T('バシッ！ ひっくり返った！'), '#1565c0', 22, 1500);
+      later(400, () => toast(T(`{0}は ひっくり返って 次の番 お休み！`, p.name), '#1565c0'));
     } else if (type === 'kendama') {
       sfx.hit(6);
-      say('もう1回 カツン！', '#c62828', 20);
+      say(T('もう1回 カツン！'), '#c62828', 20);
     } else if (type === 'darumaOff') {
       sfx.hit(8, true);
-      say(`段が 抜けた！（残り${left}）`, '#d32f2f', 20);
+      say(T(`段が 抜けた！（残り{0}）`, left), '#d32f2f', 20);
     } else if (type === 'jiggle') {
-      say('ぷるん', '#ffb300', 18, 700);
+      say(T('ぷるん'), '#ffb300', 18, 700);
     } else if (type === 'wobble') {
       sfx.boing();
-      say('ぷるぷる〜！', '#ffb300', 22);
-      if (p.type === 'human') later(400, () => toast(`${p.name}の プリンが ゆれてる！ 次は ねらいが ブレるかも`, '#ffb300'));
+      say(T('ぷるぷる〜！'), '#ffb300', 22);
+      if (p.type === 'human') later(400, () => toast(T(`{0}の プリンが ゆれてる！ 次は ねらいが ブレるかも`, p.name), '#ffb300'));
     } else if (type === 'janken') {
       sfx.rare();
-      say(value ? 'じゃんけん…勝ち！' : 'じゃんけん…負け〜', value ? '#43a047' : '#e53935', 22, 1600);
+      say(value ? T('じゃんけん…勝ち！') : T('じゃんけん…負け〜'), value ? '#43a047' : '#e53935', 22, 1600);
     } else if (type === 'sticky') {
-      say('ネバ〜ッ', '#c99a52', 22);
+      say(T('ネバ〜ッ'), '#c99a52', 22);
     } else if (type === 'gather') {
-      say('みんな 集まってきた！', '#e65100', 20, 1400);
+      say(T('みんな 集まってきた！'), '#e65100', 20, 1400);
     } else if (type === 'hanamaru') {
       sfx.rare();
       renderer.addEffect({ type: 'text', x, y, text: '', icon: 'hanamaru', size: 56, dur: 1600 });
-      later(500, () => toast(`${p.name}に はなまる！ うれしくて 次の番 動けない`, '#e53935', 'hanamaru'));
+      later(500, () => toast(T(`{0}に はなまる！ うれしくて 次の番 動けない`, p.name), '#e53935', 'hanamaru'));
     } else if (type === 'charge') {
       sfx.warn();
-      toast(`${p.name}の ダイオウケシは ためている…`, '#fff', 'skip');
+      toast(T(`{0}の ダイオウケシは ためている…`, p.name), '#fff', 'skip');
     } else if (type === 'partOff') {
       sfx.hit(9, true);
-      renderer.addEffect({ type: 'text', x, y, text: `パーツが 取れた！（残り${left}）`, color: '#ffca28', stroke: true, size: 20, dur: 1300 });
+      renderer.addEffect({ type: 'text', x, y, text: T(`パーツが 取れた！（残り{0}）`, left), color: '#ffca28', stroke: true, size: 20, dur: 1300 });
     } else if (type === 'confuse') {
       sfx.boing();
-      renderer.addEffect({ type: 'text', x, y, text: '混乱！', icon: 'berry', color: '#ff6f91', stroke: true, size: 24, dur: 1400 });
-      if (p.type === 'human') later(400, () => toast(`${p.name}は 混乱！ 次は 反対に飛んじゃうかも`, '#ff6f91'));
+      renderer.addEffect({ type: 'text', x, y, text: T('混乱！'), icon: 'berry', color: '#ff6f91', stroke: true, size: 24, dur: 1400 });
+      if (p.type === 'human') later(400, () => toast(T(`{0}は 混乱！ 次は 反対に飛んじゃうかも`, p.name), '#ff6f91'));
     }
   });
 
@@ -708,47 +709,47 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
   on('stageFx', ({ type, x, y }) => {
     if (type !== 'spill') return;
     sfx.boing();
-    renderer.addEffect({ type: 'text', x, y, text: 'こぼれた！', color: '#ffffff', stroke: true, size: 24, dur: 1400 });
+    renderer.addEffect({ type: 'text', x, y, text: T('こぼれた！'), color: '#ffffff', stroke: true, size: 24, dur: 1400 });
   });
 
   on('cardFx', ({ type, playerIndex, x, y }) => {
     const p = game.players[playerIndex];
     const say = (text, color, size = 22, dur = 1300, icon) => renderer.addEffect({ type: 'text', x, y, text, icon, color, stroke: true, size, dur });
     if (type === 'charging') {
-      say('ためている…', '#ef5350', 22, 1300, 'tameuchi');
+      say(T('ためている…'), '#ef5350', 22, 1300, 'tameuchi');
     } else if (type === 'powerReady') {
       sfx.big();
-      say('パワー2倍！', '#ef5350', 24, 1300, 'tameuchi');
+      say(T('パワー2倍！'), '#ef5350', 24, 1300, 'tameuchi');
     } else if (type === 'jump') {
       sfx.whoosh();
-      say('ジャンプ！', '#10b981', 22, 1300, 'jump');
+      say(T('ジャンプ！'), '#10b981', 22, 1300, 'jump');
     } else if (type === 'land') {
       later(220, () => sfx.hit(3)); // 見た目は 少し おくれて ふわっと 着地する（ほこりは CanvasRenderer）
     } else if (type === 'cushion') {
       sfx.boing();
-      say('ポヨン！', '#ef5350');
+      say(T('ポヨン！'), '#ef5350');
     } else if (type === 'pierce') {
-      say('貫き！', '#ef5350', 22, 1300, 'pierce');
+      say(T('貫き！'), '#ef5350', 22, 1300, 'pierce');
     } else if (type === 'bowling') {
       sfx.hit(8);
-      say('ストライク！', '#ef5350', 22, 1300, 'bowling');
+      say(T('ストライク！'), '#ef5350', 22, 1300, 'bowling');
     } else if (type === 'shield') {
       sfx.hold();
       renderer.addEffect({ type: 'ring', x, y, color: '#3b82f6', dur: 500, r: 30, grow: 30 });
-      say('筆箱で ガード！', '#3b82f6', 22, 1400, 'pencase');
+      say(T('筆箱で ガード！'), '#3b82f6', 22, 1400, 'pencase');
     } else if (type === 'revive') {
       sfx.rare();
       renderer.addEffect({ type: 'ring', x, y, color: '#ffd54f', dur: 700, r: 20, grow: 60 });
-      say(`${p.name} もう一回！`, '#f59e0b', 24, 1600, 'extralife');
+      say(T(`{0} もう一回！`, p.name), '#f59e0b', 24, 1600, 'extralife');
     } else if (type === 'holeClose') {
-      toast('ブラックホールが 閉じた', '#b39ddb');
+      toast(T('ブラックホールが 閉じた'), '#b39ddb');
     }
   });
 
   on('hold', ({ x, y }) => {
     sfx.hold();
     renderer.addEffect({ type: 'ring', x, y, color: '#4fc3f7', dur: 600, r: 30 });
-    renderer.addEffect({ type: 'text', x, y, text: '踏みとどまった！', color: '#4fc3f7', stroke: true, size: 24, dur: 1400 });
+    renderer.addEffect({ type: 'text', x, y, text: T('踏みとどまった！'), color: '#4fc3f7', stroke: true, size: 24, dur: 1400 });
   });
 
   on('card', ({ playerIndex, card, params, target }) => {
@@ -763,7 +764,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
         renderer.shake(250, 4);
         break;
       case 'curve':
-        if (game.players[playerIndex].type === 'human') setHint('弾いたあと、画面をなぞると 曲がるよ！');
+        if (game.players[playerIndex].type === 'human') setHint(T('弾いたあと、画面をなぞると 曲がるよ！'));
         break;
       case 'barrier':
       case 'wax':
@@ -771,7 +772,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
         if (card.id === 'wax') sfx.whoosh();
         break;
       case 'skip':
-        later(900, () => toast(`${game.players[target].name}は 次は お休み！`, '#b39ddb'));
+        later(900, () => toast(T(`{0}は 次は お休み！`, game.players[target].name), '#b39ddb'));
         break;
       case 'swap':
       case 'teleport': {
@@ -829,7 +830,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
         renderer.addEffect({ type: 'ring', x: params.x, y: params.y, color: '#a1887f', dur: 500, r: 30, grow: 60 });
         break;
       case 'reverse':
-        later(900, () => toast(`${game.players[target].name}は 次は 逆さま！`, '#b39ddb'));
+        later(900, () => toast(T(`{0}は 次は 逆さま！`, game.players[target].name), '#b39ddb'));
         break;
       case 'shrinkbeam': {
         sfx.whoosh();
@@ -843,7 +844,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
         break;
       case 'blackout':
         sfx.warn();
-        later(900, () => toast('次の ターンは 停電…', '#ffe082', 'blackout'));
+        later(900, () => toast(T('次の ターンは 停電…'), '#ffe082', 'blackout'));
         break;
       case 'shuffle':
       case 'seating':
@@ -858,7 +859,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
       case 'hazure':
         later(150, () => sfx.boing());
         renderer.addEffect({ type: 'text', x: me.x, y: me.y, text: '', icon: 'hazure', size: 60, dur: 1600 });
-        later(900, () => toast('残念…', '#ffcc80'));
+        later(900, () => toast(T('残念…'), '#ffcc80'));
         break;
       default:
         renderer.addEffect({ type: 'ring', x: me.x, y: me.y, color, dur: 600, r: 30 });
@@ -878,10 +879,10 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
       <div class="announce">
         <div class="announce-title" style="color:${p.color}">${
           from != null
-            ? `${ic('thief')} ${esc(p.name)}が ${esc(game.players[from].name)}の カードを 奪った！`
+            ? T(`{0} {1}が {2}の カードを 奪った！`, ic('thief'), esc(p.name), esc(game.players[from].name))
             : roulette
-              ? `${ic('roulette')} ルーレット！ ${esc(p.name)}に 出たのは…`
-              : `${ic('okawari')} ${esc(p.name)}に カード${cards.length}枚！`
+              ? T(`{0} ルーレット！ {1}に 出たのは…`, ic('roulette'), esc(p.name))
+              : T(`{0} {1}に カード{2}枚！`, ic('okawari'), esc(p.name), cards.length)
         }</div>
         <div class="deal n${cards.length}">${cards
           .map((c, k) =>
@@ -890,7 +891,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
               : flipCardHTML(c, '', { isNew: fresh[k] }),
           )
           .join('')}</div>
-        <div class="announce-note">${secret ? '何が出たかは 内緒…' : cards.length > 1 ? '2枚 いっしょに 使うよ！' : 'すぐに 使えるよ（あとで 使ってもいい）'}</div>
+        <div class="announce-note">${secret ? T('何が出たかは 内緒…') : cards.length > 1 ? T('2枚 いっしょに 使うよ！') : T('すぐに 使えるよ（あとで 使ってもいい）')}</div>
       </div>`);
     ov.querySelectorAll('.flip:not(.secret)').forEach((f, k) => {
       later(350 + k * 450, () => {
@@ -910,18 +911,18 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
       if (p.type === 'human' && isMyTurn()) {
         later(2500, () => {
           if (game.canUseCard(playerIndex) && game.players[playerIndex].card.def.id === card.id) beginUse(playerIndex, card);
-          else if (game.players[playerIndex].card && !game.players[playerIndex].card.used) setHint(`${card.name}も 使えるよ！ カードを押してね`, '', card.icon);
+          else if (game.players[playerIndex].card && !game.players[playerIndex].card.used) setHint(T(`{0}も 使えるよ！ カードを押してね`, card.name), '', card.icon);
         });
       }
       return;
     }
-    if (!isSecret(p)) later(1000, () => toast(`次のカード：${card.name}`, CARD_TYPES[card.type].color, card.icon));
-    if (p.type === 'human') setHint('もう1枚カードが使えるよ！');
+    if (!isSecret(p)) later(1000, () => toast(T(`次のカード：{0}`, card.name), CARD_TYPES[card.type].color, card.icon));
+    if (p.type === 'human') setHint(T('もう1枚カードが使えるよ！'));
   });
 
   on('again', () => {
-    updateHud(`${game.players[game.turnIndex].name}：もう1回！`);
-    toast('もう1回！', '#ffeb3b');
+    updateHud(T(`{0}：もう1回！`, game.players[game.turnIndex].name));
+    toast(T('もう1回！'), '#ffeb3b');
     if (isMyTurn()) onTurnStart({ again: true });
   });
   on('resume', () => {
@@ -929,12 +930,12 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     if (isMyTurn()) onTurnStart({ again: true });
   });
   on('skipped', ({ playerIndex }) => {
-    toast(`${game.players[playerIndex].name}は お休み…`, '#b39ddb', 'skip');
+    toast(T(`{0}は お休み…`, game.players[playerIndex].name), '#b39ddb', 'skip');
   });
   on('shrinkWarn', ({ first }) => {
     sfx.warn();
     if (first) {
-      later(700, () => toast('サドンデス！ 机が削れるぞ', '#ff5252'));
+      later(700, () => toast(T('サドンデス！ 机が削れるぞ'), '#ff5252'));
     }
   });
   on('shrink', () => {
@@ -956,7 +957,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
   function showOver(result) {
     if (overShown) return;
     overShown = true;
-    $('turn').textContent = '勝負あり！';
+    $('turn').textContent = T('勝負あり！');
     $('turn').style.background = '#444';
     setHint('');
     const w = result.winner;
@@ -1083,7 +1084,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     if (!s) return;
     if (i < 0) {
       // 観戦している人からの 応援
-      if (uid !== online.session.uid || spectator) toast(`観客：${s.text}`, '#fff', s.icon);
+      if (uid !== online.session.uid || spectator) toast(T(`観客：{0}`, s.text), '#fff', s.icon);
       return;
     }
     const p = game.players[i];
@@ -1137,10 +1138,10 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
   $('quit').addEventListener('click', () => {
     if (quitArmed) return onQuit();
     quitArmed = true;
-    $('quit').textContent = 'もう一回押すとやめる';
+    $('quit').textContent = T('もう一回押すとやめる');
     later(2500, () => {
       quitArmed = false;
-      $('quit').textContent = 'やめる';
+      $('quit').textContent = T('やめる');
     });
   });
 
@@ -1261,7 +1262,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     const ps = game.players;
     const n = ps.length;
     const winner = game.turnIndex; // ころがす前に 決まっている（オンラインでは みんな同じ）
-    const nameOf = (p, i) => (online && i === online.myIndex ? 'あなた' : p.name);
+    const nameOf = (p, i) => (online && i === online.myIndex ? T('あなた') : p.name);
     const FACE = 24; // 面 1つの 高さ（見えるのは 3面）
     // 面の ならび：0,1,2…（人数で くりかえし）。止まる面は winner の 面
     const stopIdx = n * 2 + winner;
@@ -1270,7 +1271,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     const faces = Array.from({ length: startIdx + 3 }, (_, k) => k % n);
     const ov = openOverlay(`
       <div class="roulette-box pencil-roll">
-        <div class="roulette-title">${n === 2 ? 'どっちが 先？' : 'だれが 先？'}</div>
+        <div class="roulette-title">${n === 2 ? T('どっちが 先？') : T('だれが 先？')}</div>
         <div class="pr-paper">
           <div class="pr-pencil">
             <div class="pr-shadow"></div>
@@ -1315,7 +1316,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
       pencil.classList.add('win');
       const p = ps[winner];
       const res = ov.querySelector('.roulette-result');
-      res.innerHTML = `<b style="color:${p.color}">${esc(nameOf(p, winner))}</b> の 先攻！`;
+      res.innerHTML = T(`{0} の 先攻！`, `<b style="color:${p.color}">${esc(nameOf(p, winner))}</b>`);
       res.classList.add('show');
       sfx.rare();
       later(700, () => {
@@ -1358,7 +1359,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
   function showGuide(done) {
     const ov = openOverlay(`
       <div class="modal pull-guide">
-        <div class="pg-title">はじく ときは…</div>
+        <div class="pg-title">${T(`はじく ときは…`)}</div>
         <div class="pg-item">
           <svg viewBox="0 0 220 90" class="pg-pic" aria-hidden="true">
             <line x1="26" y1="45" x2="10" y2="45" stroke="#9a8b78" stroke-width="3.5" stroke-dasharray="5 5" stroke-linecap="round"/>
@@ -1370,7 +1371,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
             <path d="M200 45 L178 32 L178 58 Z" fill="#e53935" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/>
             <defs><linearGradient id="pgGrad1" gradientUnits="userSpaceOnUse" x1="66" y1="0" x2="190" y2="0"><stop offset="0" stop-color="#43a047"/><stop offset="0.5" stop-color="#fbc02d"/><stop offset="1" stop-color="#e53935"/></linearGradient></defs>
           </svg>
-          <p>ひっぱって はなすと とぶよ</p>
+          <p>${T(`ひっぱって はなすと とぶよ`)}</p>
         </div>
         <div class="pg-item">
           <svg viewBox="0 0 220 90" class="pg-pic" aria-hidden="true">
@@ -1383,9 +1384,9 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
             <defs><linearGradient id="pgGrad2" gradientUnits="userSpaceOnUse" x1="52" y1="0" x2="190" y2="0"><stop offset="0" stop-color="#43a047"/><stop offset="0.5" stop-color="#fbc02d"/><stop offset="1" stop-color="#e53935"/></linearGradient></defs>
             <path d="M199 0 L171 7 L188 26 Z" fill="#e53935" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/>
           </svg>
-          <p>消しゴムの 横を ひっぱると<br>カーブするよ</p>
+          <p>${T(`消しゴムの 横を ひっぱると`)}<br>${T(`カーブするよ`)}</p>
         </div>
-        <button class="btn primary" data-act="ok">わかった！</button>
+        <button class="btn primary" data-act="ok">${T(`わかった！`)}</button>
       </div>`);
     ov.querySelector('[data-act=ok]').onclick = () => {
       try {
@@ -1401,7 +1402,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
   const begin = () => {
     if (game.turnCount === 1 && game.time === 0 && game.players.length > 1) {
       // ルーレットが止まるまで、左上の「○○のばん」で答えがわからないようにする
-      $('turn').textContent = 'だれが 先？';
+      $('turn').textContent = T('だれが 先？');
       $('turn').style.background = '#888';
       showRoulette(() => {
         updateHud();
@@ -1411,7 +1412,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
   };
   if (game.phase === 'over') showOver(game.result);
   else if (game.turnCount === 1 && game.time === 0 && needGuide()) {
-    $('turn').textContent = 'だれが 先？';
+    $('turn').textContent = T('だれが 先？');
     $('turn').style.background = '#888';
     showGuide(begin);
   } else begin();

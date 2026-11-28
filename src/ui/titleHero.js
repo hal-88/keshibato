@@ -3,6 +3,7 @@
 
 import { drawEraser } from '../render/drawEraser.js';
 import { findEraser } from '../config/erasers.js';
+import { T } from '../i18n.js';
 
 const LOOP = 5000;
 const ease = {
@@ -111,8 +112,8 @@ export function startTitleHero(cv) {
       ctx.fillStyle = '#ff6b4a';
       ctx.strokeStyle = '#fff';
       ctx.lineWidth = 5;
-      ctx.strokeText('ドン！', 0, -26 * sc - sp * 10);
-      ctx.fillText('ドン！', 0, -26 * sc - sp * 10);
+      ctx.strokeText(T('ドン！'), 0, -26 * sc - sp * 10);
+      ctx.fillText(T('ドン！'), 0, -26 * sc - sp * 10);
       ctx.restore();
     }
     if (!reduce) raf = requestAnimationFrame(frame);

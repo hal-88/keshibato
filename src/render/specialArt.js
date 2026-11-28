@@ -3,6 +3,7 @@
 // tv はとくせいの見た目（サイコロの目・ブースト中など）。選ぶ画面では undefined のこともある。
 
 import { roundRectPath } from './drawEraser.js';
+import { T } from '../i18n.js';
 
 const rr = (ctx, x, y, w, h, r) => {
   ctx.beginPath();
@@ -647,7 +648,7 @@ export const SPECIAL_ART = {
     ctx.setLineDash([4, 3]);
     line(ctx, 'rgba(0,60,90,0.4)', 1.2);
     ctx.setLineDash([]);
-    text(ctx, 'からっぽ', 0, 1, h * 0.32, 'rgba(0,70,110,0.7)', w * 0.7);
+    text(ctx, T('からっぽ'), 0, 1, h * 0.32, 'rgba(0,70,110,0.7)', w * 0.7);
     // ほこり
     ctx.fillStyle = 'rgba(120,120,120,0.35)';
     circle(ctx, w * 0.3, h * 0.15, 1.5);
@@ -683,7 +684,7 @@ export const SPECIAL_ART = {
     ctx.lineTo(cx + 12, cy + 6);
     ctx.closePath();
     ctx.fill();
-    text(ctx, 'ダイオウ', 0, h * 0.22, h * 0.24, '#fff', w * 0.5);
+    text(ctx, T('ダイオウ'), 0, h * 0.22, h * 0.24, '#fff', w * 0.5);
   },
 
   // ---- トーナメント優勝 限定 ----
@@ -840,7 +841,7 @@ export const SPECIAL_ART = {
     ctx.fillStyle = '#ffd54f';
     ctx.fillRect(-w * 0.18, -h / 2, 3, h);
     ctx.fillRect(w * 0.15, -h / 2, 3, h);
-    text(ctx, '賞', 0, 1, h * 0.6, '#ffd54f');
+    text(ctx, T('賞'), 0, 1, h * 0.6, '#ffd54f');
     // つや（転がる 向きが わかるように）
     ctx.fillStyle = 'rgba(255,255,255,0.3)';
     ctx.fillRect(-w / 2 + 10, -h / 2 + 3, w - 20, 2.5);
@@ -1183,7 +1184,7 @@ export const SPECIAL_ART = {
     ctx.fillRect(-w / 2 + 3, h * 0.28, w - 6, 2.5);
     ctx.fillStyle = '#138808';
     ctx.fillRect(-w / 2 + 3, h * 0.36, w - 6, 2.5);
-    text(ctx, 'カバディ', 0, h * 0.06 + 9, h * 0.22, '#fff', w * 0.9);
+    text(ctx, T('カバディ'), 0, h * 0.06 + 9, h * 0.22, '#fff', w * 0.9);
   },
 
   // ナイトン：チェスの ナイト（馬の 頭）
@@ -1468,7 +1469,7 @@ export const SPECIAL_ART = {
     ctx.stroke();
     rr(ctx, -w / 2 + 2, -h / 2 + 2, w - 4, h - 4, 2);
     line(ctx, '#e53935', 3);
-    text(ctx, '風', 0, 1, h * 0.6, '#c62828', w);
+    text(ctx, T('風'), 0, 1, h * 0.6, '#c62828', w);
     // しっぽ
     ctx.strokeStyle = '#e53935';
     ctx.lineWidth = 2;
@@ -1605,7 +1606,7 @@ export const SPECIAL_ART = {
     }
     circle(ctx, 0, 0, r * 0.5);
     fill(ctx, '#fff');
-    text(ctx, '武', 0, 1, r * 0.75, '#c62828', r);
+    text(ctx, T('武'), 0, 1, r * 0.75, '#c62828', r);
     circle(ctx, 0, 0, r);
     line(ctx, 'rgba(0,0,0,0.4)', 1.3);
   },
@@ -1750,7 +1751,7 @@ export const SPECIAL_ART = {
     ctx.moveTo(-w / 2 + 3, -h / 2 + 3 + h * 0.21);
     ctx.lineTo(w / 2 - 3, -h / 2 + 3 + h * 0.21);
     ctx.stroke();
-    text(ctx, '牛乳', 0, h * 0.08, h * 0.26, '#1e6fd0', w * 0.8);
+    text(ctx, T('牛乳'), 0, h * 0.08, h * 0.26, '#1e6fd0', w * 0.8);
     // ストロー
     ctx.fillStyle = '#ff7043';
     ctx.fillRect(w * 0.22, -h / 2 - 3, 4, h * 0.3);

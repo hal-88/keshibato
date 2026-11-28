@@ -3,6 +3,7 @@
 // tv はとくせいの見た目（カバーがある・パーツの数など）。選ぶ画面では undefined のこともある。
 
 import { roundRectPath } from './drawEraser.js';
+import { T } from '../i18n.js';
 
 const rr = (ctx, x, y, w, h, r) => {
   ctx.beginPath();
@@ -208,7 +209,7 @@ export const ERASER_ART = {
       ctx.font = `800 ${h * 0.36}px "M PLUS Rounded 1c", sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('ガード', -w / 2 + (w * 0.82) / 2 - 2, 1, w * 0.7);
+      ctx.fillText(T('ガード'), -w / 2 + (w * 0.82) / 2 - 2, 1, w * 0.7);
       // 盾マーク
       ctx.fillStyle = 'rgba(255,255,255,0.35)';
       ctx.fillRect(-w / 2 + 2, -h / 2 + 1, w * 0.78, 3);
@@ -259,7 +260,7 @@ export const ERASER_ART = {
     ctx.font = `800 ${h * 0.34}px "M PLUS Rounded 1c", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('2色', 0, 1, w * 0.26);
+    ctx.fillText(T('2色'), 0, 1, w * 0.26);
     ctx.restore();
     rr(ctx, -w / 2, -h / 2, w, h, chamfer);
     line(ctx);

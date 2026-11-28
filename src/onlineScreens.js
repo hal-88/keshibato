@@ -21,6 +21,7 @@ import { startRandomMatch } from './online/matchQueue.js';
 import { rating, tierOf, ratingLabel } from './progress/rating.js';
 import { makeBracket, bracketSize } from './tournament/bracket.js';
 import { setupTourScreens } from './tourScreens.js';
+import { T } from './i18n.js';
 
 const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -59,10 +60,10 @@ export function setupOnline(ui) {
   }
   async function shareInvite(code, el) {
     const url = inviteUrl(code);
-    const text = `消しゴムバトルで あそぼう！ 合言葉は ${code}。リンクを タップすると 部屋に 入れるよ`;
+    const text = T(`消しゴムバトルで あそぼう！ 合言葉は {0}。リンクを タップすると 部屋に 入れるよ`, code);
     if (navigator.share) {
       try {
-        await navigator.share({ title: '消しゴムバトル', text, url });
+        await navigator.share({ title: T('消しゴムバトル'), text, url });
         return;
       } catch (e) {
         if (e?.name === 'AbortError') return;
@@ -72,12 +73,12 @@ export function setupOnline(ui) {
     const ov = document.createElement('div');
     ov.className = 'overlay fixed show';
     ov.innerHTML = `<div class="modal invite-modal">
-        <div class="invite-head">${ic('mail')} 友だちを さそう</div>
-        <p class="note">このリンクを 送ると、タップするだけで 部屋に 入れるよ</p>
+        <div class="invite-head">${T(`{0} 友だちを さそう`, ic('mail'))}</div>
+        <p class="note">${T(`このリンクを 送ると、タップするだけで 部屋に 入れるよ`)}</p>
         <input class="invite-url" readonly value="${esc(url)}">
         <div class="row">
-          <button class="btn primary" data-act="copy">リンクを コピー</button>
-          <button class="btn ghost" data-act="close">閉じる</button>
+          <button class="btn primary" data-act="copy">${T(`リンクを コピー`)}</button>
+          <button class="btn ghost" data-act="close">${T(`閉じる`)}</button>
         </div>
       </div>`;
     el.appendChild(ov);
@@ -93,13 +94,13 @@ export function setupOnline(ui) {
         inp.select();
         document.execCommand?.('copy');
       }
-      btn.textContent = 'コピーしたよ！';
+      btn.textContent = T('コピーしたよ！');
     };
   }
 
   const testBadge = () =>
     isTestMode()
-      ? '<p class="test-badge">テストモード：このパソコンの 別のタブと 対戦できるよ（Firebase の設定前）</p>'
+      ? T('<p class="test-badge">テストモード：このパソコンの 別のタブと 対戦できるよ（Firebase の設定前）</p>')
       : '';
 
   // ---------- メニュー ----------
@@ -109,35 +110,33 @@ export function setupOnline(ui) {
     const eraser = findEraser(st.eraserId);
     const invite = st.inviteCode;
     const el = screen(
-      `<h2 class="head">${ic('globe')} オンライン</h2>
+      `<h2 class="head">${T(`{0} オンライン`, ic('globe'))}</h2>
        ${testBadge()}
-       ${invite ? `<div class="invite-banner">${ic('mail')} 合言葉 <b>${esc(invite)}</b> の 部屋に さそわれたよ！<br><small>名前を 入れて「この部屋に 入る」を 押してね</small></div>` : ''}
+       ${invite ? `<div class="invite-banner">${T(`{0} 合言葉`, ic('mail'))} <b>${esc(invite)}</b> ${T(`の 部屋に さそわれたよ！`)}<br><small>${T(`名前を 入れて「この部屋に 入る」を 押してね`)}</small></div>` : ''}
        <div class="online-card">
-         <label class="online-label">名前（ニックネーム・${ONLINE.nameMaxLength}文字まで）
+         <label class="online-label">${T(`名前（ニックネーム・{0}文字まで）`, ONLINE.nameMaxLength)}
            <input class="slot-name online-name" maxlength="${ONLINE.nameMaxLength}" value="${esc(st.name)}" autocomplete="off" enterkeyhint="done">
          </label>
-         <p class="note warn">${ic('warn')} 本当の名前（本名）は 入れないでね</p>
+         <p class="note warn">${T(`{0} 本当の名前（本名）は 入れないでね`, ic('warn'))}</p>
          <div class="online-eraser">
            <canvas class="online-eraser-cv"></canvas>
-           <div><small>使う消しゴム</small><br><b>${eraser.name}</b></div>
-           <button class="btn small" data-act="eraser">変える</button>
+           <div><small>${T(`使う消しゴム`)}</small><br><b>${eraser.name}</b></div>
+           <button class="btn small" data-act="eraser">${T(`変える`)}</button>
          </div>
        </div>
        ${message ? `<p class="error-msg">${esc(message)}</p>` : ''}
-       ${
-         invite
+       ${invite
            ? `<div class="row">
-                <button class="btn big primary" data-act="joinInvite">この部屋に 入る</button>
+                <button class="btn big primary" data-act="joinInvite">${T(`この部屋に 入る`)}</button>
               </div>
-              <button class="btn ghost" data-act="noInvite">ほかの 遊び方</button>`
+              <button class="btn ghost" data-act="noInvite">${T(`ほかの 遊び方`)}</button>`
            : `<div class="online-modes">
-                <button class="om-tile om-random" data-act="random"><span class="om-rate">${ic(tierOf(rating.get()).icon)} ${rating.get()}</span><span class="om-icon">${ic('dice')}</span><b>ランダムマッチ</b><small>だれかと 1対1</small></button>
-                <button class="om-tile om-create" data-act="create"><span class="om-icon">${ic('house')}</span><b>部屋を 作る</b><small>友だちと 2〜4人</small></button>
-                <button class="om-tile om-join" data-act="join"><span class="om-icon">${ic('keys')}</span><b>合言葉で 入る</b><small>数字を 入れる</small></button>
-                <button class="om-tile om-tour" data-act="createTour"><span class="om-icon">${ic('trophy')}</span><b>トーナメント</b><small>16人まで（CPUも）</small></button>
+                <button class="om-tile om-random" data-act="random"><span class="om-rate">${ic(tierOf(rating.get()).icon)} ${rating.get()}</span><span class="om-icon">${ic('dice')}</span><b>${T(`ランダムマッチ`)}</b><small>${T(`だれかと 1対1`)}</small></button>
+                <button class="om-tile om-create" data-act="create"><span class="om-icon">${ic('house')}</span><b>${T(`部屋を 作る`)}</b><small>${T(`友だちと 2〜4人`)}</small></button>
+                <button class="om-tile om-join" data-act="join"><span class="om-icon">${ic('keys')}</span><b>${T(`合言葉で 入る`)}</b><small>${T(`数字を 入れる`)}</small></button>
+                <button class="om-tile om-tour" data-act="createTour"><span class="om-icon">${ic('trophy')}</span><b>${T(`トーナメント`)}</b><small>${T(`16人まで（CPUも）`)}</small></button>
               </div>
-              <button class="btn ghost" data-act="back">戻る</button>`
-       }`,
+              <button class="btn ghost" data-act="back">${T(`戻る`)}</button>`}`,
     );
     whenFonts(() => drawEraserPreview(el.querySelector('.online-eraser-cv'), eraser));
     const nameInput = el.querySelector('.online-name');
@@ -154,14 +153,14 @@ export function setupOnline(ui) {
     });
     const needName = () => {
       if (st.name.trim()) return true;
-      showMenu('名前を 入れてね');
+      showMenu(T('名前を 入れてね'));
       return false;
     };
     el.querySelector('[data-act=eraser]').onclick = () =>
       ui.showEraserSelect({
-        title: 'オンラインで 使う消しゴム',
+        title: T('オンラインで 使う消しゴム'),
         selectedId: st.eraserId,
-        goLabel: 'これにする',
+        goLabel: T('これにする'),
         onPick: (id) => {
           st.eraserId = id;
           showMenu();
@@ -173,13 +172,13 @@ export function setupOnline(ui) {
       if (!needName()) return;
       const code = st.inviteCode;
       try {
-        loading('部屋を 探しているよ…');
+        loading(T('部屋を 探しているよ…'));
         await joinRoom(code, { name: st.name, eraserId: st.eraserId, wins: collection.tournamentWins() });
         st.inviteCode = null;
         await openLobby(code);
       } catch (err) {
         st.inviteCode = null;
-        showMenu(`${errorText(err)}（合言葉 ${code}）`);
+        showMenu(T(`{0}（合言葉 {1}）`, errorText(err), code));
       }
     });
     el.querySelector('[data-act=noInvite]')?.addEventListener('click', () => {
@@ -190,7 +189,7 @@ export function setupOnline(ui) {
     el.querySelector('[data-act=create]').onclick = async () => {
       if (!needName()) return;
       try {
-        loading('部屋を 作っているよ…');
+        loading(T('部屋を 作っているよ…'));
         const code = await createRoom({ name: st.name, eraserId: st.eraserId, deskId: st.deskId, wins: collection.tournamentWins() });
         await openLobby(code);
       } catch (err) {
@@ -200,7 +199,7 @@ export function setupOnline(ui) {
     el.querySelector('[data-act=createTour]').onclick = async () => {
       if (!needName()) return;
       try {
-        loading('トーナメントの 部屋を 作っているよ…');
+        loading(T('トーナメントの 部屋を 作っているよ…'));
         const code = await createRoom({ name: st.name, eraserId: st.eraserId, deskId: st.deskId, mode: 'tournament', wins: collection.tournamentWins() });
         await openLobby(code);
       } catch (err) {
@@ -218,8 +217,8 @@ export function setupOnline(ui) {
 
   function errorText(err) {
     const m = String(err?.message || err);
-    if (/permission|PERMISSION/i.test(m)) return '通信が 許されていないよ（Firebase のルールを 確かめてね）';
-    if (/network|offline|Failed to fetch/i.test(m)) return 'インターネットに つながっていないみたい';
+    if (/permission|PERMISSION/i.test(m)) return T('通信が 許されていないよ（Firebase のルールを 確かめてね）');
+    if (/network|offline|Failed to fetch/i.test(m)) return T('インターネットに つながっていないみたい');
     return m;
   }
 
@@ -231,16 +230,16 @@ export function setupOnline(ui) {
   function showJoin(message = '') {
     let code = '';
     const el = screen(
-      `<h2 class="head">合言葉を 入れてね</h2>
+      `<h2 class="head">${T(`合言葉を 入れてね`)}</h2>
        ${testBadge()}
        <div class="code-display" data-el="code"></div>
        ${message ? `<p class="error-msg">${esc(message)}</p>` : ''}
        <div class="keypad">
-         ${[1, 2, 3, 4, 5, 6, 7, 8, 9, '消す', 0, 'OK']
-           .map((k) => `<button class="key ${typeof k === 'number' ? '' : 'fn'}" data-k="${k}">${k}</button>`)
+         ${[1, 2, 3, 4, 5, 6, 7, 8, 9, 'del', 0, 'OK']
+           .map((k) => `<button class="key ${typeof k === 'number' ? '' : 'fn'}" data-k="${k}">${k === 'del' ? T('消す') : k}</button>`)
            .join('')}
        </div>
-       <button class="btn ghost" data-act="back">戻る</button>`,
+       <button class="btn ghost" data-act="back">${T(`戻る`)}</button>`,
     );
     const disp = el.querySelector('[data-el=code]');
     const render = () => {
@@ -250,7 +249,7 @@ export function setupOnline(ui) {
     const submit = async () => {
       if (code.length !== ONLINE.codeDigits) return;
       try {
-        loading('部屋を 探しているよ…');
+        loading(T('部屋を 探しているよ…'));
         await joinRoom(code, { name: st.name, eraserId: st.eraserId, wins: collection.tournamentWins() });
         await openLobby(code);
       } catch (err) {
@@ -260,7 +259,7 @@ export function setupOnline(ui) {
     el.querySelectorAll('.key').forEach((b) => {
       b.onclick = () => {
         const k = b.dataset.k;
-        if (k === '消す') code = code.slice(0, -1);
+        if (k === 'del') code = code.slice(0, -1);
         else if (k === 'OK') return submit();
         else if (code.length < ONLINE.codeDigits) code += k;
         render();
@@ -279,21 +278,21 @@ export function setupOnline(ui) {
   function showLobby(session) {
     tours.leaveAll(); // トーナメントから もどったとき
     const el = screen(
-      `<h2 class="head" data-el="title">待合室</h2>
+      `<h2 class="head" data-el="title">${T(`待合室`)}</h2>
        ${testBadge()}
        <div class="lobby-code">
-         <small>合言葉</small>
+         <small>${T(`合言葉`)}</small>
          <div class="big-code">${session.code}</div>
-         <small>この 数字を 友だちに 教えてね</small>
+         <small>${T(`この 数字を 友だちに 教えてね`)}</small>
        </div>
        <div class="lobby-members" data-el="members"></div>
        <div class="lobby-desk" data-el="desk"></div>
        <p class="note" data-el="status"></p>
        <div class="row">
-         <button class="btn ghost" data-act="leave">部屋を 出る</button>
-         <button class="btn" data-act="changeEraser">消しゴムを 変える</button>
-         <button class="btn" data-act="invite">${ic('mail')} 友だちを さそう</button>
-         <button class="btn big primary hidden" data-act="start">スタート！</button>
+         <button class="btn ghost" data-act="leave">${T(`部屋を 出る`)}</button>
+         <button class="btn" data-act="changeEraser">${T(`消しゴムを 変える`)}</button>
+         <button class="btn" data-act="invite">${T(`{0} 友だちを さそう`, ic('mail'))}</button>
+         <button class="btn big primary hidden" data-act="start">${T(`スタート！`)}</button>
        </div>`,
       'lobby-screen',
     );
@@ -309,7 +308,7 @@ export function setupOnline(ui) {
       if (!room || !room.meta) {
         gone = true;
         session.stopAll();
-        showMenu('部屋が なくなったよ');
+        showMenu(T('部屋が なくなったよ'));
         return;
       }
       // トーナメントが はじまったら、トーナメント表へ
@@ -338,17 +337,17 @@ export function setupOnline(ui) {
       const isTour = room.meta.mode === 'tournament';
       const cap = roomCapacity(room.meta);
       el.classList.toggle('tour-lobby', isTour);
-      $('title').textContent = isTour ? 'トーナメントの 待合室' : '待合室';
+      $('title').textContent = isTour ? T('トーナメントの 待合室') : T('待合室');
       $('members').innerHTML = members
         .map(
           (m, i) => `
           <div class="lobby-member ${m.online === false ? 'offline' : ''}" style="--c:${GAME.playerColors[i] || '#999'}">
             <canvas data-id="${esc(m.eraserId)}"></canvas>
-            <div class="lm-name">${i === 0 ? `${ic('crown')} ` : ''}${esc(m.name)}${m.wins ? ` <span class="name-trophy">${ic('trophy')}${m.wins}</span>` : ''}${m.uid === session.uid ? ' <small>（あなた）</small>' : ''}</div>
+            <div class="lm-name">${i === 0 ? `${ic('crown')} ` : ''}${esc(m.name)}${m.wins ? ` <span class="name-trophy">${ic('trophy')}${m.wins}</span>` : ''}${m.uid === session.uid ? T(' <small>（あなた）</small>') : ''}</div>
             <div class="lm-eraser">${esc(findEraser(m.eraserId)?.name || '')}</div>
           </div>`,
         )
-        .join('') + Array.from({ length: Math.max(0, (isTour ? Math.min(cap, members.length <= 8 ? 8 : 16) : cap) - members.length) }, () => `<div class="lobby-member empty">${isTour ? `${ic('robot')} CPU` : '空き'}</div>`).join('');
+        .join('') + Array.from({ length: Math.max(0, (isTour ? Math.min(cap, members.length <= 8 ? 8 : 16) : cap) - members.length) }, () => `<div class="lobby-member empty">${isTour ? `${ic('robot')} CPU` : T('空き')}</div>`).join('');
       whenFonts(() =>
         $('members').querySelectorAll('canvas').forEach((c) => {
           const d = findEraser(c.dataset.id);
@@ -358,12 +357,12 @@ export function setupOnline(ui) {
       const deskId = room.meta.deskId;
       if (isTour) {
         const size = bracketSize(members.length);
-        $('desk').innerHTML = `<b>${members.length}人</b> → <b>${size}人制</b> トーナメント（CPU ${size - members.length}人）<br><small>机は 試合ごとに ランダム。9人から 16人制になるよ</small>`;
+        $('desk').innerHTML = `<b>${T(`{0}人`, members.length)}</b> → <b>${T(`{0}人制`, size)}</b> ${T(`トーナメント（CPU {0}人）`, size - members.length)}<br><small>${T(`机は 試合ごとに ランダム。9人から 16人制になるよ`)}</small>`;
       } else $('desk').innerHTML = amHost
-        ? `<small>机（タップで 変えられる）</small><div class="desk-pick">${DESKS.map(
+        ? `<small>${T(`机（タップで 変えられる）`)}</small><div class="desk-pick">${DESKS.map(
             (d) => `<button class="desk-pick-btn ${d.id === deskId ? 'on' : ''}" data-id="${d.id}">${d.name}</button>`,
           ).join('')}</div>`
-        : `<small>机</small><div><b>${findDesk(deskId)?.name || ''}</b></div>`;
+        : `<small>${T(`机`)}</small><div><b>${findDesk(deskId)?.name || ''}</b></div>`;
       $('desk').querySelectorAll('.desk-pick-btn').forEach((b) => {
         b.onclick = () => session.setDesk(b.dataset.id);
       });
@@ -374,9 +373,9 @@ export function setupOnline(ui) {
       startBtn.disabled = !enough || starting;
       $('status').textContent = amHost
         ? enough
-          ? 'みんな そろったら スタートを 押してね'
-          : '友だちが 入ってくるのを 待ってね'
-        : '王かんの人が スタートを 押すのを 待ってね';
+          ? T('みんな そろったら スタートを 押してね')
+          : T('友だちが 入ってくるのを 待ってね')
+        : T('王かんの人が スタートを 押すのを 待ってね');
     }
 
     el.querySelector('[data-act=start]').onclick = async () => {
@@ -407,7 +406,7 @@ export function setupOnline(ui) {
       ov.className = 'overlay fixed show';
       ov.innerHTML = `
         <div class="modal eraser-picker">
-          <div class="detail-name">使う消しゴムを 選んでね</div>
+          <div class="detail-name">${T(`使う消しゴムを 選んでね`)}</div>
           <div class="picker-grid">
             ${owned
               .map(
@@ -419,7 +418,7 @@ export function setupOnline(ui) {
               )
               .join('')}
           </div>
-          <button class="btn" data-act="close">閉じる</button>
+          <button class="btn" data-act="close">${T(`閉じる`)}</button>
         </div>`;
       el.appendChild(ov);
       whenFonts(() =>
@@ -460,15 +459,15 @@ export function setupOnline(ui) {
   let searching = null; // さがしている 間の { cancel }
   function showRandomSearch() {
     const el = screen(
-      `<h2 class="head">${ic('dice')} ランダムマッチ</h2>
+      `<h2 class="head">${T(`{0} ランダムマッチ`, ic('dice'))}</h2>
        ${testBadge()}
        <div class="loading random-search"><div class="spinner"></div>
-         <p>相手を さがしているよ…</p>
+         <p>${T(`相手を さがしているよ…`)}</p>
          <p class="random-left" data-el="left">${ONLINE.randomWaitSec}</p>
        </div>
-       <p class="rate-now">あなたの レート：<b>${ratingLabel(rating.get())}</b></p>
-       <p class="note">相手の 名前は 出ないよ（「相手」と 出る）。スタンプだけ 送れるよ<br>対戦の とちゅうで やめると 負けに なるよ</p>
-       <button class="btn ghost" data-act="cancel">やめる</button>`,
+       <p class="rate-now">${T(`あなたの レート：`)}<b>${ratingLabel(rating.get())}</b></p>
+       <p class="note">${T(`相手の 名前は 出ないよ（「相手」と 出る）。スタンプだけ 送れるよ`)}<br>${T(`対戦の とちゅうで やめると 負けに なるよ`)}</p>
+       <button class="btn ghost" data-act="cancel">${T(`やめる`)}</button>`,
     );
     const left = el.querySelector('[data-el=left]');
     searching = startRandomMatch({
@@ -484,7 +483,7 @@ export function setupOnline(ui) {
       },
       onTimeout: () => {
         searching = null;
-        showMenu('今は 相手が いないよ。また ためしてね');
+        showMenu(T('今は 相手が いないよ。また ためしてね'));
       },
       onError: (err) => {
         searching = null;
@@ -505,9 +504,9 @@ export function setupOnline(ui) {
     session.random = true;
     session.updateMe({ rating: rating.get() }).catch(() => {});
     const el = screen(
-      `<h2 class="head">${ic('dice')} 相手が 見つかった！</h2>
+      `<h2 class="head">${T(`{0} 相手が 見つかった！`, ic('dice'))}</h2>
        <div class="vs online-vs random-vs" data-el="vs"></div>
-       <p class="note" data-el="status">まもなく スタート！</p>`,
+       <p class="note" data-el="status">${T(`まもなく スタート！`)}</p>`,
     );
     const $ = (n) => el.querySelector(`[data-el=${n}]`);
     let done = false;
@@ -523,13 +522,13 @@ export function setupOnline(ui) {
     };
     // 相手が いなくなって はじまらない ときは あきらめる
     const giveUp = setTimeout(
-      () => finish('相手が いなくなったよ。もう一度 さがしてね'),
+      () => finish(T('相手が いなくなったよ。もう一度 さがしてね')),
       ONLINE.randomStartMs + ONLINE.randomJoinWaitSec * 1000,
     );
     session.watchRoom(async (room) => {
       if (done) return;
       if (!room?.meta) {
-        finish('相手が いなくなったよ。もう一度 さがしてね');
+        finish(T('相手が いなくなったよ。もう一度 さがしてね'));
         return;
       }
       if (room.meta.status === 'playing' && room.game?.gid && room.game.gid !== session.lastGid) {
@@ -550,7 +549,7 @@ export function setupOnline(ui) {
             (m, i) => `${i ? '<div class="vs-mark">VS</div>' : ''}
             <div class="vs-side">
               <canvas class="vs-eraser small" data-id="${esc(m.eraserId)}"></canvas>
-              <div class="vs-name"><b style="color:${GAME.playerColors[i]}">${m.uid === session.uid ? esc(m.name) + '（あなた）' : '相手'}</b><br>${esc(findEraser(m.eraserId)?.name || '')}<br><span class="vs-rate">${ratingLabel(m.uid === session.uid ? rating.get() : typeof m.rating === 'number' ? m.rating : ONLINE.rating.start)}</span></div>
+              <div class="vs-name"><b style="color:${GAME.playerColors[i]}">${m.uid === session.uid ? esc(m.name) + T('（あなた）') : T('相手')}</b><br>${esc(findEraser(m.eraserId)?.name || '')}<br><span class="vs-rate">${ratingLabel(m.uid === session.uid ? rating.get() : typeof m.rating === 'number' ? m.rating : ONLINE.rating.start)}</span></div>
             </div>`,
           )
           .join('');
@@ -568,7 +567,7 @@ export function setupOnline(ui) {
           const now = await session.db.get(`rooms/${session.code}`);
           if (done) return;
           if (sortedMembers(now).length < 2) {
-            finish('相手が いなくなったよ。もう一度 さがしてね');
+            finish(T('相手が いなくなったよ。もう一度 さがしてね'));
             return;
           }
           await startMatch(session, now);
@@ -598,7 +597,7 @@ export function setupOnline(ui) {
     };
     const br = makeBracket(humans, makeCpu, bracketSize(humans.length));
     const tid = Math.random().toString(36).slice(2, 10);
-    const cup = `${members[0]?.name || 'オンライン'}杯`; // 大会の名前（部屋を作った人の名前）
+    const cup = T(`{0}杯`, members[0]?.name || T('オンライン')); // 大会の名前（部屋を作った人の名前）
     await session.startTournament({ tid, cup, size: br.size, entries: br.entries, rounds: br.rounds, at: session.db.now() });
   }
 
@@ -609,7 +608,7 @@ export function setupOnline(ui) {
       const piece = g.state.pieces.find((p) => p.pi === i && !p.extra);
       return {
         // ランダムマッチでは 相手の 名前は 出さない（知らない人なので）
-        name: room.meta?.random && uid !== session.uid ? '相手' : members[uid]?.name || '？',
+        name: room.meta?.random && uid !== session.uid ? T('相手') : members[uid]?.name || '？',
         type: uid === session.uid ? 'human' : 'remote',
         eraser: findEraser(piece?.defId) || findEraser('white-standard'),
         color: GAME.playerColors[i],
@@ -629,7 +628,7 @@ export function setupOnline(ui) {
     const g = room.game;
     const myIndex = g.order.indexOf(session.uid);
     if (myIndex < 0) {
-      showMenu('この 対戦には 入れなかったよ（間に合わなかった）');
+      showMenu(T('この 対戦には 入れなかったよ（間に合わなかった）'));
       return;
     }
     const players = playersFrom(session, room, g);
@@ -642,7 +641,7 @@ export function setupOnline(ui) {
 
     const el = screen(
       `<div class="streak-head">
-         <span class="streak-round">${ic('globe')} オンライン 対戦</span>
+         <span class="streak-round">${T(`{0} オンライン 対戦`, ic('globe'))}</span>
          <div class="vs online-vs">
            ${players
              .map(
@@ -656,15 +655,15 @@ export function setupOnline(ui) {
              .join('')}
          </div>
        </div>
-       <h2 class="head">能力カード</h2>
-       <p class="deal-note">相手のカードは 内緒。使うまで 分からないよ</p>
+       <h2 class="head">${T(`能力カード`)}</h2>
+       <p class="deal-note">${T(`相手のカードは 内緒。使うまで 分からないよ`)}</p>
        <div class="deal n2">
          <div class="deal-slot">
-           <div class="deal-name" style="background:${mine.color}">あなた</div>
+           <div class="deal-name" style="background:${mine.color}">${T(`あなた`)}</div>
            ${mine.card ? flipCardHTML(mine.card, '', { isNew }) : ''}
          </div>
        </div>
-       <button class="btn big primary hidden" data-act="go">戦う！</button>`,
+       <button class="btn big primary hidden" data-act="go">${T(`戦う！`)}</button>`,
       'deal-screen',
     );
     whenFonts(() => el.querySelectorAll('.vs-eraser').forEach((c) => drawEraserPreview(c, findEraser(c.dataset.id))));
@@ -716,13 +715,13 @@ export function setupOnline(ui) {
     let headline;
     let cls;
     if (w == null) {
-      headline = '引き分け！';
+      headline = T('引き分け！');
       cls = 'draw';
     } else if (w === myIndex) {
-      headline = '勝ち！';
+      headline = T('勝ち！');
       cls = 'win';
     } else {
-      headline = `${esc(players[w].name)}の<br>勝ち！`;
+      headline = T(`{0}の<br>勝ち！`, esc(players[w].name));
       cls = 'lose named';
     }
     // ごほうび：オンラインも「5戦するごとに かならずチケット」に数える（消しゴムは手に入らない）
@@ -732,8 +731,8 @@ export function setupOnline(ui) {
     const rateHTML = rated
       ? `<div class="rate-result ${rated.delta > 0 ? 'plus' : rated.delta < 0 ? 'minus' : ''}">
            <div class="rate-tier" style="color:${tierOf(rated.after).color}">${ic(tierOf(rated.after).icon)} ${tierOf(rated.after).name}</div>
-           <div class="rate-num">レート ${rated.before} → <b>${rated.after}</b> <span class="rate-delta">${rated.delta > 0 ? '+' : ''}${rated.delta}</span></div>
-           ${rated.up ? `<div class="rate-up">${ic(tierOf(rated.after).icon)} ${tierOf(rated.after).name}に 上がった！</div>` : ''}
+           <div class="rate-num">${T(`レート {0} →`, rated.before)} <b>${rated.after}</b> <span class="rate-delta">${rated.delta > 0 ? '+' : ''}${rated.delta}</span></div>
+           ${rated.up ? `<div class="rate-up">${T(`{0} {1}に 上がった！`, ic(tierOf(rated.after).icon), tierOf(rated.after).name)}</div>` : ''}
          </div>`
       : '';
     const el = screen(
@@ -747,8 +746,8 @@ export function setupOnline(ui) {
              .map(
                (pi, r) => `
              <li style="--c:${players[pi].color}">
-               <span class="rank">${r + 1}位</span>
-               <span class="rname">${esc(players[pi].name)}${pi === myIndex ? '（あなた）' : ''}</span>
+               <span class="rank">${T(`{0}位`, r + 1)}</span>
+               <span class="rname">${esc(players[pi].name)}${pi === myIndex ? T('（あなた）') : ''}</span>
                <span class="reraser">${players[pi].eraser.name}</span>
              </li>`,
              )
@@ -756,12 +755,10 @@ export function setupOnline(ui) {
          </ol>
          ${resultActionsHTML(result)}
          <div class="row">
-           ${
-             random
-               ? `<button class="btn big primary" data-act="again">${ic('dice')} もう一回 さがす</button>`
-               : '<button class="btn big primary" data-act="lobby">部屋に 戻る</button>'
-           }
-           <button class="btn ghost" data-act="leave">出る</button>
+           ${random
+               ? `<button class="btn big primary" data-act="again">${T(`{0} もう一回 さがす`, ic('dice'))}</button>`
+               : T('<button class="btn big primary" data-act="lobby">部屋に 戻る</button>')}
+           <button class="btn ghost" data-act="leave">${T(`出る`)}</button>
          </div>
        </div>`,
     );

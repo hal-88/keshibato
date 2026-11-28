@@ -11,6 +11,7 @@
 //   （ランダムマッチの 部屋は meta.random: true。待合リストは queue/uid … { code, at, claim }。matchQueue.js）
 
 import { FIREBASE_CONFIG, ONLINE } from '../config/online.js';
+import { T } from '../i18n.js';
 
 let dbPromise = null;
 
@@ -38,7 +39,7 @@ export const roomCapacity = (meta) =>
 
 const P = (code, sub = '') => `rooms/${code}${sub ? '/' + sub : ''}`;
 
-const cleanName = (name) => String(name || '').trim().slice(0, ONLINE.nameMaxLength) || '名前';
+const cleanName = (name) => String(name || '').trim().slice(0, ONLINE.nameMaxLength) || T('名前');
 
 function randomCode() {
   const min = 10 ** (ONLINE.codeDigits - 1);
@@ -66,7 +67,7 @@ export async function createRoom({ name, eraserId, deskId, mode = 'battle', wins
     });
     return code;
   }
-  throw new Error('今は 部屋を作れないよ。少し待ってね');
+  throw new Error(T('今は 部屋を作れないよ。少し待ってね'));
 }
 
 /** あいことばで部屋に入る */
@@ -74,13 +75,13 @@ export async function joinRoom(code, { name, eraserId, wins = 0, random = false 
   const db = await getDb();
   code = String(code).trim();
   const room = await db.get(P(code));
-  if (!room || !room.meta) throw new Error('その合言葉の 部屋は ないよ');
-  if (db.now() - room.meta.createdAt > ONLINE.roomExpireHours * 3600e3) throw new Error('その部屋は もう 終わっているよ');
+  if (!room || !room.meta) throw new Error(T('その合言葉の 部屋は ないよ'));
+  if (db.now() - room.meta.createdAt > ONLINE.roomExpireHours * 3600e3) throw new Error(T('その部屋は もう 終わっているよ'));
   const already = room.members?.[db.uid] && !room.members[db.uid].left;
-  if (room.meta.status !== 'lobby' && !already) throw new Error('その部屋は もう 対戦中だよ');
+  if (room.meta.status !== 'lobby' && !already) throw new Error(T('その部屋は もう 対戦中だよ'));
   // ランダムマッチの 部屋は、組んだ 人しか 入れない（合言葉では 入れない。ルールでも ことわる）
-  if (room.meta.random && !random && !already) throw new Error('その部屋は ランダムマッチの 部屋だよ');
-  if (!already && sortedMembers(room).length >= roomCapacity(room.meta)) throw new Error('その部屋は 満員だよ');
+  if (room.meta.random && !random && !already) throw new Error(T('その部屋は ランダムマッチの 部屋だよ'));
+  if (!already && sortedMembers(room).length >= roomCapacity(room.meta)) throw new Error(T('その部屋は 満員だよ'));
   await db.set(P(code, `members/${db.uid}`), {
     name: cleanName(name),
     eraserId,

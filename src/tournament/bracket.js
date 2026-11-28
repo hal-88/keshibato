@@ -5,6 +5,7 @@
 //            1回戦は となりどうし（0と1、2と3…）。つぎの回戦は 前の2試合の勝った人どうし
 
 import { DESKS } from '../config/desks.js';
+import { T } from '../i18n.js';
 
 /** 人数に合わせた トーナメントの大きさ（8人まで → 8人、9〜16人 → 16人） */
 export const bracketSize = (humans) => (humans <= 8 ? 8 : 16);
@@ -13,9 +14,9 @@ export const bracketSize = (humans) => (humans <= 8 ? 8 : 16);
 export function roundName(size, r) {
   const total = Math.log2(size);
   const left = total - r; // のこりの回戦の数
-  if (left === 1) return '決勝';
-  if (left === 2) return '準決勝';
-  return `${r + 1}回戦`;
+  if (left === 1) return T('決勝');
+  if (left === 2) return T('準決勝');
+  return T(`{0}回戦`, r + 1);
 }
 
 /**

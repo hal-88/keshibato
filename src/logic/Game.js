@@ -23,6 +23,7 @@ import {
   deskSize, isInsideDesk, distanceToEdge, eraserExtent, edgeClearance,
   clampInside, shrinkShape, pointSegDist,
 } from './geometry.js';
+import { T } from '../i18n.js';
 
 const { Engine, Bodies, Body, Composite, Events } = Matter;
 const BASE_DT = 1000 / 60;
@@ -700,7 +701,7 @@ export class Game {
         caught.push(e.playerIndex);
       }
     }
-    this._emit('trait', { type: 'bamboo', playerIndex: b.owner, x: b.x, y: b.y, value: caught.length, name: caught.map((i) => this.players[i].name).join('・') });
+    this._emit('trait', { type: 'bamboo', playerIndex: b.owner, x: b.x, y: b.y, value: caught.length, name: caught.map((i) => this.players[i].name).join(T('・')) });
   }
 
   /** カゼダコ：毎ターン 風で 少し 流される */
@@ -1149,18 +1150,18 @@ export class Game {
   /** せきがえ：pid の消しゴムを (x, y) に置けるか（chosen はもう決めた場所 [{pid, x, y}]） */
   validateSeat(pid, x, y, chosen = [], margin = 60) {
     const e = this.pieceByPid(pid);
-    if (!e || !e.alive) return { ok: false, reason: 'その消しゴムは いないよ' };
+    if (!e || !e.alive) return { ok: false, reason: T('その消しゴムは いないよ') };
     const ext = this.pieceExtent(e);
-    if (!isInsideDesk(this.desk, x, y) || edgeClearance(this.desk, x, y) < margin) return { ok: false, reason: '縁に近すぎるよ' };
+    if (!isInsideDesk(this.desk, x, y) || edgeClearance(this.desk, x, y) < margin) return { ok: false, reason: T('縁に近すぎるよ') };
     for (const c of chosen) {
       if (c.pid === pid) continue;
       const o = this.pieceByPid(c.pid);
-      if (o && Math.hypot(c.x - x, c.y - y) < ext + this.pieceExtent(o) + 4) return { ok: false, reason: '他の消しゴムと重なるよ' };
+      if (o && Math.hypot(c.x - x, c.y - y) < ext + this.pieceExtent(o) + 4) return { ok: false, reason: T('他の消しゴムと重なるよ') };
     }
     for (const pc of this.pencils) {
       if (!pc.alive) continue;
       const [a, b] = this._pencilEnds(pc);
-      if (pointSegDist(x, y, a.x, a.y, b.x, b.y) < ext + pc.width / 2 + 2) return { ok: false, reason: '鉛筆と重なるよ' };
+      if (pointSegDist(x, y, a.x, a.y, b.x, b.y) < ext + pc.width / 2 + 2) return { ok: false, reason: T('鉛筆と重なるよ') };
     }
     return { ok: true };
   }
@@ -1169,20 +1170,20 @@ export class Game {
   validatePlacement(kind, { x, y, angle = 0 }, playerIndex, def) {
     const p = def?.params || {};
     if (kind === 'circle') {
-      return isInsideDesk(this.desk, x, y) ? { ok: true } : { ok: false, reason: '机の上を選んでね' };
+      return isInsideDesk(this.desk, x, y) ? { ok: true } : { ok: false, reason: T('机の上を選んでね') };
     }
     if (kind === 'eraser') {
       const ext = this.extentOf(playerIndex);
-      if (edgeClearance(this.desk, x, y) < (p.edgeMargin ?? 60)) return { ok: false, reason: '縁に近すぎるよ' };
+      if (edgeClearance(this.desk, x, y) < (p.edgeMargin ?? 60)) return { ok: false, reason: T('縁に近すぎるよ') };
       for (const o of this._allPieces()) {
         if (!o.alive || o === this.erasers[playerIndex]) continue;
         const d = Math.hypot(o.body.position.x - x, o.body.position.y - y);
-        if (d < ext + this.pieceExtent(o) + 4) return { ok: false, reason: '他の消しゴムと重なるよ' };
+        if (d < ext + this.pieceExtent(o) + 4) return { ok: false, reason: T('他の消しゴムと重なるよ') };
       }
       for (const pc of this.pencils) {
         if (!pc.alive) continue;
         const [a, b] = this._pencilEnds(pc);
-        if (pointSegDist(x, y, a.x, a.y, b.x, b.y) < ext + pc.width / 2 + 2) return { ok: false, reason: '鉛筆と重なるよ' };
+        if (pointSegDist(x, y, a.x, a.y, b.x, b.y) < ext + pc.width / 2 + 2) return { ok: false, reason: T('鉛筆と重なるよ') };
       }
       return { ok: true };
     }
@@ -1193,11 +1194,11 @@ export class Game {
       const ay = y - (Math.sin(angle) * L) / 2;
       const bx = x + (Math.cos(angle) * L) / 2;
       const by = y + (Math.sin(angle) * L) / 2;
-      if (!isInsideDesk(this.desk, ax, ay) || !isInsideDesk(this.desk, bx, by)) return { ok: false, reason: '机からはみ出すよ' };
+      if (!isInsideDesk(this.desk, ax, ay) || !isInsideDesk(this.desk, bx, by)) return { ok: false, reason: T('机からはみ出すよ') };
       for (const o of this._allPieces()) {
         if (!o.alive) continue;
         const d = pointSegDist(o.body.position.x, o.body.position.y, ax, ay, bx, by);
-        if (d < this.pieceExtent(o) + W / 2 + 2) return { ok: false, reason: '消しゴムと重なるよ' };
+        if (d < this.pieceExtent(o) + W / 2 + 2) return { ok: false, reason: T('消しゴムと重なるよ') };
       }
       return { ok: true };
     }
@@ -1209,7 +1210,7 @@ export class Game {
    * @returns {{ok: boolean, reason?: string}}
    */
   useCard(i, params = {}) {
-    if (!this.canUseCard(i)) return { ok: false, reason: '今は使えないよ' };
+    if (!this.canUseCard(i)) return { ok: false, reason: T('今は使えないよ') };
     const p = this.players[i];
     const def = p.card.def;
     const e = this.erasers[i];
@@ -1220,7 +1221,7 @@ export class Game {
       const seats = params.seats || [];
       const need = this.seatOrder(i);
       if (seats.length !== need.length || !need.every((pid) => seats.some((c) => c.pid === pid))) {
-        return { ok: false, reason: '全部の消しゴムの 場所を 決めてね' };
+        return { ok: false, reason: T('全部の消しゴムの 場所を 決めてね') };
       }
       for (const c of seats) {
         const v = this.validateSeat(c.pid, c.x, c.y, seats, prm.edgeMargin ?? 60);
@@ -1232,16 +1233,16 @@ export class Game {
     }
     if (def.id === 'rewind') {
       const q = e.prevTurnPos;
-      if (!q) return { ok: false, reason: 'まだ 戻る場所が ないよ' };
+      if (!q) return { ok: false, reason: T('まだ 戻る場所が ないよ') };
       const v = this.validatePlacement('eraser', q, i, { params: { edgeMargin: 1 } });
-      if (!v.ok || !isInsideDesk(this.desk, q.x, q.y)) return { ok: false, reason: '戻る場所に 何かがあるよ' };
+      if (!v.ok || !isInsideDesk(this.desk, q.x, q.y)) return { ok: false, reason: T('戻る場所に 何かがあるよ') };
     }
     if (def.target) {
       const opps = this.opponentsOf(i, def.id);
       target = opps.includes(params.target) ? params.target : opps[0] ?? -1;
       if (target < 0) {
         const guarded = this.opponentsOf(i).length > 0;
-        return { ok: false, reason: guarded ? '相手はガードしているよ' : '相手がいないよ' };
+        return { ok: false, reason: guarded ? T('相手はガードしているよ') : T('相手がいないよ') };
       }
     }
 

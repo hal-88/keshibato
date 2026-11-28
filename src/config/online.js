@@ -3,6 +3,7 @@
 // Firebase の設定。Firebase コンソールの「プロジェクトの設定 → マイアプリ」に出る firebaseConfig を
 // ここに貼る。null のあいだは「テストモード」（同じパソコンの別のタブどうしだけで対戦できる）。
 // ※ この値はパスワードではなく、公開して使うもの。安全は database.rules.json のルールで守る。
+import { T } from '../i18n.js';
 export const FIREBASE_CONFIG = {
   apiKey: 'AIzaSyB3Z-2PAPhBdwPVcXxgE8PRH5gI-9TmM-U',
   authDomain: 'keshigomu-battle.firebaseapp.com',
@@ -38,21 +39,21 @@ export const ONLINE = {
     k: 24,
     // 段位（min 以上で その段位）
     tiers: [
-      { id: 'bronze', name: 'ブロンズ', icon: 'bronze', color: '#b8733d', min: 0 },
-      { id: 'silver', name: 'シルバー', icon: 'silver', color: '#8d99a6', min: 1100 },
-      { id: 'gold', name: 'ゴールド', icon: 'gold', color: '#e0a400', min: 1250 },
-      { id: 'diamond', name: 'ダイヤ', icon: 'diamond', color: '#2fa6d8', min: 1400 },
-      { id: 'master', name: 'マスター', icon: 'crown', color: '#9b4dd6', min: 1600 },
+      { id: 'bronze', name: T('ブロンズ'), icon: 'bronze', color: '#b8733d', min: 0 },
+      { id: 'silver', name: T('シルバー'), icon: 'silver', color: '#8d99a6', min: 1100 },
+      { id: 'gold', name: T('ゴールド'), icon: 'gold', color: '#e0a400', min: 1250 },
+      { id: 'diamond', name: T('ダイヤ'), icon: 'diamond', color: '#2fa6d8', min: 1400 },
+      { id: 'master', name: T('マスター'), icon: 'crown', color: '#9b4dd6', min: 1600 },
     ],
   },
   stampCooldownMs: 1500, // スタンプを続けて送れない時間
   // 送れるスタンプ（チャットのかわり。決まったことばだけ）
   stamps: [
-    { id: 'nice', text: 'ナイス！', icon: 'thumb' },
-    { id: 'yarareta', text: 'やられた〜', icon: 'guruguru' },
-    { id: 'ganbare', text: 'がんばれ！', icon: 'megaphone' },
-    { id: 'sugoi', text: 'すごい！', icon: 'sparkle' },
-    { id: 'donmai', text: 'ドンマイ', icon: 'heart' },
-    { id: 'arigato', text: 'ありがとう', icon: 'smile' },
+    { id: 'nice', text: T('ナイス！'), icon: 'thumb' },
+    { id: 'yarareta', text: T('やられた〜'), icon: 'guruguru' },
+    { id: 'ganbare', text: T('がんばれ！'), icon: 'megaphone' },
+    { id: 'sugoi', text: T('すごい！'), icon: 'sparkle' },
+    { id: 'donmai', text: T('ドンマイ'), icon: 'heart' },
+    { id: 'arigato', text: T('ありがとう'), icon: 'smile' },
   ],
 };

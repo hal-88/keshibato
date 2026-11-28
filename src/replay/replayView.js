@@ -4,6 +4,7 @@
 import { unpackView } from '../online/viewCodec.js';
 import { CanvasRenderer } from '../render/CanvasRenderer.js';
 import { ic } from '../ui/icons.js';
+import { T } from '../i18n.js';
 
 let lastReplay = null;
 /** 前回の 試合（タイトル画面の「前回の 試合を ふりかえる」用。ページを 読みなおすと 消える） */
@@ -15,7 +16,7 @@ export const getLastReplay = () => lastReplay;
 const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-export function openReplayViewer(replay, { title = '試合の ふりかえり', onClose } = {}) {
+export function openReplayViewer(replay, { title = T('試合の ふりかえり'), onClose } = {}) {
   if (!replay?.frames?.length) return;
   const { frames, fx, marks, start, end } = replay;
   const dur = Math.max(1, end - start);
@@ -30,18 +31,18 @@ export function openReplayViewer(replay, { title = '試合の ふりかえり', 
       <span class="rv-turn" data-el="turn"></span>
     </div>
     <div class="rv-bar">
-      <button data-a="prev" aria-label="前の 番">${ic('prev')}</button>
-      <button data-a="play" class="rv-play" aria-label="再生">${ic('pause')}</button>
-      <button data-a="next" aria-label="次の 番">${ic('next')}</button>
-      <button data-a="speed" class="rv-speed">1倍</button>
+      <button data-a="prev" aria-label="${T(`前の 番`)}">${ic('prev')}</button>
+      <button data-a="play" class="rv-play" aria-label="${T(`再生`)}">${ic('pause')}</button>
+      <button data-a="next" aria-label="${T(`次の 番`)}">${ic('next')}</button>
+      <button data-a="speed" class="rv-speed">${T(`1倍`)}</button>
       <div class="rv-seek" data-el="seek">
         <div class="rv-fill" data-el="fill"></div>
         ${(marks || []).map((m) => `<span class="rv-mark" style="left:${pct(m.t)};--c:${m.color || '#e53935'}" title="${esc(m.text || '')}"></span>`).join('')}
       </div>
-      <button data-a="hide" aria-label="ボタンを かくす">${ic('eye')} かくす</button>
-      <button data-a="close" aria-label="とじる">✕</button>
+      <button data-a="hide" aria-label="${T(`ボタンを かくす`)}">${T(`{0} かくす`, ic('eye'))}</button>
+      <button data-a="close" aria-label="${T(`とじる`)}">✕</button>
     </div>
-    <div class="rv-hint">画面を タップすると ボタンが もどるよ</div>`;
+    <div class="rv-hint">${T(`画面を タップすると ボタンが もどるよ`)}</div>`;
   document.body.appendChild(root);
   const $ = (n) => root.querySelector(`[data-el=${n}]`);
   const btn = (a) => root.querySelector(`[data-a=${a}]`);
@@ -106,7 +107,7 @@ export function openReplayViewer(replay, { title = '試合の ふりかえり', 
     if (f.desk) Object.assign(st, f.desk);
     r.setCamera(f.cam.x, f.cam.y, f.cam.zoom);
     r.draw(st, f.aim, now);
-    $('turn').textContent = `ターン ${f.turn}`;
+    $('turn').textContent = T(`ターン {0}`, f.turn);
     $('fill').style.width = pct(ct);
   }
 
@@ -145,7 +146,7 @@ export function openReplayViewer(replay, { title = '試合の ふりかえり', 
   };
   btn('speed').onclick = () => {
     speed = speed === 1 ? 2 : speed === 2 ? 0.5 : 1;
-    btn('speed').textContent = speed === 0.5 ? '½倍' : `${speed}倍`;
+    btn('speed').textContent = speed === 0.5 ? T('½倍') : T(`{0}倍`, speed);
   };
   // バー：さわった ところへ とぶ（なぞっても いい）
   const seekBar = $('seek');

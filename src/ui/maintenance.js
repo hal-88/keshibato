@@ -7,6 +7,7 @@
 import { GAME } from '../config/game.js';
 import { isApp } from '../platform.js';
 import { ic } from './icons.js';
+import { T } from '../i18n.js';
 
 const toMin = (s) => {
   const [h, m] = String(s).split(':').map(Number);
@@ -64,10 +65,10 @@ export function setupMaintenance({ inBattle, onEnd }) {
     ov.innerHTML = `
       <div class="maint-box">
         <div class="maint-icon">${ic('wrench')}</div>
-        <h2>メンテナンス中</h2>
-        <p>いまは 遊べないよ</p>
-        <div class="maint-next"><b>${info.until}</b> から 遊べるよ</div>
-        <p class="maint-note">消しゴムたちも 休けい中…</p>
+        <h2>${T(`メンテナンス中`)}</h2>
+        <p>${T(`いまは 遊べないよ`)}</p>
+        <div class="maint-next">${T(`{0} から 遊べるよ`, `<b>${info.until}</b>`)}</div>
+        <p class="maint-note">${T(`消しゴムたちも 休けい中…`)}</p>
       </div>`;
   };
   const hide = () => {

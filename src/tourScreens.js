@@ -17,6 +17,7 @@ import { matchOf, isOut, champion, roundName, readyMatches } from './tournament/
 import { TourManager } from './online/tourManager.js';
 import { plateHTML } from './ui/engraveView.js';
 import { ic } from './ui/icons.js';
+import { T } from './i18n.js';
 
 const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -32,7 +33,7 @@ export function setupTourScreens(ui, helpers) {
   let inMatch = false; // 自分の試合中（表の画面は 出さない）
   let countdown = 0;
 
-  const myName = (e, me) => (e.uid === me ? 'あなた' : e.name);
+  const myName = (e, me) => (e.uid === me ? T('あなた') : e.name);
 
   /** トーナメントを はじめる（待合室から） */
   function enter(session) {
@@ -55,7 +56,7 @@ export function setupTourScreens(ui, helpers) {
     hubOff?.();
     const session = mgr.session;
     const el = screen(
-      `<h2 class="head">${ic('trophy')} オンライン トーナメント</h2>
+      `<h2 class="head">${T(`{0} オンライン トーナメント`, ic('trophy'))}</h2>
        <p class="note" data-el="status"></p>
        <div class="bracket-wrap" data-el="bracket"></div>
        <div class="row bracket-buttons" data-el="buttons"></div>
@@ -104,7 +105,7 @@ export function setupTourScreens(ui, helpers) {
         ? []
         : readyMatches(t).filter(({ match }) => [match.a, match.b].some((i) => t.entries[i].type !== 'cpu') && match.a !== me && match.b !== me);
       $('watch').innerHTML = watchable.length
-        ? `<div class="watch-title">${ic('eye')} 観戦できる試合</div>${watchable
+        ? `<div class="watch-title">${T(`{0} 観戦できる試合`, ic('eye'))}</div>${watchable
             .map(
               ({ r, m, match }) =>
                 `<button class="btn small watch-btn" data-r="${r}" data-m="${m}">${roundName(t.size, r)}：${esc(myName(t.entries[match.a], session.uid))} vs ${esc(myName(t.entries[match.b], session.uid))}</button>`,
@@ -133,36 +134,36 @@ export function setupTourScreens(ui, helpers) {
 
       if (champ != null) {
         $('watch').innerHTML = '';
-        $('status').textContent = '優勝が 決まった！';
+        $('status').textContent = T('優勝が 決まった！');
         showCeremony($('ceremony'), t, champ, me);
-        if (mgr.isLeader()) btn('待合室に 戻る', 'big primary', () => session.backToLobby());
-        btn('部屋を 出る', 'ghost', leaveRoom);
-        if (!mgr.isLeader()) $('status').textContent += '（王かんの人が 待合室に もどすのを 待ってね）';
+        if (mgr.isLeader()) btn(T('待合室に 戻る'), 'big primary', () => session.backToLobby());
+        btn(T('部屋を 出る'), 'ghost', leaveRoom);
+        if (!mgr.isLeader()) $('status').textContent += T('（王かんの人が 待合室に もどすのを 待ってね）');
         return;
       }
       $('ceremony').innerHTML = '';
       if (mine) {
         const opp = t.entries[mine.match.a === me ? mine.match.b : mine.match.a];
-        $('status').innerHTML = `つぎは <b>${roundName(t.size, mine.r)}</b>！ 相手は <b>${esc(opp.name)}</b>（${findEraser(opp.eraserId).name}）`;
+        $('status').innerHTML = `${T(`つぎは`)} <b>${roundName(t.size, mine.r)}</b>${T(`！ 相手は`)} <b>${esc(opp.name)}</b>（${findEraser(opp.eraserId).name}）`;
         let n = 5;
-        const go = btn(`試合へ！（${n}）`, 'big primary', () => startMatch(mine));
+        const go = btn(T(`試合へ！（{0}）`, n), 'big primary', () => startMatch(mine));
         const tickDown = () => {
           n--;
           if (n <= 0) return startMatch(mine);
-          go.textContent = `試合へ！（${n}）`;
+          go.textContent = T(`試合へ！（{0}）`, n);
           countdown = setTimeout(tickDown, 1000);
         };
         countdown = setTimeout(tickDown, 1000);
         sfx.card();
       } else if (out) {
-        $('status').textContent = 'ざんねん… でも 下の「観戦」で ほかの試合を 応援しよう！';
-        btn('部屋を 出る', 'ghost', leaveRoom);
+        $('status').textContent = T('ざんねん… でも 下の「観戦」で ほかの試合を 応援しよう！');
+        btn(T('部屋を 出る'), 'ghost', leaveRoom);
       } else if (me < 0) {
-        $('status').textContent = 'トーナメントを 見ているよ';
-        btn('部屋を 出る', 'ghost', leaveRoom);
+        $('status').textContent = T('トーナメントを 見ているよ');
+        btn(T('部屋を 出る'), 'ghost', leaveRoom);
       } else {
-        $('status').textContent = 'ほかの試合を 待っているよ… 勝ちのこった人と 次に 戦うよ';
-        btn('部屋を 出る', 'ghost', leaveRoom);
+        $('status').textContent = T('ほかの試合を 待っているよ… 勝ちのこった人と 次に 戦うよ');
+        btn(T('部屋を 出る'), 'ghost', leaveRoom);
       }
     };
     hubOff = mgr.onChange(render);
@@ -243,7 +244,7 @@ export function setupTourScreens(ui, helpers) {
         /* 保存できなくても よい */
       }
       if (!done) {
-        reward = collection.winTournament({ size: t.size, cup: t.cup || 'オンライン杯', name: winner.name, usedEraserId: winner.eraserId }); // 名前は トーナメント表の なまえ
+        reward = collection.winTournament({ size: t.size, cup: t.cup || T('オンライン杯'), name: winner.name, usedEraserId: winner.eraserId }); // 名前は トーナメント表の なまえ
         mgr.session.updateMe({ wins: collection.tournamentWins() }); // 名前の横の 🏆 を ふやす
         sfx.win();
         if (reward.eraser) setTimeout(() => sfx.rare(), 900);
@@ -254,19 +255,17 @@ export function setupTourScreens(ui, helpers) {
     box.innerHTML = `
       <div class="result champion-result ${isMe ? 'win' : ''}">
         <div class="champ-trophy">${ic('trophy')}</div>
-        <div class="result-title">${isMe ? '優勝！' : `優勝は ${esc(winner.name)}`}</div>
+        <div class="result-title">${isMe ? T('優勝！') : T(`優勝は {0}`, esc(winner.name))}</div>
         <canvas class="result-eraser"></canvas>
-        <p class="result-sub">${esc(t.cup || '')} ${def.name}で 優勝！</p>
-        ${isMe ? (() => { const tr = collection.engravings(winner.eraserId).find((x) => x.kind === 'win'); return tr ? `<div class="engrave-note">${def.name}に 刻まれた！</div>${plateHTML(tr)}` : ''; })() : ''}
-        ${
-          reward?.eraser
+        <p class="result-sub">${T(`{0} {1}で 優勝！`, esc(t.cup || ''), def.name)}</p>
+        ${isMe ? (() => { const tr = collection.engravings(winner.eraserId).find((x) => x.kind === 'win'); return tr ? `<div class="engrave-note">${T(`{0}に 刻まれた！`, def.name)}</div>${plateHTML(tr)}` : ''; })() : ''}
+        ${reward?.eraser
             ? `<div class="reward champ-reward">
-                 <div class="reward-title">${ic('gift')} 優勝の ごほうび！ 限定消しゴム</div>
+                 <div class="reward-title">${T(`{0} 優勝の ごほうび！ 限定消しゴム`, ic('gift'))}</div>
                  <canvas class="reward-eraser big" data-id="${reward.eraser.id}"></canvas>
-                 <div><span class="rarity-tag r-champion">チャンピオン</span> <b>${reward.eraser.name}</b> が 手に入った！</div>
+                 <div><span class="rarity-tag r-champion">${T(`チャンピオン`)}</span> <b>${reward.eraser.name}</b> ${T(`が 手に入った！`)}</div>
                </div>`
-            : ''
-        }
+            : ''}
       </div>`;
     whenFonts(() => {
       drawEraserPreview(box.querySelector('.result-eraser'), def);
@@ -293,11 +292,11 @@ export function setupTourScreens(ui, helpers) {
 
   const headHTML = (t, info, meEntry, oppEntry) => `
     <div class="streak-head">
-      <span class="streak-round">${ic('trophy')} ${roundName(t.size, info.r)}（机：${findDesk(info.deskId).name}）</span>
+      <span class="streak-round">${T(`{0} {1}（机：{2}）`, ic('trophy'), roundName(t.size, info.r), findDesk(info.deskId).name)}</span>
       <div class="vs">
         <div class="vs-side me">
           <canvas class="vs-eraser" data-id="${meEntry.eraserId}"></canvas>
-          <div class="vs-name">あなた<br><b>${findEraser(meEntry.eraserId).name}</b></div>
+          <div class="vs-name">${T(`あなた`)}<br><b>${findEraser(meEntry.eraserId).name}</b></div>
         </div>
         <div class="vs-mark">VS</div>
         <div class="vs-side cpu">
@@ -316,15 +315,15 @@ export function setupTourScreens(ui, helpers) {
     collection.markSeen([meEntry.eraserId, oppEntry.eraserId]);
     const el = screen(
       `${headHTML(t, info, meEntry, oppEntry)}
-       <h2 class="head">能力カード</h2>
-       <p class="deal-note">相手のカードは 内緒。使うまで 分からないよ</p>
+       <h2 class="head">${T(`能力カード`)}</h2>
+       <p class="deal-note">${T(`相手のカードは 内緒。使うまで 分からないよ`)}</p>
        <div class="deal n2">
          <div class="deal-slot">
-           <div class="deal-name" style="background:${GAME.playerColors[0]}">あなた</div>
+           <div class="deal-name" style="background:${GAME.playerColors[0]}">${T(`あなた`)}</div>
            ${myCard ? flipCardHTML(myCard, '', { isNew }) : ''}
          </div>
        </div>
-       <button class="btn big primary hidden" data-act="go">戦う！</button>`,
+       <button class="btn big primary hidden" data-act="go">${T(`戦う！`)}</button>`,
       'deal-screen',
     );
     whenFonts(() => el.querySelectorAll('.vs-eraser').forEach((c, k) => drawEraserPreview(c, findEraser(c.dataset.id), k ? 0.18 : -0.18)));
@@ -357,7 +356,7 @@ export function setupTourScreens(ui, helpers) {
     const order = [ea.uid || 'cpu', eb.uid || 'cpu'];
     const myIndex = info.match.a === info.me ? 0 : 1;
     const players = [ea, eb].map((e, i) => ({
-      name: i === myIndex ? 'あなた' : e.name,
+      name: i === myIndex ? T('あなた') : e.name,
       type: i === myIndex ? 'human' : 'cpu',
       level: 'normal',
       eraser: findEraser(e.eraserId),
@@ -406,8 +405,8 @@ export function setupTourScreens(ui, helpers) {
 
     const el = screen(
       `${headHTML(t, info, meEntry, oppEntry)}
-       <div class="loading"><div class="spinner"></div><p>${esc(oppEntry.name)}を 待っているよ…</p></div>
-       <button class="btn ghost" data-act="leave">部屋を 出る</button>`,
+       <div class="loading"><div class="spinner"></div><p>${T(`{0}を 待っているよ…`, esc(oppEntry.name))}</p></div>
+       <button class="btn ghost" data-act="leave">${T(`部屋を 出る`)}</button>`,
       'deal-screen',
     );
     whenFonts(() => el.querySelectorAll('.vs-eraser').forEach((c, k) => drawEraserPreview(c, findEraser(c.dataset.id), k ? 0.18 : -0.18)));
@@ -426,7 +425,7 @@ export function setupTourScreens(ui, helpers) {
         order.map((uid, i) => {
           const e = t.entries[i === 0 ? info.match.a : info.match.b];
           return {
-            name: uid === mgr.session.uid ? 'あなた' : e.name,
+            name: uid === mgr.session.uid ? T('あなた') : e.name,
             type: uid === mgr.session.uid ? 'human' : 'remote',
             eraser: findEraser(e.eraserId),
             color: GAME.playerColors[i],
@@ -491,18 +490,18 @@ export function setupTourScreens(ui, helpers) {
     const reward = draw ? null : collection.finishMatch({ won }); // チケットは ふつうどおり（消しゴムは もらえない）
     const el = screen(
       `<div class="result ${draw ? 'draw' : won ? 'win' : 'lose'}">
-         <div class="result-title">${draw ? '引き分け！' : won ? '勝ち！' : '負け…'}</div>
+         <div class="result-title">${draw ? T('引き分け！') : won ? T('勝ち！') : T('負け…')}</div>
          <div class="streak-box"><div class="streak-count">${
            draw
-             ? 'もう一度 たたかうよ'
+             ? T('もう一度 たたかうよ')
              : won
                ? final
-                 ? `${ic('trophy')} 優勝！`
-                 : `${roundName(t.size, info.r)} 突破！`
-               : `${roundName(t.size, info.r)}で 敗退…`
+                 ? T(`{0} 優勝！`, ic('trophy'))
+                 : T(`{0} 突破！`, roundName(t.size, info.r))
+               : T(`{0}で 敗退…`, roundName(t.size, info.r))
          }</div></div>
          ${rewardsHTML(reward)}
-         <div class="row"><button class="btn big primary" data-act="next">${draw ? 'もう一度' : 'トーナメント表へ →'}</button></div>
+         <div class="row"><button class="btn big primary" data-act="next">${draw ? T('もう一度') : T('トーナメント表へ →')}</button></div>
        </div>`,
     );
     if (won) sfx.win();

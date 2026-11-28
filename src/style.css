@@ -5077,3 +5077,14 @@ canvas.board {
 .sc-cell.done > .sc-prize {
   opacity: 0.4;
 }
+
+/* 設定：言葉 */
+.lang-opts {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin: 4px 0 8px;
+}
+.lang-opts .sfx-opt {
+  min-width: 120px;
+}

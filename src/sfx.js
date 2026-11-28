@@ -8,37 +8,38 @@
 //   KeshiSfx.preview(cat, id)         … 設定画面での試し聞き
 //   KeshiSfx.setChoice(cat, id) / setVolume(0〜1) / setMuted(true/false) / getSettings()
 // 設定はこの端末のlocalStorageに自動で保存されます。
+import { T } from './i18n.js';
 
 const KeshiSfx = (() => {
   const CATS = [
-    {key:'flick', label:'弾く', opts:[
-      {id:'real',  name:'リアル',   word:'ペチッ'},
-      {id:'real2', name:'デコピン', word:'パチン'},
-      {id:'soft',  name:'やわらか', word:'ピッ'},
-      {id:'chip',  name:'ピコピコ', word:'ピッ'},
-      {id:'game',  name:'ゲーム',   word:'シュッ'},
-      {id:'weird', name:'へんてこ', word:'ビヨ〜ン'}]},
-    {key:'hit', label:'ぶつかる', opts:[
-      {id:'real',  name:'リアル',   word:'コツン'},
-      {id:'real2', name:'かため',   word:'カツン'},
-      {id:'soft',  name:'やわらか', word:'ポコッ'},
-      {id:'chip',  name:'ピコピコ', word:'コッ'},
-      {id:'game',  name:'ゲーム',   word:'ドカッ'},
-      {id:'weird', name:'へんてこ', word:'プキュッ'}]},
-    {key:'fall', label:'落ちる', opts:[
-      {id:'real',  name:'リアル',   word:'ヒュ〜…コトン'},
-      {id:'real2', name:'バウンド', word:'コトン…コロコロ'},
-      {id:'soft',  name:'やわらか', word:'ひゅ〜ん'},
-      {id:'chip',  name:'ピコピコ', word:'ピュ〜ン'},
-      {id:'game',  name:'ゲーム',   word:'ヒューン…ドーン'},
-      {id:'weird', name:'へんてこ', word:'あ〜れ〜'}]},
-    {key:'win', label:'勝ち', opts:[
-      {id:'real2', name:'拍手',         word:'パチパチ'},
-      {id:'real',  name:'ベル',         word:'キラッ'},
-      {id:'soft',  name:'ファンファーレ', word:'パパーン'},
-      {id:'chip',  name:'ピコピコ',     word:'ピロリン'},
-      {id:'game',  name:'ゲーム',       word:'ジャジャーン'},
-      {id:'weird', name:'へんてこ',     word:'プピ〜♪'}]}
+    {key:'flick', label:T('弾く'), opts:[
+      {id:'real',  name:T('リアル'),   word:T('ペチッ')},
+      {id:'real2', name:T('デコピン'), word:T('パチン')},
+      {id:'soft',  name:T('やわらか'), word:T('ピッ')},
+      {id:'chip',  name:T('ピコピコ'), word:T('ピッ')},
+      {id:'game',  name:T('ゲーム'),   word:T('シュッ')},
+      {id:'weird', name:T('へんてこ'), word:T('ビヨ〜ン')}]},
+    {key:'hit', label:T('ぶつかる'), opts:[
+      {id:'real',  name:T('リアル'),   word:T('コツン')},
+      {id:'real2', name:T('かため'),   word:T('カツン')},
+      {id:'soft',  name:T('やわらか'), word:T('ポコッ')},
+      {id:'chip',  name:T('ピコピコ'), word:T('コッ')},
+      {id:'game',  name:T('ゲーム'),   word:T('ドカッ')},
+      {id:'weird', name:T('へんてこ'), word:T('プキュッ')}]},
+    {key:'fall', label:T('落ちる'), opts:[
+      {id:'real',  name:T('リアル'),   word:T('ヒュ〜…コトン')},
+      {id:'real2', name:T('バウンド'), word:T('コトン…コロコロ')},
+      {id:'soft',  name:T('やわらか'), word:T('ひゅ〜ん')},
+      {id:'chip',  name:T('ピコピコ'), word:T('ピュ〜ン')},
+      {id:'game',  name:T('ゲーム'),   word:T('ヒューン…ドーン')},
+      {id:'weird', name:T('へんてこ'), word:T('あ〜れ〜')}]},
+    {key:'win', label:T('勝ち'), opts:[
+      {id:'real2', name:T('拍手'),         word:T('パチパチ')},
+      {id:'real',  name:T('ベル'),         word:T('キラッ')},
+      {id:'soft',  name:T('ファンファーレ'), word:T('パパーン')},
+      {id:'chip',  name:T('ピコピコ'),     word:T('ピロリン')},
+      {id:'game',  name:T('ゲーム'),       word:T('ジャジャーン')},
+      {id:'weird', name:T('へんてこ'),     word:T('プピ〜♪')}]}
   ];
 
   const KEY = 'keshibato-sfx-settings';
