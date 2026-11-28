@@ -15,6 +15,7 @@ import { startTitleHero } from './ui/titleHero.js';
 import { loginBonus } from './progress/loginBonus.js';
 import { setupMaintenance } from './ui/maintenance.js';
 import { setupAppBack } from './ui/appBack.js';
+import { setupDoodle } from './ui/doodle.js';
 import { resultActionsHTML, bindResultActions } from './replay/replayUI.js';
 import { getLastReplay, openReplayViewer } from './replay/replayView.js';
 import { plain } from './ui/text.js';
@@ -155,11 +156,23 @@ function showTitle() {
        ${collection.tournamentWins() ? `<div class="ttl-trophy">${ic('trophy')} 優勝 ${collection.tournamentWins()}回</div>` : ''}
        <canvas class="title-art"></canvas>
        <h1 class="ttl-logo" aria-label="消しゴムバトル">
-         <span class="ttl-l1">消しゴム</span>
-         <span class="ttl-l2">バトル</span>
+         <svg viewBox="0 0 320 172" aria-hidden="true">
+           <g font-family="'M PLUS Rounded 1c', sans-serif" font-weight="800" text-anchor="middle">
+             <text x="164" y="58" font-size="46" fill="#4a90d9" fill-opacity=".5" letter-spacing="2">消しゴム</text>
+             <text x="166" y="152" font-size="98" fill="#ff6b4a" fill-opacity=".62" letter-spacing="2">バトル</text>
+             <path d="M42 166 Q70 158 98 166 T154 166 T210 166 T266 166" fill="none" stroke="#ffd65a" stroke-width="9" stroke-linecap="round" opacity=".8" transform="translate(3 2)"/>
+             <g filter="url(#kdl-wobble)" stroke="#3a3026" stroke-linejoin="round" stroke-linecap="round">
+               <text x="160" y="54" font-size="46" fill="#fffdf7" stroke-width="2.6" letter-spacing="2" paint-order="stroke">消しゴム</text>
+               <text x="160" y="146" font-size="98" fill="#fffdf7" stroke-width="3.4" letter-spacing="2" paint-order="stroke">バトル</text>
+               <path d="M42 164 Q70 156 98 164 T154 164 T210 164 T266 164" fill="none" stroke-width="2.6"/>
+               <path d="M283 74 L293 62 M290 86 L304 80 M286 98 L300 100" fill="none" stroke-width="2.6"/>
+               <path d="M30 22 L33 30 L41 31 L35 36 L37 44 L30 40 L23 44 L25 36 L19 31 L27 30 Z" fill="#ffe066" stroke-width="2.2"/>
+             </g>
+           </g>
+         </svg>
        </h1>
        <p class="ttl-tape">弾いて、ぶつけて、机から落とせ！</p>
-       <button class="ttl-start" data-act="start"><span class="ttl-play">▶</span>始める</button>
+       <button class="ttl-start" data-act="start"><span class="ttl-play">${ic('play', '', { color: '#ffffff' })}</span>始める</button>
        <div class="ttl-sub">
          <button class="ttl-card ttl-zukan" data-act="zukan">
            <span class="ttl-ic">${ic('book')}</span>
@@ -1691,6 +1704,8 @@ const online = setupOnline({
 
 // Android アプリ：画面の 下の「戻る」
 setupAppBack({ isTitle: () => !!app.querySelector('.title-screen') });
+// 落書き風の ふち（タイトル・遊び方の タイル）
+setupDoodle(document.body); // 画面の 外に 出る まど（シェアなど）の ボタンも
 
 maint = setupMaintenance({
   inBattle: () => !!app.querySelector('.screen.battle-screen'),

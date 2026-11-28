@@ -4631,3 +4631,201 @@ canvas.board {
   height: 1.15em;
   margin-right: 1px;
 }
+
+/* ================================================================
+   落書き風（ふちは ペンの 線・色は 蛍光ペン・影は ペンの しゃせん）
+   ふちと 影は src/ui/doodle.js が 描く。ここでは 色（--dd-fill）と 角（--dd-r）を きめる
+   ================================================================ */
+.om-tile,
+.ttl-start,
+.ttl-card,
+.ttl-icon > span {
+  position: relative;
+  isolation: isolate;
+  overflow: visible;
+  background: none;
+  box-shadow: none;
+}
+.dd-frame {
+  position: absolute;
+  left: -4px;
+  top: -4px;
+  z-index: -1;
+  overflow: visible;
+  pointer-events: none;
+}
+/* 押したら 影の ほうへ 沈む */
+:active > .dd-frame .dd-sh {
+  opacity: 0;
+}
+/* 蛍光ペンで 下に 線を 引いた 文字 */
+.ttl-txt b,
+.om-tile b {
+  align-self: center;
+  padding: 0 3px;
+  background: linear-gradient(transparent 58%, var(--m, #ffe066) 58%, var(--m, #ffe066) 92%, transparent 92%);
+}
+
+/* ---- タイトル ---- */
+.ttl-logo {
+  margin: -10px 0 0;
+  line-height: 0;
+}
+.ttl-logo svg {
+  width: min(320px, 82vw);
+  height: auto;
+  overflow: visible;
+}
+.ttl-tape {
+  box-shadow: none;
+  color: var(--ink);
+}
+.ttl-trophy {
+  background: #fff3c4;
+  box-shadow: none;
+  border: 2px solid var(--ink);
+  color: var(--ink);
+}
+.ttl-start {
+  --dd-fill: #ff7a59;
+  --dd-r: 38px;
+  text-shadow: none;
+  color: #fff;
+}
+.ttl-start::after {
+  display: none;
+}
+.ttl-start:active {
+  transform: translate(3px, 4px);
+  box-shadow: none;
+}
+.ttl-play {
+  width: auto;
+  height: auto;
+  background: none;
+  padding: 0;
+}
+.ttl-play .ic {
+  width: 36px;
+  height: 36px;
+}
+.ttl-card {
+  --dd-fill: #fffdf7;
+  --dd-r: 16px;
+  --m: #c4dcf6;
+}
+.ttl-gacha {
+  --m: #fbcadb;
+}
+.ttl-card:active {
+  transform: translate(3px, 4px);
+  box-shadow: none;
+}
+.ttl-ic {
+  background: none;
+  box-shadow: none;
+}
+.ttl-txt b {
+  align-self: flex-start;
+}
+.ttl-bar {
+  height: 8px;
+  border: 1.8px solid var(--ink);
+  border-radius: 6px;
+  background: #fff;
+}
+.ttl-bar i {
+  border-radius: 0;
+  background: #8fb8ea;
+}
+.ttl-dot {
+  background: #ffe066;
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  box-shadow: none;
+}
+.ttl-icon > span {
+  --dd-fill: #fffdf7;
+  --dd-r: 999px;
+}
+.ttl-icon:active > span {
+  transform: translate(2px, 3px);
+  box-shadow: none;
+}
+
+/* ---- 遊び方・オンラインの タイル ---- */
+.om-tile {
+  --dd-fill: #fffdf7;
+  --dd-r: 20px;
+  color: var(--ink);
+}
+.om-tile::before {
+  display: none;
+}
+.om-tile:active {
+  transform: translate(3px, 4px);
+  box-shadow: none;
+}
+.om-tile b,
+.om-tile small {
+  text-shadow: none;
+}
+.om-tile small {
+  color: var(--sub);
+  opacity: 1;
+}
+.om-icon,
+.mode-grid .om-icon {
+  background: none;
+  box-shadow: none;
+}
+.om-rate {
+  border: 1.5px solid var(--ink);
+  color: var(--ink);
+}
+.om-cpu { --m: #ffc2b8; }
+.om-tour { --m: #ffe08a; }
+.om-join { --m: #bfeccf; }
+.om-random { --m: #c4e2f8; }
+.om-create { --m: #ffd2bd; }
+.ttl-txt {
+  align-items: flex-start;
+}
+.mode-grid .om-icon .ic {
+  width: 54px;
+  height: 54px;
+}
+
+/* ---- ふつうの ボタンも 落書き風に ---- */
+.btn {
+  --dd-fill: #fffdf7;
+  --dd-r: 16px;
+  position: relative;
+  isolation: isolate;
+  background: none;
+  box-shadow: none;
+}
+.btn.small {
+  --dd-r: 12px;
+}
+.btn.primary {
+  --dd-fill: #ff7a59;
+  background: none;
+}
+.btn.ghost {
+  background: none;
+}
+.btn.fav-on {
+  --dd-fill: #fff3c4;
+  background: none;
+}
+.btn:active {
+  transform: translate(2px, 3px);
+  box-shadow: none;
+}
+.btn:disabled > .dd-frame .dd-sh {
+  opacity: 0.25;
+}
+.ttl-bar {
+  align-self: stretch;
+}
