@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>らくがきアイコン一覧</title>
+<style>
+  body { margin:0; padding:16px; background:#fbf7ee; font-family:'M PLUS Rounded 1c',sans-serif; color:#3a3026; }
+  .g { display:grid; grid-template-columns:repeat(auto-fill,minmax(76px,1fr)); gap:8px; }
+  .g div { background:#fffdf7; border:2px solid #ece2cf; border-radius:12px; text-align:center; padding:8px 2px; font-size:11px; }
+  .g .ic { width:44px; height:44px; display:block; margin:0 auto 4px; overflow:visible; }
+  canvas { margin-top:12px; background:#fff; border:2px solid #ece2cf; border-radius:12px; }
+</style></head>
+<body>
+<div class="g" id="g"></div>
+<canvas id="cv" width="760" height="120" style="width:380px;height:60px"></canvas>
+<script type="module">
+  import '@fontsource/m-plus-rounded-1c/800.css';
+  import { ICONS, ic, loadIcon } from '/src/ui/icons.js';
+  const names = [...Object.keys(ICONS), 'bronze', 'silver', 'gold'];
+  document.getElementById('g').innerHTML = names.map((n) => `<div>${ic(n)}${n}</div>`).join('');
+  const ctx = document.getElementById('cv').getContext('2d');
+  const imgs = await Promise.all(names.slice(0, 14).map((n) => loadIcon(n)));
+  imgs.forEach((im, i) => im && ctx.drawImage(im, 10 + i * 53, 30, 48, 48));
+</script>
+</body></html>

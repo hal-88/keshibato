@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>タイトルの 落書き風 見本</title>
+<style>
+  :root { --bg:#fbf7ee; --ink:#3a3026; --sub:#7a6d5f; --line:#ece2cf; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:16px; font-family:'M PLUS Rounded 1c',sans-serif; color:var(--ink); background:#e9e2d4; }
+  .row { display:flex; flex-wrap:wrap; gap:20px; justify-content:center; margin-bottom:28px; }
+  .col { display:flex; flex-direction:column; align-items:center; gap:8px; }
+  .col > b { font-size:16px; }
+  .phone { width:360px; height:700px; border-radius:28px; overflow:hidden; border:6px solid #3a3026; background:var(--bg); position:relative; }
+  .phone iframe { width:100%; height:100%; border:0; display:block; }
+  /* ---- 落書き版 ---- */
+  .dd-screen { position:absolute; inset:0; background-color:var(--bg);
+    background-image:linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size:24px 24px; display:flex; flex-direction:column; align-items:center; padding:18px 18px 22px; gap:14px; overflow:hidden; }
+  .dd { position:relative; isolation:isolate; border:0; background:none; font:inherit; color:var(--ink); cursor:pointer; }
+  .dd > svg.dd-frame { position:absolute; left:-4px; top:-4px; z-index:-1; overflow:visible; pointer-events:none; }
+  .title-art { width:100%; height:110px; }
+  .logo { width:300px; height:auto; margin-top:-8px; }
+  .tape { font-size:13.5px; font-weight:800; padding:5px 14px; background:rgba(255,214,90,.55); transform:rotate(-2deg); margin-top:-6px;
+    clip-path: polygon(2% 0, 98% 4%, 100% 50%, 98% 96%, 1% 100%, 0 50%); }
+  .start { width:290px; height:72px; display:flex; align-items:center; justify-content:center; gap:10px; font-size:30px; font-weight:800; letter-spacing:.12em; color:#fff; margin-top:4px; }
+  .start .ic { width:34px; height:34px; }
+  .cards { display:flex; gap:14px; width:100%; }
+  .card { flex:1; height:66px; display:flex; align-items:center; gap:8px; padding:0 10px; text-align:left; }
+  .card .ic { width:36px; height:36px; flex:none; }
+  .card b { display:inline-block; font-size:17px; }
+  .card small { display:block; white-space:nowrap; font-size:11px; color:var(--sub); font-weight:700; }
+  .bar { display:block; height:7px; margin-top:4px; border:1.8px solid var(--ink); border-radius:6px; overflow:hidden; width:92px; }
+  .bar i { display:block; height:100%; background:#8fb8ea; }
+  .icons { display:flex; gap:22px; margin-top:2px; }
+  .icon { display:flex; flex-direction:column; align-items:center; gap:4px; font-size:11.5px; font-weight:800; color:var(--sub); background:none; border:0; font-family:inherit; }
+  .icon span { width:48px; height:48px; display:grid; place-items:center; }
+  .icon .ic { width:30px; height:30px; }
+  /* 遊び方えらび */
+  .head { font-size:22px; font-weight:800; margin:40px 0 6px; position:relative; }
+  .mark { background:linear-gradient(transparent 58%, var(--m, #ffe066) 58%, var(--m, #ffe066) 92%, transparent 92%); padding:0 3px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; width:100%; }
+  .tile { height:168px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; padding:8px 6px; }
+  .tile .ic { width:56px; height:56px; margin-bottom:2px; }
+  .tile b { font-size:17px; white-space:nowrap; }
+  .tile small { font-size:11.5px; color:var(--sub); font-weight:700; line-height:1.35; text-align:center; }
+  .back { width:130px; height:50px; font-size:17px; font-weight:800; margin-top:10px; }
+  .note { max-width:760px; margin:0 auto 16px; font-size:13px; color:var(--sub); text-align:center; line-height:1.6; }
+</style>
+</head>
+<body>
+<p class="note">左が いま、右が 落書き風。ルールは 3つだけ：<b>ふちは ペンの線</b>・<b>色は 蛍光ペン（つや なし）</b>・<b>影は ペンの しゃせん</b>。文字の 書体は 読みやすさの ために そのまま。</p>
+
+<div class="row">
+  <div class="col"><b>いま：タイトル</b><div class="phone"><iframe id="nowTitle" src="/?local"></iframe></div></div>
+  <div class="col"><b>落書き風：タイトル</b>
+    <div class="phone"><div class="dd-screen">
+      <canvas class="title-art" id="hero"></canvas>
+      <svg class="logo" viewBox="0 0 320 172" aria-label="消しゴムバトル">
+        <g font-family="'M PLUS Rounded 1c', sans-serif" font-weight="800" text-anchor="middle">
+          <!-- 蛍光ペン（少し ずらす） -->
+          <text x="164" y="58" font-size="46" fill="#4a90d9" fill-opacity=".5" letter-spacing="2">消しゴム</text>
+          <text x="166" y="152" font-size="98" fill="#ff6b4a" fill-opacity=".62" letter-spacing="2">バトル</text>
+          <path d="M42 166 Q70 158 98 166 T154 166 T210 166 T266 166" fill="none" stroke="#ffd65a" stroke-width="9" stroke-linecap="round" opacity=".8" transform="translate(3 2)"/>
+          <!-- ペンの 線 -->
+          <g filter="url(#kdl-wobble)" stroke="#3a3026" stroke-linejoin="round" stroke-linecap="round">
+            <text x="160" y="54" font-size="46" fill="#fffdf7" stroke-width="2.6" letter-spacing="2" paint-order="stroke">消しゴム</text>
+            <text x="160" y="146" font-size="98" fill="#fffdf7" stroke-width="3.4" letter-spacing="2" paint-order="stroke">バトル</text>
+            <path d="M42 164 Q70 156 98 164 T154 164 T210 164 T266 164" fill="none" stroke-width="2.6"/>
+            <path d="M283 74 L293 62 M290 86 L304 80 M286 98 L300 100" fill="none" stroke-width="2.6"/>
+            <path d="M30 22 L33 30 L41 31 L35 36 L37 44 L30 40 L23 44 L25 36 L19 31 L27 30 Z" fill="#ffe066" stroke-width="2.2"/>
+          </g>
+        </g>
+      </svg>
+      <div class="tape">弾いて、ぶつけて、机から落とせ！</div>
+      <button class="dd start" data-fill="#ff7a59" data-r="38" data-ic="play">始める</button>
+      <div class="cards">
+        <button class="dd card" data-fill="#fffdf7" data-hl="#8fb8ea" data-r="16" data-ic="book"><span><b class="mark" style="--m:#c4dcf6">図鑑</b><small>12 / 115</small><span class="bar"><i style="width:11%"></i></span></span></button>
+        <button class="dd card" data-fill="#fffdf7" data-hl="#f5a3be" data-r="16" data-ic="gacha"><span><b class="mark" style="--m:#fbcadb">ガチャ</b><small>チケットで 引く</small></span></button>
+      </div>
+      <div class="icons">
+        <button class="icon"><span class="dd" data-fill="#fffdf7" data-r="24" data-ic="calendar"></span>出席</button>
+        <button class="icon"><span class="dd" data-fill="#fffdf7" data-r="24" data-ic="film"></span>ふりかえり</button>
+        <button class="icon"><span class="dd" data-fill="#fffdf7" data-r="24" data-ic="gear"></span>設定</button>
+      </div>
+    </div></div>
+  </div>
+</div>
+
+<div class="row">
+  <div class="col"><b>いま：遊び方えらび</b><div class="phone"><iframe id="nowMode" src="/?local"></iframe></div></div>
+  <div class="col"><b>落書き風：遊び方えらび</b>
+    <div class="phone"><div class="dd-screen">
+      <div class="head"><span class="mark">遊び方を 選ぼう</span></div>
+      <div class="grid">
+        <button class="dd tile" data-fill="#fffdf7" data-hl="#ff8a7a" data-r="20"><span data-ic2="robot"></span><b class="mark" style="--m:#ffc2b8">連勝チャレンジ</b><small>CPUと 1対1<br>勝つと 消しゴム ゲット</small></button>
+        <button class="dd tile" data-fill="#fffdf7" data-hl="#f6c544" data-r="20"><span data-ic2="trophy"></span><b class="mark" style="--m:#ffe08a">トーナメント</b><small>CPUと 16人で<br>勝ち抜き戦</small></button>
+        <button class="dd tile" data-fill="#fffdf7" data-hl="#6fcf97" data-r="20"><span data-ic2="friends"></span><b class="mark" style="--m:#bfeccf">1台でみんなで</b><small>2〜4人で<br>交代で 遊ぶ</small></button>
+        <button class="dd tile" data-fill="#fffdf7" data-hl="#6fb6ea" data-r="20"><span data-ic2="globe"></span><b class="mark" style="--m:#c4e2f8">オンライン</b><small>友だちや<br>だれかと 対戦</small></button>
+      </div>
+      <button class="dd back" data-fill="#fffdf7" data-r="25">戻る</button>
+    </div></div>
+  </div>
+</div>
+
+<script type="module">
+  import '@fontsource/m-plus-rounded-1c/500.css';
+  import '@fontsource/m-plus-rounded-1c/700.css';
+  import '@fontsource/m-plus-rounded-1c/800.css';
+  import { ic } from '/src/ui/icons.js';
+  import { startTitleHero } from '/src/ui/titleHero.js';
+
+  // ペンの しゃせん（影）
+  const defs = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  defs.setAttribute('width', '0'); defs.setAttribute('height', '0'); defs.style.position = 'absolute';
+  defs.innerHTML = '<defs><pattern id="dd-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="5" stroke="#3a3026" stroke-width="1.7"/></pattern></defs>';
+  document.body.appendChild(defs);
+  ic('star'); // ゆれる ペンの フィルターを 用意
+
+  const rr = (x, y, w, h, r) => { r = Math.min(r, h / 2, w / 2); return `M${x + r} ${y} H${x + w - r} Q${x + w} ${y} ${x + w} ${y + r} V${y + h - r} Q${x + w} ${y + h} ${x + w - r} ${y + h} H${x + r} Q${x} ${y + h} ${x} ${y + h - r} V${y + r} Q${x} ${y} ${x + r} ${y} Z`; };
+  function frame(el) {
+    const w = el.offsetWidth, h = el.offsetHeight;
+    const r = +el.dataset.r || 14;
+    const fill = el.dataset.fill || '#fffdf7';
+    const hl = el.dataset.hl;
+    const P = 4; // ふちの 外の よゆう
+    const body = rr(P, P, w, h, r);
+    el.querySelector(':scope > svg.dd-frame')?.remove();
+    const s = `<svg class="dd-frame" width="${w + P * 2 + 6}" height="${h + P * 2 + 7}">
+      <path d="${rr(P + 4, P + 5, w, h, r)}" fill="url(#dd-hatch)" opacity=".75"/>
+      <path d="${body}" fill="${fill}"/>
+      <path d="${body}" fill="none" stroke="#3a3026" stroke-width="2.6" stroke-linejoin="round" filter="url(#kdl-wobble)"/>
+    </svg>`;
+    el.insertAdjacentHTML('afterbegin', s);
+  }
+  document.querySelectorAll('[data-ic]').forEach((el) => el.insertAdjacentHTML('afterbegin', ic(el.dataset.ic, '', el.dataset.ic === 'play' ? { color: '#ffffff' } : undefined)));
+  document.querySelectorAll('[data-ic2]').forEach((el) => (el.outerHTML = ic(el.dataset.ic2)));
+  await document.fonts.ready;
+  document.querySelectorAll('.dd').forEach(frame);
+  requestAnimationFrame(() => startTitleHero(document.getElementById('hero')));
+
+  // 「いま」の 画面：出席カードを 閉じて、下の 段は 遊び方えらびへ
+  const tidy = (fr, toMode) => {
+    const d = fr.contentDocument;
+    let k = 0;
+    const go = () => {
+      fr.contentDocument.querySelectorAll('.overlay').forEach((o) => o.remove());
+      const st = fr.contentDocument.querySelector('.title-screen [data-act=start]');
+      if (toMode && st) st.click();
+      else if (k++ < 30) setTimeout(go, 300);
+    };
+    setTimeout(go, 1200);
+  };
+  for (const [id, toMode] of [['nowTitle', false], ['nowMode', true]]) {
+    const fr = document.getElementById(id);
+    if (fr.contentDocument?.readyState === 'complete' && fr.contentDocument.querySelector('#app')) tidy(fr, toMode);
+    else fr.onload = () => tidy(fr, toMode);
+  }
+</script>
+</body>
+</html>

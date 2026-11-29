@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>アイコンとルーレットの見本</title>
+<script type="module">
+  import '@fontsource/m-plus-rounded-1c/500.css';
+  import '@fontsource/m-plus-rounded-1c/800.css';
+</script>
+<style>
+  :root { --bg:#fbf7ee; --ink:#3a3026; --sub:#7a6d5f; --accent:#ff6b4a; --line:#ece2cf; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:'M PLUS Rounded 1c',sans-serif; color:var(--ink);
+    background: var(--bg);
+    background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size: 24px 24px; padding: 20px 16px 60px; }
+  h1 { font-size: 22px; margin: 0 0 4px; font-weight: 800; }
+  h2 { font-size: 18px; margin: 28px 0 8px; font-weight: 800; display:flex; gap:10px; align-items:baseline; }
+  h2 small { font-size: 13px; color: var(--sub); font-weight: 500; }
+  .row { display:grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 10px; }
+  .cell { background:#fffdf7; border:2px solid var(--line); border-radius:14px; padding:10px 4px 8px; text-align:center; }
+  .cell svg { width:56px; height:56px; display:block; margin:0 auto 4px; overflow:visible; }
+  .cell span { font-size:12px; color:var(--sub); font-weight:500; }
+  .tile { display:inline-flex; align-items:center; gap:10px; background:#fff; border:2.5px solid var(--ink); border-radius:16px; padding:10px 18px 10px 12px; font-weight:800; font-size:18px; margin:10px 8px 0 0; box-shadow:0 4px 0 var(--ink); }
+  .tile svg { width:40px; height:40px; overflow:visible; }
+  .rl { display:grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap:14px; }
+  .stage { background:#fffdf7; border:2px solid var(--line); border-radius:16px; padding:14px; min-height:300px; display:flex; flex-direction:column; align-items:center; }
+  .stage h3 { margin:0 0 2px; font-size:17px; font-weight:800; }
+  .stage p { margin:0 0 10px; font-size:13px; color:var(--sub); text-align:center; }
+  .stage button { margin-top:auto; font:inherit; font-weight:800; font-size:15px; background:var(--accent); color:#fff; border:0; border-radius:12px; padding:8px 22px; box-shadow:0 3px 0 #c9472c; }
+  .pn { display:flex; gap:6px; margin-bottom:8px; }
+  .pn b { font-size:12px; padding:3px 9px; border-radius:99px; border:2px solid var(--line); background:#fff; cursor:pointer; }
+  .pn b.on { border-color:var(--ink); }
+  .result { height:28px; font-weight:800; font-size:20px; margin:6px 0; }
+  /* 鉛筆 */
+  .desk { position:relative; width:260px; height:150px; overflow:hidden; }
+  .pencil { position:absolute; left:10px; top:45px; width:240px; height:60px; display:flex; }
+  .pencil .tipwood { width:44px; height:60px; clip-path: polygon(100% 0, 0 50%, 100% 100%); background:#f2d3a2; position:relative; }
+  .pencil .tipwood::after { content:''; position:absolute; left:0; top:22px; width:14px; height:16px; background:#3a3026; clip-path: polygon(100% 0, 0 50%, 100% 100%); }
+  .pencil .body { flex:1; height:60px; overflow:hidden; position:relative; border-radius:0 4px 4px 0; }
+  .pencil .strip { position:absolute; left:0; right:0; top:0; }
+  .pencil .face { height:20px; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:13px; color:#fff; letter-spacing:.05em; border-bottom:1px solid rgba(0,0,0,.12); }
+  .pencil .shade { position:absolute; inset:0; background: linear-gradient(rgba(0,0,0,.28), rgba(0,0,0,0) 34%, rgba(255,255,255,.12) 50%, rgba(0,0,0,0) 66%, rgba(0,0,0,.32)); pointer-events:none; }
+  .pencil .end { width:14px; height:60px; background:#c9c2b4; border-radius:0 6px 6px 0; }
+  /* 指さし */
+  .names { display:flex; gap:10px; justify-content:center; margin-top:50px; position:relative; flex-wrap:wrap; }
+  .nm { width:64px; height:64px; border-radius:16px; display:flex; align-items:center; justify-content:center; font-weight:800; color:#fff; font-size:14px; transition: transform .12s; border:3px solid transparent; }
+  .nm.hit { transform: translateY(-4px) scale(1.06); border-color:var(--ink); }
+  .nm.win { transform: translateY(-6px) scale(1.14); border-color:var(--ink); box-shadow: 0 0 0 5px #ffe066; }
+  .finger { position:absolute; top:-54px; width:40px; height:50px; transition: left .14s ease-out; }
+  .say { font-weight:800; font-size:26px; height:34px; margin-top:12px; color:var(--accent); }
+</style>
+</head>
+<body>
+<h1>アイコンの 見本（3つの 絵柄）</h1>
+<div style="font-size:13px;color:var(--sub)">同じ 形を 3つの 描き方で ならべています。下の「タイル」は 実際の ボタンに 入れたときの 感じ。</div>
+
+<h2>A はんこ <small>消しゴムはんこを ぽんと押した感じ・朱色1色</small></h2>
+<div class="row" id="rowA"></div>
+<div id="tileA"></div>
+
+<h2>B らくがき <small>ノートに ペンで描いて 蛍光ペンで ぬった感じ</small></h2>
+<div class="row" id="rowB"></div>
+<div id="tileB"></div>
+
+<h2>C シール <small>白ふちの ついた シール・色は 少なめ</small></h2>
+<div class="row" id="rowC"></div>
+<div id="tileC"></div>
+
+<h1 style="margin-top:40px">先攻・後攻を 決める 見本</h1>
+<div style="font-size:13px;color:var(--sub)">ボタンで 何回でも 動かせます。人数も かえられます。</div>
+<div class="rl" style="margin-top:12px">
+  <div class="stage" id="stPencil">
+    <h3>1. えんぴつ ころがし</h3>
+    <p>六角えんぴつが ころころ。上に 出た 名前が 先。</p>
+    <div class="pn"></div>
+    <div class="desk"><div class="pencil"><div class="tipwood"></div><div class="body"><div class="strip"></div><div class="shade"></div></div><div class="end"></div></div></div>
+    <div class="result"></div>
+    <button>ころがす</button>
+  </div>
+  <div class="stage" id="stAmida">
+    <h3>2. あみだくじ</h3>
+    <p>みんなの 線が いっせいに おりる。★に 着いた人が 先。</p>
+    <div class="pn"></div>
+    <canvas width="520" height="360" style="width:260px;height:180px"></canvas>
+    <div class="result"></div>
+    <button>はじめる</button>
+  </div>
+  <div class="stage" id="stPoint">
+    <h3>3. どれに しようかな</h3>
+    <p>指が「ど・れ・に…」と となりへ。最後に 止まった人が 先。</p>
+    <div class="pn"></div>
+    <div class="names"></div>
+    <div class="say"></div>
+    <div class="result" style="margin-top:0"></div>
+    <button>はじめる</button>
+  </div>
+</div>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <filter id="fStamp" x="-10%" y="-10%" width="120%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.7" numOctaves="2" seed="4" result="n" />
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="1.6" xChannelSelector="R" yChannelSelector="G" result="d" />
+      <feTurbulence type="fractalNoise" baseFrequency="1.9" numOctaves="1" seed="9" result="g" />
+      <feColorMatrix in="g" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -3 0 0 0 2.75" result="m" />
+      <feComposite in="d" in2="m" operator="in" />
+    </filter>
+    <filter id="fDoodle" x="-10%" y="-10%" width="120%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves="2" seed="2" result="n" />
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="2.2" xChannelSelector="R" yChannelSelector="G" />
+    </filter>
+  </defs>
+</svg>
+
+<script>
+// ---- 形のデータ（48×48）。fill=ぬる形 / line=形の一部の線 / cut=中の細かい線 ----
+function gear() {
+  let d = '';
+  for (let i = 0; i < 16; i++) {
+    const r = i % 2 ? 11 : 15.5, a0 = (i / 16) * Math.PI * 2 - 0.12, a1 = a0 + Math.PI * 2 / 16 + (i % 2 ? 0.12 : -0.12) * 0;
+    const p = (r, a) => `${(24 + r * Math.cos(a)).toFixed(1)} ${(24 + r * Math.sin(a)).toFixed(1)}`;
+    d += (i ? 'L' : 'M') + p(r, a0) + 'L' + p(r, a0 + Math.PI * 2 / 16);
+  }
+  return d + 'Z';
+}
+const ICONS = [
+  { name: '図鑑', c: '#4a90d9', fill: ['M7 12 Q15 8 24 13 Q33 8 41 12 V38 Q33 34 24 39 Q15 34 7 38 Z'], cut: ['M24 13 V39', 'M11 18 L20 19.5', 'M11 24 L20 25.5', 'M28 19.5 L37 18', 'M28 25.5 L37 24'] },
+  { name: 'ガチャ', c: '#ff6b4a', fill: ['M11 22 A13 13 0 0 1 37 22 Z', 'M12 25 H36 V41 Q36 43 34 43 H14 Q12 43 12 41 Z'], cut: ['C19 15 3', 'C28 17 3', 'C24 34 3.5', 'M24 34 L26.5 31.5'] },
+  { name: '出席カード', c: '#2fae7a', fill: ['M9 12 H39 Q41 12 41 14 V39 Q41 41 39 41 H9 Q7 41 7 39 V14 Q7 12 9 12 Z'], line: ['M16 7 V15', 'M32 7 V15'], cut: ['M7 20 H41', 'M16 30 L21 35 L32 24'] },
+  { name: '設定', c: '#8a7f72', fill: [gear()], cut: ['C24 24 4.5'] },
+  { name: 'リプレイ', c: '#7a5cd6', fill: ['M8 13 H40 Q42 13 42 15 V35 Q42 37 40 37 H8 Q6 37 6 35 V15 Q6 13 8 13 Z'], cut: ['M20 19 L31 25 L20 31 Z', 'M10 16.5 H13', 'M17 16.5 H20', 'M28 16.5 H31', 'M35 16.5 H38', 'M10 33.5 H13', 'M17 33.5 H20', 'M28 33.5 H31', 'M35 33.5 H38'] },
+  { name: '大会', c: '#f2b632', fill: ['M15 9 H33 V19 Q33 29 24 29 Q15 29 15 19 Z', 'M21 29 H27 V34 H21 Z', 'M14 34 H34 V40 H14 Z'], line: ['M15 12 H9.5 Q9.5 21 16 22.5', 'M33 12 H38.5 Q38.5 21 32 22.5'], cut: ['M19.5 13 V19 Q19.5 23 22 24.5'] },
+  { name: 'CPUと', c: '#5b8bd0', fill: ['M14 17 H34 Q37 17 37 20 V35 Q37 38 34 38 H14 Q11 38 11 35 V20 Q11 17 14 17 Z', 'C24 9 2.8'], line: ['M24 11 V17', 'M11 25 H7.5', 'M37 25 H40.5'], cut: ['C19 25 2.6', 'C29 25 2.6', 'M19.5 32 H28.5'] },
+  { name: '友だちと', c: '#ef7aa0', fill: ['C16.5 16 5.5', 'C31.5 16 5.5', 'M6.5 40 Q6.5 25 16.5 25 Q26.5 25 26.5 40 Z', 'M21.5 40 Q21.5 25 31.5 25 Q41.5 25 41.5 40 Z'], cut: ['M24 30 V40'] },
+  { name: 'オンライン', c: '#2fa7c9', fill: ['C24 24 15'], cut: ['M24 9 Q14 24 24 39', 'M24 9 Q34 24 24 39', 'M9.5 20 H38.5', 'M9.5 28 H38.5'] },
+  { name: 'カーブ', c: '#ff6b4a', fill: ['M7 31 H19 Q21 31 21 33 V39 Q21 41 19 41 H7 Q5 41 5 39 V33 Q5 31 7 31 Z'], line: ['M15 28 Q19 11 38 12', 'M32 6.5 L39 12 L32.5 17.5'] },
+  { name: 'じしゃく', c: '#e0484a', fill: [], line: ['W M15 9 V24 A9 9 0 0 0 33 24 V9'], cut: ['M10 15.5 H20', 'M28 15.5 H38'] },
+  { name: 'ジャンプ', c: '#2fae7a', fill: ['M17 8 H31 Q33 8 33 10 V19 Q33 21 31 21 H17 Q15 21 15 19 V10 Q15 8 17 8 Z'], line: ['M18 26 V33', 'M24 26 V39', 'M30 26 V33'], cut: ['M15 13 H33'] },
+];
+
+function shape(s, attrs) {
+  if (/^C\s?\d/.test(s)) { const [x, y, r] = s.slice(1).trim().split(' '); return `<circle cx="${x}" cy="${y}" r="${r}" ${attrs}/>`; }
+  return `<path d="${s.replace(/^W /, '')}" ${attrs}/>`;
+}
+function draw(ic, style) {
+  const f = ic.fill || [], l = ic.line || [], c = ic.cut || [];
+  const wide = (s) => s.startsWith('W ');
+  let g = '';
+  if (style === 'A') {
+    const ink = '#d9462b';
+    g = `<g filter="url(#fStamp)" opacity=".93" transform="rotate(-4 24 24)">` +
+      f.map((s) => shape(s, `fill="${ink}"`)).join('') +
+      l.map((s) => shape(s, `fill="none" stroke="${ink}" stroke-width="${wide(s) ? 9 : 4}" stroke-linecap="round" stroke-linejoin="round"`)).join('') +
+      c.map((s) => shape(s, `fill="none" stroke="#fffdf7" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"`)).join('') + '</g>';
+  } else if (style === 'B') {
+    const ink = '#3a3026', hl = ic.c + '66';
+    g = `<g transform="translate(2.5 2.5)">` +
+      f.map((s) => shape(s, `fill="${hl}"`)).join('') +
+      l.filter(wide).map((s) => shape(s, `fill="none" stroke="${hl}" stroke-width="9" stroke-linecap="round"`)).join('') + '</g>' +
+      `<g filter="url(#fDoodle)">` +
+      f.map((s) => shape(s, `fill="none" stroke="${ink}" stroke-width="2.4" stroke-linejoin="round"`)).join('') +
+      l.map((s) => wide(s)
+        ? shape(s.replace('A9 9', 'A9 9'), `fill="none" stroke="${ink}" stroke-width="2.4" stroke-linecap="round"`) // 太い線は ふちだけ
+        : shape(s, `fill="none" stroke="${ink}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"`)).join('') +
+      c.map((s) => shape(s, `fill="none" stroke="${ink}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"`)).join('') + '</g>';
+  } else {
+    const dark = '#3a3026';
+    const outline = (sw) => `stroke="#fff" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"`;
+    // しろふち（下じき）→ 色 → 中の線
+    g = `<g style="filter: drop-shadow(0 1.5px 1.2px rgba(58,48,38,.35))">` +
+      f.map((s) => shape(s, `fill="#fff" ${outline(7)}`)).join('') +
+      l.map((s) => shape(s, `fill="none" ${outline(wide(s) ? 15 : 10)}`)).join('') + '</g>' +
+      f.map((s) => shape(s, `fill="${ic.c}"`)).join('') +
+      l.map((s) => shape(s, `fill="none" stroke="${ic.c}" stroke-width="${wide(s) ? 9 : 4}" stroke-linecap="round" stroke-linejoin="round"`)).join('') +
+      c.map((s) => shape(s, `fill="none" stroke="${dark}" stroke-opacity=".55" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"`)).join('');
+  }
+  return `<svg viewBox="0 0 48 48">${g}</svg>`;
+}
+for (const st of ['A', 'B', 'C']) {
+  document.getElementById('row' + st).innerHTML = ICONS.map((ic) => `<div class="cell">${draw(ic, st)}<span>${ic.name}</span></div>`).join('');
+  document.getElementById('tile' + st).innerHTML = [ICONS[6], ICONS[7], ICONS[8], ICONS[5]].map((ic) => `<span class="tile">${draw(ic, st)}${ic.name}</span>`).join('');
+}
+
+// ---- 先攻・後攻 ----
+const PLAYERS = [
+  { name: 'あなた', color: '#ff6b4a' }, { name: 'CPU', color: '#4a90d9' },
+  { name: 'ゆう', color: '#2fae7a' }, { name: 'みお', color: '#f2b632' },
+];
+function setupPN(stage, run) {
+  const pn = stage.querySelector('.pn');
+  let n = 2;
+  pn.innerHTML = [2, 3, 4].map((k) => `<b data-n="${k}" class="${k === 2 ? 'on' : ''}">${k}人</b>`).join('');
+  pn.onclick = (e) => { const k = +e.target.dataset.n; if (!k) return; n = k; pn.querySelectorAll('b').forEach((b) => b.classList.toggle('on', +b.dataset.n === k)); run(n, true); };
+  stage.querySelector('button').onclick = () => run(n);
+  run(n, true);
+}
+const ease = (t) => 1 - Math.pow(1 - t, 3);
+
+// 1. えんぴつ
+setupPN(document.getElementById('stPencil'), (n, still) => {
+  const st = document.getElementById('stPencil');
+  const strip = st.querySelector('.strip'), pencil = st.querySelector('.pencil'), res = st.querySelector('.result');
+  const win = Math.floor(Math.random() * n);
+  const faces = [];
+  for (let i = 0; i < 60; i++) faces.push(PLAYERS[i % n]);
+  // 止まる面（まん中の面が 当たり）
+  let stopAt = 40; while (faces[stopAt] !== PLAYERS[win]) stopAt++;
+  strip.innerHTML = faces.map((p) => `<div class="face" style="background:${p.color}">${p.name}</div>`).join('');
+  res.textContent = '';
+  const endY = -(stopAt - 1) * 20; // まん中（2番目）の面に stopAt
+  if (still) { strip.style.transform = `translateY(${-(20 - 1) * 20 + 0}px)`; pencil.style.transform = 'translateY(0)'; return; }
+  const T = 1500, t0 = performance.now(), startY = -6 * 20;
+  let last = -1;
+  const step = (now) => {
+    const t = Math.min(1, (now - t0) / T), e = ease(t);
+    const y = startY + (endY - startY) * e;
+    strip.style.transform = `translateY(${y}px)`;
+    pencil.style.transform = `translateY(${(1 - e) * -40}px) rotate(${(1 - e) * -3}deg)`;
+    const face = Math.floor(-y / 20);
+    if (face !== last) { last = face; tick(); }
+    if (t < 1) requestAnimationFrame(step);
+    else res.innerHTML = `<span style="color:${PLAYERS[win].color}">${PLAYERS[win].name}</span> が 先！`;
+  };
+  requestAnimationFrame(step);
+});
+
+// 2. あみだ
+setupPN(document.getElementById('stAmida'), (n, still) => {
+  const st = document.getElementById('stAmida');
+  const cv = st.querySelector('canvas'), ctx = cv.getContext('2d'), res = st.querySelector('.result');
+  const W = 520, H = 360, top = 56, bot = 310;
+  const xs = Array.from({ length: n }, (_, i) => W / 2 + (i - (n - 1) / 2) * (n === 2 ? 200 : n === 3 ? 160 : 120));
+  // 横の線
+  const rungs = [];
+  for (let k = 0; k < 7 + n; k++) {
+    const c = Math.floor(Math.random() * (n - 1));
+    const y = top + 20 + ((bot - top - 40) * (k + Math.random() * 0.6)) / (7 + n);
+    if (!rungs.some((r) => Math.abs(r.y - y) < 30 && Math.abs(r.c - c) <= 1)) rungs.push({ c, y });
+  }
+  rungs.sort((a, b) => a.y - b.y);
+  // 道をたどる
+  const path = (i) => {
+    const pts = [[xs[i], top]]; let c = i;
+    for (const r of rungs) {
+      if (r.c === c) { pts.push([xs[c], r.y]); c++; pts.push([xs[c], r.y]); }
+      else if (r.c === c - 1) { pts.push([xs[c], r.y]); c--; pts.push([xs[c], r.y]); }
+    }
+    pts.push([xs[c], bot]);
+    return { pts, end: c };
+  };
+  const paths = PLAYERS.slice(0, n).map((_, i) => path(i));
+  const goal = Math.floor(Math.random() * n);
+  const win = paths.findIndex((p) => p.end === goal);
+  const len = (pts) => pts.slice(1).reduce((s, p, k) => s + Math.hypot(p[0] - pts[k][0], p[1] - pts[k][1]), 0);
+  const partial = (pts, d) => {
+    const out = [pts[0]];
+    for (let k = 1; k < pts.length; k++) {
+      const a = pts[k - 1], b = pts[k], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (d >= L) { out.push(b); d -= L; } else { out.push([a[0] + ((b[0] - a[0]) * d) / L, a[1] + ((b[1] - a[1]) * d) / L]); break; }
+    }
+    return out;
+  };
+  const base = () => {
+    ctx.clearRect(0, 0, W, H);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#cbbfa8'; ctx.lineWidth = 5;
+    xs.forEach((x) => { ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bot); ctx.stroke(); });
+    rungs.forEach((r) => { ctx.beginPath(); ctx.moveTo(xs[r.c], r.y); ctx.lineTo(xs[r.c + 1], r.y); ctx.stroke(); });
+    ctx.font = '800 26px "M PLUS Rounded 1c"'; ctx.textAlign = 'center';
+    PLAYERS.slice(0, n).forEach((p, i) => { ctx.fillStyle = p.color; ctx.fillText(p.name, xs[i], top - 18); });
+    // ★
+    ctx.fillStyle = '#f2b632'; ctx.font = '800 34px "M PLUS Rounded 1c"'; ctx.fillText('★', xs[goal], bot + 40);
+  };
+  base(); res.textContent = '';
+  if (still) return;
+  const T = 1800, t0 = performance.now();
+  const step = (now) => {
+    const t = Math.min(1, (now - t0) / T);
+    base();
+    paths.forEach((p, i) => {
+      const pts = partial(p.pts, len(p.pts) * (t < 1 ? t * 1.02 : 1));
+      const off = (i - (n - 1) / 2) * 5; // 重なっても 見分けられるように 少し ずらす
+      ctx.strokeStyle = PLAYERS[i].color; ctx.lineWidth = 5;
+      ctx.beginPath(); pts.forEach(([x, y], k) => (k ? ctx.lineTo(x + off, y + off) : ctx.moveTo(x + off, y + off))); ctx.stroke();
+      const [hx, hy] = pts[pts.length - 1];
+      ctx.fillStyle = PLAYERS[i].color; ctx.beginPath(); ctx.arc(hx + off, hy + off, 9, 0, 7); ctx.fill();
+    });
+    if (t < 1) requestAnimationFrame(step);
+    else res.innerHTML = `<span style="color:${PLAYERS[win].color}">${PLAYERS[win].name}</span> が 先！`;
+  };
+  requestAnimationFrame(step);
+});
+
+// 3. どれにしようかな
+const FINGER = `<svg viewBox="0 0 40 50"><g fill="#fff" stroke="#3a3026" stroke-width="2.6" stroke-linejoin="round"><rect x="15" y="18" width="10" height="29" rx="5"/><path d="M8 4 H32 Q35 4 35 8 V18 Q35 25 28 25 H12 Q5 25 5 18 V8 Q5 4 8 4 Z"/></g><path d="M13 4 V12 M20 4 V12 M27 4 V12" stroke="#3a3026" stroke-width="2" stroke-linecap="round"/><rect x="16.3" y="19.5" width="7.4" height="5" fill="#fff"/></svg>`;
+setupPN(document.getElementById('stPoint'), (n, still) => {
+  const st = document.getElementById('stPoint');
+  const box = st.querySelector('.names'), say = st.querySelector('.say'), res = st.querySelector('.result');
+  box.innerHTML = PLAYERS.slice(0, n).map((p) => `<div class="nm" style="background:${p.color}">${p.name}</div>`).join('') + `<div class="finger">${FINGER}</div>`;
+  const nms = [...box.querySelectorAll('.nm')], fg = box.querySelector('.finger');
+  const at = (i) => { fg.style.left = nms[i].offsetLeft + 12 + 'px'; };
+  const words = ['ど', 'れ', 'に', 'し', 'よ', 'う', 'か', 'な'];
+  const win = Math.floor(Math.random() * n);
+  const start = (((win - (words.length - 1)) % n) + n) % n;
+  at(start); say.textContent = ''; res.textContent = '';
+  if (still) return;
+  let k = 0;
+  const hop = () => {
+    const i = (start + k) % n;
+    nms.forEach((el, j) => { el.classList.toggle('hit', j === i); el.classList.remove('win'); });
+    at(i); say.textContent = words[k]; tick();
+    k++;
+    if (k < words.length) setTimeout(hop, 150 + k * 18);
+    else setTimeout(() => { nms[i].classList.add('win'); res.innerHTML = `<span style="color:${PLAYERS[win].color}">${PLAYERS[win].name}</span> が 先！`; }, 220);
+  };
+  hop();
+});
+
+// カチッ
+let ac;
+function tick() {
+  try {
+    ac ||= new AudioContext();
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.value = 1400; g.gain.setValueAtTime(0.08, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.04);
+    o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.05);
+  } catch (e) {}
+}
+</script>
+</body>
+</html>
