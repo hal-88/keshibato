@@ -2715,6 +2715,11 @@ canvas.board {
   width: max-content;
   max-width: none;
   padding-bottom: 6px;
+  /* まんなか寄せは auto の 余白で（はみ出すときは 右だけに はみ出す → 横はばも 測れて 小さく できる。
+     align-items: center の ままだと 左にも はみ出して、その分が 測れずに 左右が 切れていた） */
+  align-self: flex-start;
+  margin-left: auto;
+  margin-right: auto;
 }
 .bracket {
   display: flex;
@@ -3166,7 +3171,19 @@ canvas.board {
   }
 }
 
-/* 16人の トーナメント表は たてに つめる（1画面に 大きく 出るように） */
+/* 16人の トーナメント表は たて・よこに つめる（1画面に 大きく 出るように） */
+.bracket.n16 {
+  gap: 8px;
+  min-width: 0;
+}
+.bracket.n16 .br-col {
+  min-width: 112px;
+}
+.bracket.n16 .br-name b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .bracket.n16 .br-matches {
   gap: 4px;
 }
