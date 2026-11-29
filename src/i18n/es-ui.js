@@ -179,6 +179,7 @@ export default {
   "音を タップすると 試し聞き。えらんだ音が 対戦で 鳴るよ": "Toca un sonido para oírlo. Los que elijas suenan en la batalla",
   "音量": "Volumen",
   "戻る": "Volver",
+  "プライバシーポリシー": "Política de privacidad",
   "はじめにもどす": "Restablecer",
   "{0} 優勝 {1}回": "{0} {1} títulos",
   "消しゴムバトル": "Batalla de Gomas",

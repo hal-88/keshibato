@@ -178,6 +178,7 @@ export default {
   "音を タップすると 試し聞き。えらんだ音が 対戦で 鳴るよ": "Tap a sound to hear it. Your picks play in battle",
   "音量": "Volume",
   "戻る": "Back",
+  "プライバシーポリシー": "Privacy Policy",
   "はじめにもどす": "Reset",
   "{0} 優勝 {1}回": "{0} {1} wins",
   "消しゴムバトル": "Eraser Battle",

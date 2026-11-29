@@ -5119,3 +5119,12 @@ canvas.board {
 .lang-opts [lang='ja'] {
   font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', 'Yu Gothic UI', sans-serif;
 }
+
+/* 設定の いちばん下の プライバシーポリシーへの リンク */
+.privacy-link {
+  display: block;
+  margin: 10px auto 0;
+  text-align: center;
+  font-size: 13px;
+  color: #7a6f60;
+}

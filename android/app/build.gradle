@@ -1,5 +1,10 @@
 apply plugin: 'com.android.application'
 
+// リリースの 署名（鍵は リポジトリの 外 ホームフォルダの keys\keshibato に 置く。GitHub に 上げない）
+def keyProps = new Properties()
+def keyFile = file(System.getenv('KESHIBATO_KEYS') ?: "${System.getProperty('user.home')}/keys/keshibato/keystore.properties")
+if (keyFile.exists()) keyFile.withInputStream { keyProps.load(it) }
+
 android {
     namespace = "io.github.hal88.keshibato"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -16,8 +21,19 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            if (keyProps['storeFile']) {
+                storeFile file(keyProps['storeFile'])
+                storePassword keyProps['storePassword']
+                keyAlias keyProps['keyAlias']
+                keyPassword keyProps['keyPassword']
+            }
+        }
+    }
     buildTypes {
         release {
+            if (keyProps['storeFile']) signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

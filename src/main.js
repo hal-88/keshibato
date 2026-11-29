@@ -36,6 +36,7 @@ import { runAutoMatchAsync } from './tournament/autoMatch.js';
 import { bracketHTML } from './ui/bracketView.js';
 import { engraveHTML, winBadgeHTML, plateHTML, myPlayerName } from './ui/engraveView.js';
 import { T, LANGS, getLang, setLang, LOGO, FONT } from './i18n.js';
+import { isApp } from './platform.js';
 
 setupPwa(); // アプリとしてホーム画面に置けるように（オフラインでも動く）
 
@@ -109,7 +110,8 @@ function showSettings() {
      <div class="row">
        <button class="btn ghost" data-act="back">${T(`戻る`)}</button>
        <button class="btn" data-act="reset">${T(`はじめにもどす`)}</button>
-     </div>`,
+     </div>
+     <a class="privacy-link" href="https://hal-88.github.io/keshibato/privacy.html?lang=${getLang() === 'ja' ? 'ja' : 'en'}"${isApp() ? '' : ' target="_blank" rel="noopener"'}>${T(`プライバシーポリシー`)}</a>`,
     'settings-screen',
   );
   el.querySelectorAll('[data-lang]').forEach((b) => {
