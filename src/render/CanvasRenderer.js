@@ -1853,18 +1853,27 @@ export class CanvasRenderer {
       ctx.save();
       ctx.globalAlpha = t < 0.8 ? 1 : (1 - t) / 0.2;
       const pop = t < 0.15 ? 0.5 + (t / 0.15) * 0.7 : 1.2 - Math.min(0.2, (t - 0.15) * 0.5);
-      ctx.font = `800 ${(fx.size || 34) * pop}px ${FONT}`;
+      let fs = (fx.size || 34) * pop;
+      ctx.font = `800 ${fs}px ${FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       const y = p.y - 30 - t * 40;
-      const fs = (fx.size || 34) * pop;
-      let x = p.x;
+      // 画面の はしで 切れないように：はばに 入らなければ 小さく、はみ出す ぶんは 内側へ
+      const fullW = (s) => (fx.icon ? (fx.text ? s * 1.6 : s * 1.25) : 0) + (fx.text ? (ctx.measureText(fx.text).width * s) / fs : 0);
+      const room = this.w - 16;
+      if (fullW(fs) > room) {
+        fs *= room / fullW(fs);
+        ctx.font = `800 ${fs}px ${FONT}`;
+      }
+      const half = fullW(fs) / 2;
+      const cx = Math.min(Math.max(p.x, 8 + half), this.w - 8 - half);
+      let x = cx;
       if (fx.icon) {
         // らくがきアイコン（文字が ないときは 大きく 1つ）
         const isz = fx.text ? fs * 1.35 : fs * 1.25;
         const gap = fx.text ? fs * 0.25 : 0;
         const tw = fx.text ? ctx.measureText(fx.text).width : 0;
-        const left = p.x - (isz + gap + tw) / 2;
+        const left = cx - (isz + gap + tw) / 2;
         if (fx.text) {
           // 白い まるの 上に のせて、どんな 机でも 見えるように
           ctx.fillStyle = 'rgba(255,255,255,0.85)';
@@ -1923,9 +1932,10 @@ export class CanvasRenderer {
       const nameW = ctx.measureText(text).width;
       const markW = marks.reduce((w, [, t]) => w + 4 + IS + (t ? ctx.measureText(t).width + 1 : 0), 0);
       const tw = nameW + markW + 18;
+      const tx = Math.min(Math.max(p.x, tw / 2 + 4), this.w - tw / 2 - 4); // 画面の はしで 切れないように
       ctx.fillStyle = player.color;
       ctx.beginPath();
-      roundRectPath(ctx, p.x - tw / 2, y - 11, tw, 22, 11);
+      roundRectPath(ctx, tx - tw / 2, y - 11, tw, 22, 11);
       ctx.fill();
       // 落書き風：ペンの ふち
       ctx.strokeStyle = '#3a3026';
@@ -1940,7 +1950,7 @@ export class CanvasRenderer {
         ctx.fill();
       }
       ctx.fillStyle = 'white';
-      let x = p.x - tw / 2 + 9;
+      let x = tx - tw / 2 + 9;
       ctx.textAlign = 'left';
       ctx.fillText(text, x, y + 1);
       x += nameW;

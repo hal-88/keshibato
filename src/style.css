@@ -1003,10 +1003,11 @@ body {
 .banner {
   position: absolute;
   top: 10px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: max-content;
-  max-width: calc(100% - 24px);
+  /* まん中に。translateX(-50%) は 文字が かわると ずれる ことが あるので 使わない */
+  left: 12px;
+  right: 12px;
+  margin: 0 auto;
+  width: fit-content;
   display: none;
   align-items: center;
   gap: 10px;
@@ -1016,9 +1017,14 @@ body {
   font-weight: 800;
   font-size: 15px;
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2);
+  z-index: 5; /* みんなの 帯より 上 */
 }
 .banner.show {
   display: flex;
+}
+.banner .btn {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 /* カードの確認・CPUのカード */
@@ -1072,12 +1078,15 @@ canvas.board {
 }
 .toast {
   position: absolute;
-  left: 50%;
+  left: 8px;
+  right: 8px;
   top: 16%;
-  transform: translate(-50%, -50%);
+  transform: translateY(-50%);
   font-size: clamp(26px, 6vw, 46px);
   font-weight: 800;
-  white-space: nowrap;
+  text-align: center;
+  text-wrap: balance; /* 長いときは 2行に（はみ出さない） */
+  line-height: 1.2;
   text-shadow: 0 3px 0 rgba(0, 0, 0, 0.35), 0 0 14px rgba(0, 0, 0, 0.3);
   -webkit-text-stroke: 1.5px rgba(0, 0, 0, 0.25);
   pointer-events: none;
@@ -1087,24 +1096,25 @@ canvas.board {
   animation: toast 1.5s ease-out forwards;
 }
 @keyframes toast {
-  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.6); }
-  15% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
-  25% { transform: translate(-50%, -50%) scale(1); }
+  0% { opacity: 0; transform: translateY(-50%) scale(0.6); }
+  15% { opacity: 1; transform: translateY(-50%) scale(1.1); }
+  25% { transform: translateY(-50%) scale(1); }
   80% { opacity: 1; }
-  100% { opacity: 0; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translateY(-50%) scale(1); }
 }
 .hint {
   position: absolute;
-  left: 50%;
+  /* まん中に。translateX(-50%) は「ひっぱれ！」の 動きの とちゅうで 文字が かわると ずれて はみ出した（実機） */
+  left: 12px;
+  right: 12px;
+  margin: 0 auto;
   bottom: 100px;
-  transform: translateX(-50%);
   background: rgba(255, 255, 255, 0.94);
   padding: 8px 16px;
   border-radius: 999px;
   font-weight: 800;
   font-size: 15px;
-  width: max-content;
-  max-width: calc(100% - 24px);
+  width: fit-content;
   text-align: center;
   pointer-events: none;
   display: none;
@@ -1124,8 +1134,8 @@ canvas.board {
   display: none;
 }
 @keyframes hint-pull {
-  0%, 100% { transform: translateX(-50%) scale(1); }
-  50% { transform: translateX(-50%) scale(1.08); }
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
 }
 
 /* ---- 結果 ---- */
@@ -3652,13 +3662,15 @@ canvas.board {
 .eraser-bar {
   position: absolute;
   top: 6px;
-  left: 50%;
-  transform: translateX(-50%);
+  /* left: 50% だと 半分の はばで 折りかえして しまうので、左右から まん中に */
+  left: 2%;
+  right: 2%;
+  margin: 0 auto;
+  width: fit-content;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 4px;
-  max-width: 96%;
   z-index: 4;
 }
 .ebar-chip {
@@ -5127,4 +5139,14 @@ canvas.board {
   text-align: center;
   font-size: 13px;
   color: #7a6f60;
+}
+
+/* 長い 言葉（Equilibrio・Laboratorio など）が はみ出さないように */
+.stat-label {
+  width: auto;
+  min-width: 4.6em;
+}
+.desk-choices .choice-name {
+  overflow-wrap: anywhere;
+  font-size: clamp(11px, 3.4vw, 14px);
 }
