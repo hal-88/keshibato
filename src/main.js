@@ -82,7 +82,7 @@ function showSettings() {
     `<h2 class="head">${T(`{0} 設定`, ic('gear'))}</h2>
      <h3 class="set-head">${ic('globe')} ${{ ja: '言葉', es: 'Idioma', zh: '语言' }[getLang()] || 'Language'}${getLang() === 'en' ? '' : ' / Language'}</h3>
      <div class="lang-opts">
-       ${LANGS.map((l) => `<button class="sfx-opt ${getLang() === l.id ? 'on' : ''}" data-lang="${l.id}"><b>${l.name}</b></button>`).join('')}
+       ${LANGS.map((l) => `<button class="sfx-opt ${getLang() === l.id ? 'on' : ''}" data-lang="${l.id}"><b lang="${l.id === 'zh' ? 'zh-CN' : l.id}">${l.name}</b></button>`).join('')}
      </div>
      <h3 class="set-head">${T(`{0} 効果音`, ic('soundOn'))}</h3>
      <p class="note">${T(`音を タップすると 試し聞き。えらんだ音が 対戦で 鳴るよ`)}</p>

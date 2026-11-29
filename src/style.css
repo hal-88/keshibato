@@ -5094,3 +5094,11 @@ canvas.board {
 :root:lang(zh-CN) {
   font-family: 'PingFang SC', 'Noto Sans SC', 'Noto Sans CJK SC', 'Source Han Sans SC', 'Microsoft YaHei', sans-serif;
 }
+
+/* 設定の 言葉ボタン：それぞれの 言葉の 文字で 出す（ほかの 言葉の 画面でも 1字だけ 形が ちがう のを ふせぐ） */
+.lang-opts [lang='zh-CN'] {
+  font-family: 'PingFang SC', 'Noto Sans SC', 'Noto Sans CJK SC', 'Source Han Sans SC', 'Microsoft YaHei', sans-serif;
+}
+.lang-opts [lang='ja'] {
+  font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', 'Yu Gothic UI', sans-serif;
+}
