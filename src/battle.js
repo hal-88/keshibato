@@ -73,6 +73,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     </div>`;
   const $ = (name) => root.querySelector(`[data-el="${name}"]`);
   const canvas = root.querySelector('canvas.board');
+  const stageEl = root.querySelector('.stage');
 
   const game = new Game({ desk, players, firstTurn });
   if (online?.state) game.importState(online.state);
@@ -1234,6 +1235,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
 
     refreshCardBtn();
     $('hint').classList.toggle('dragging', !!input.drag); // 引っぱっている間は「ひっぱれ！」を かくす
+    stageEl.classList.toggle('aiming', !!input.drag); // 引っぱっている間は 下の ボタンを かくす（強さバーと 重ならないように）
     const st = online && !isMyTurn() && remoteView ? smoothRemote(remoteView) : game.getState();
     st.viewer = viewerIndex; // とうめい（カード）：自分のは うすく見える
     st.online = !!online;

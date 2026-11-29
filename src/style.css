@@ -5150,3 +5150,18 @@ canvas.board {
   overflow-wrap: anywhere;
   font-size: clamp(11px, 3.4vw, 14px);
 }
+
+/* 引っぱっている間：下の カード・スタンプの ボタンを かくす（強さバー・％と 重ならないように） */
+.stage .card-btn,
+.stage .stamp-btn {
+  transition: opacity 0.15s;
+}
+.stage.aiming .card-btn,
+.stage.aiming .stamp-btn {
+  opacity: 0;
+  pointer-events: none;
+}
+/* 案内の 文章も 下の ジェスチャーの 線の ぶん 上に（強さバーと 重ならないように） */
+.hint {
+  bottom: calc(100px + env(safe-area-inset-bottom, 0px));
+}
