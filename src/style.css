@@ -3771,6 +3771,32 @@ canvas.board {
 .desk-choices .desk-thumb-wrap {
   height: 44px;
 }
+/* 机の しかけの 小さな絵（すき間・流し・本など） */
+.desk-thumb {
+  position: relative;
+  overflow: hidden;
+}
+.desk-thumb svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* 12こを 6×2 に そろえる（広い画面） */
+@media (min-width: 700px) {
+  .desk-choices {
+    grid-template-columns: repeat(6, 1fr);
+  }
+}
+/* たてに 余裕がある画面（iPad など）は 机の絵を 大きく */
+@media (min-width: 700px) and (min-height: 600px) {
+  .desk-choices .desk-thumb-wrap {
+    height: 76px;
+  }
+  .desk-choices .desk-thumb {
+    transform: none;
+  }
+}
 .desk-choices .choice-name {
   font-size: 14px;
 }

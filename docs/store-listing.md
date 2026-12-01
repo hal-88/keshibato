@@ -30,7 +30,7 @@ Play の決まりで、アプリ名や短い説明に「無料」「No.1」「�
 当てた相手をはね返す、分裂する、などの特別な力を持つものも。
 CPUに勝ったり、ガチャを引いたりして集めよう。
 
-■ 机は11種類
+■ 机は12種類
 ふつうの学習机のほか、つるつるのワックス机、真っ暗な夜の教室、
 すき間のある班の机、流しのある理科室の机など、しかけのある机で戦えます。
 
@@ -80,7 +80,7 @@ Each has its own Power, Balance and Speed,
 and some have special traits, like bouncing rivals away or splitting in two.
 Beat the CPU and spin the capsule machine to collect them all.
 
-■ 11 desks
+■ 12 desks
 Fight on a regular school desk, a slippery waxed desk, a pitch-dark classroom at night,
 group desks with gaps between them, a science lab table with a sink, and more.
 

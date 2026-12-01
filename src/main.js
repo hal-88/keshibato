@@ -424,9 +424,38 @@ function deskThumb(d) {
   const ratio = round ? 1 : s.w / s.h;
   // 机どうしの大きさのちがいがわかるように、いちばん大きい机を 80% にそろえる
   const biggest = Math.max(...DESKS.map((x) => (x.shape.type === 'circle' ? x.shape.radius * 2 : x.shape.w)));
-  const width = ((round ? s.radius * 2 : s.w) / biggest) * 80;
+  // （そのままの比だと ふつうの机が 小さすぎるので、差を 少し ちぢめる）
+  const width = ((round ? s.radius * 2 : s.w) / biggest) ** 0.6 * 88;
   return `<div class="desk-thumb ${d.look.style}" style="background:${d.look.top};border-color:${d.look.edge};
-    aspect-ratio:${ratio};width:${width}%;border-radius:${round ? '50%' : '8px'}"></div>`;
+    aspect-ratio:${ratio};width:${width}%;border-radius:${round ? '50%' : '8px'}">${deskMarks(d)}</div>`;
+}
+
+// 机の しかけ（すき間・流し・本など）を、選ぶ画面の 小さな絵にも かく
+function deskMarks(d) {
+  const f = d.features;
+  if (!f || d.shape.type !== 'rect') return '';
+  const { w, h } = d.shape;
+  const out = [];
+  const rect = (z, attr) => `<rect x="${z.x - z.w / 2}" y="${z.y - z.h / 2}" width="${z.w}" height="${z.h}" ${attr}/>`;
+  for (const z of f.zones || []) {
+    if (z.kind === 'gap') out.push(rect({ ...z, w: Math.max(z.w, 22), h: Math.max(z.h, 22) }, 'fill="rgba(70,40,15,.55)"'));
+    else if (z.kind === 'board') out.push(rect(z, 'fill="#f0ddb0" stroke="#b08a4e" stroke-width="8" rx="12"'));
+    else if (z.kind === 'rim') out.push(rect(z, 'fill="rgba(255,255,255,.55)" stroke="#8b96a3" stroke-width="14" rx="16"'));
+    else if (z.kind === 'paint') out.push(`<circle cx="${z.x}" cy="${z.y}" r="${z.r * 1.2}" fill="${z.color}"/>`);
+  }
+  for (const g of f.grooves || [])
+    out.push(`<line x1="${g.x1}" y1="${g.y1}" x2="${g.x2}" y2="${g.y2}" stroke="rgba(60,30,10,.7)" stroke-width="16" stroke-linecap="round"/>`);
+  for (const o of f.holes || []) out.push(rect(o, 'fill="#0b0d10" stroke="#9aa3ad" stroke-width="10" rx="14"'));
+  if (f.spills) out.push('<circle cx="40" cy="20" r="46" fill="#fff"/><circle cx="85" cy="50" r="24" fill="#fff"/>');
+  const postColor = { burner: '#f59e0b', tap: '#9ca3af', beaker: '#bfe3f2', flask: '#bfe3f2', knife: '#eef1f4', books: '#2e86c1', dict: '#a3293a' };
+  for (const p of f.posts || []) {
+    const c = postColor[p.kind] || '#999';
+    if (p.w != null) {
+      const deg = ((p.angle || 0) * 180) / Math.PI;
+      out.push(`<g transform="rotate(${deg} ${p.x} ${p.y})">${rect({ ...p, h: Math.max(p.h, 30) }, `fill="${c}" rx="6"`)}</g>`);
+    } else out.push(`<circle cx="${p.x}" cy="${p.y}" r="${p.r * 1.5}" fill="${c}"/>`);
+  }
+  return `<svg viewBox="${-w / 2} ${-h / 2} ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">${out.join('')}</svg>`;
 }
 
 function showDeskSelect() {

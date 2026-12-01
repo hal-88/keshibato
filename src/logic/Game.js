@@ -207,6 +207,9 @@ export class Game {
     const { w, h } = deskSize(this.desk);
     const two = n === 2; // ななめの席・たての広がりは 2人のときだけ（3〜4人だと つまってしまう）
     const a = Math.PI / 2 + (i / n) * Math.PI * 2 + (two ? this.desk.seatTilt ?? 0 : 0) + (this.desk.seatTiltAll ?? 0);
+    // 机が 席を 決めているとき（細長い机の 3〜4人など）は それを使う
+    const fixed = this.desk.seats?.[n]?.[i];
+    if (fixed) return { x: fixed[0], y: fixed[1], a: Math.atan2(fixed[1], fixed[0]) };
     const k = this.desk.startSpread ?? 0.3;
     const ky = two ? this.desk.startSpreadY ?? k : k;
     return { x: Math.cos(a) * w * k, y: Math.sin(a) * h * ky, a };

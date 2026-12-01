@@ -553,6 +553,13 @@ export class CanvasRenderer {
       ctx.restore();
       return;
     }
+    if (p.kind === 'books' || p.kind === 'dict') {
+      ctx.rotate(p.angle || 0);
+      if (p.kind === 'books') this._drawBookRow(ctx, p.w, p.h);
+      else this._drawDict(ctx, p.w, p.h);
+      ctx.restore();
+      return;
+    }
     ctx.rotate(-(this.view.rot || 0)); // 画面が回っていても 立って見えるように
     const r = p.r;
     // 机に落ちる かげ（ここが 当たる場所）
@@ -805,6 +812,58 @@ export class CanvasRenderer {
     ctx.moveTo(bx + 2, h / 2 - 1.5);
     ctx.lineTo(w / 2 - h * 2, h / 2 - 1.5);
     ctx.stroke();
+  }
+
+  // 図書室：立ててならべた本を 上から見た絵（両はしに ブックエンド）
+  _drawBookRow(ctx, w, h) {
+    const colors = ['#c0392b', '#2e86c1', '#27ae60', '#e67e22', '#8e44ad', '#f1c40f', '#16a085', '#d35485'];
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.fillRect(-w / 2 + 3, -h / 2 + 5, w, h);
+    const end = 6; // ブックエンドの あつさ
+    ctx.fillStyle = '#4b5563';
+    ctx.fillRect(-w / 2, -h / 2, end, h);
+    ctx.fillRect(w / 2 - end, -h / 2, end, h);
+    let x = -w / 2 + end;
+    const stop = w / 2 - end;
+    for (let i = 0; x < stop - 1; i++) {
+      const bw = Math.min(stop - x, 11 + ((i * 7) % 5) * 3); // 本の あつさは いろいろ
+      const bh = h - ((i * 5) % 3) * 3; // 本の 大きさも いろいろ
+      ctx.fillStyle = colors[(i * 3) % colors.length];
+      this._roundRect(ctx, x + 0.5, -bh / 2, bw - 1, bh, 2);
+      ctx.fill();
+      if (bw > 8) {
+        ctx.fillStyle = '#f6efdc'; // ページ
+        ctx.fillRect(x + 3, -bh / 2 + 2, bw - 6, bh - 3);
+        ctx.strokeStyle = 'rgba(120,100,70,0.35)';
+        ctx.lineWidth = 0.6;
+        ctx.beginPath();
+        ctx.moveTo(x + bw / 2, -bh / 2 + 3);
+        ctx.lineTo(x + bw / 2, bh / 2 - 2);
+        ctx.stroke();
+      }
+      x += bw;
+    }
+  }
+
+  // 図書室：ぶあつい じしょ（ねかせてある）
+  _drawDict(ctx, w, h) {
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    this._roundRect(ctx, -w / 2 + 4, -h / 2 + 6, w, h, 4);
+    ctx.fill();
+    ctx.fillStyle = '#f6efdc'; // ページの あつみ
+    this._roundRect(ctx, -w / 2 + 2, -h / 2 + 3, w - 1, h - 1, 3);
+    ctx.fill();
+    ctx.fillStyle = '#7b1e2b'; // 表紙
+    this._roundRect(ctx, -w / 2, -h / 2, w - 3, h - 3, 4);
+    ctx.fill();
+    ctx.fillStyle = '#5c1520'; // 背
+    ctx.fillRect(-w / 2, -h / 2 + 2, 7, h - 7);
+    ctx.strokeStyle = '#e8c56a'; // 金の わく
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(-w / 2 + 12, -h / 2 + 6, w - 22, h - 15);
+    ctx.fillStyle = '#e8c56a';
+    ctx.fillRect(-w / 2 + 19, -h * 0.16, w - 36, 4);
+    ctx.fillRect(-w / 2 + 25, h * 0.04, w - 48, 3);
   }
 
   _drawStageZone(ctx, z) {

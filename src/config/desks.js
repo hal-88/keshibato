@@ -8,6 +8,7 @@
 // 1人目は手前（画面の下）。そこから時計回りにすわる
 // startSpreadY … 2人のとき、たて方向だけ広がりを変える（なければ startSpread と同じ）
 // seatTilt    … 2人のとき、席をななめにずらす角度（ラジアン）。手前の左と むこうの右になる
+// seats       … 人数ごとに 席を 自分で決める（{ 3: [[x, y], ...], 4: [...] }。細長い机用）
 // autoCamera  … 大きい机で、カメラが消しゴムのいるあたりにズームする
 // suddenDeath … サドンデスの数値をこの机だけ変える（game.js の suddenDeath と同じ形）
 // badge       … 選ぶ画面の右上に出る文字
@@ -30,6 +31,11 @@ export const DESKS = [
     shape: { type: 'rect', w: 780, h: 250 },
     frictionScale: 1.0,
     seatTilt: 0.95, // 細長いので、手前の左と むこうの右に ななめに すわる（まっすぐ上下だと近すぎる）
+    // 3〜4人：ふちに 近すぎたので 席を 決める（4人は ジグザグ。1人目は手前、そこから時計回り）
+    seats: {
+      3: [[0, 43], [-250, -21], [250, -21]],
+      4: [[-97, 42], [-290, -42], [97, -42], [290, 42]],
+    },
     look: { style: 'steel', top: '#dfe5ea', edge: '#8f9ba5', grain: '#c7d0d8' },
   },
   {
@@ -79,15 +85,15 @@ export const DESKS = [
     name: T('班の机'),
     desc: T('4つの机をくっつけた。すき間で止まる'),
     badge: T('すき間'),
-    shape: { type: 'rect', w: 760, h: 520 },
+    shape: { type: 'rect', w: 700, h: 470 },
     frictionScale: 1.0,
     seatTiltAll: Math.PI / 4, // すき間の十字をさけて、それぞれの机に すわる
     startSpread: 0.3,
     look: { style: 'wood', top: '#e3c08e', edge: '#a87a4c', grain: '#cfa46d' },
     features: {
       zones: [
-        { kind: 'gap', x: 0, y: 0, w: 14, h: 520, scale: 3.5 }, // たてのすき間（落ちない。止まる）
-        { kind: 'gap', x: 0, y: 0, w: 760, h: 14, scale: 3.5 }, // よこのすき間
+        { kind: 'gap', x: 0, y: 0, w: 14, h: 470, scale: 2.5 }, // たてのすき間（落ちない。止まる）
+        { kind: 'gap', x: 0, y: 0, w: 700, h: 14, scale: 2.5 }, // よこのすき間
       ],
     },
   },
@@ -172,6 +178,24 @@ export const DESKS = [
         { kind: 'rim', x: 150, y: -95, w: 200, h: 140, rim: 12, scale: 3.5 },
       ],
       spills: { every: 3, r: 50, scale: 0.35, max: 3 }, // 3ターンに1回 牛乳がこぼれる
+    },
+  },
+  {
+    id: 'tosho',
+    name: T('図書室の机'),
+    desc: T('ならんだ本は かべ。落ちずに はね返る'),
+    badge: T('本のかべ'),
+    shape: { type: 'rect', w: 680, h: 440 },
+    frictionScale: 1.0,
+    startSpreadY: 0.34, seatTilt: 0.6,
+    look: { style: 'wood', top: '#c8935c', edge: '#7a4e2a', grain: '#b07c48' },
+    features: {
+      // 本（動かない。四角）。ふちに ならんだ本は かべになる。まん中に ぶあつい じしょ
+      posts: [
+        { kind: 'books', x: -170, y: -205, w: 250, h: 26, bounce: 0.55 },
+        { kind: 'books', x: 170, y: 205, w: 250, h: 26, bounce: 0.55 },
+        { kind: 'dict', x: 0, y: 0, w: 64, h: 46, angle: 0.3, bounce: 0.35 },
+      ],
     },
   },
 ];
