@@ -21,19 +21,25 @@
       "$code": {
         ".read": "auth != null",
         ".write": "auth != null && $code.matches(/^[0-9]{4}$/) && (!data.exists() || !data.child('meta/createdAt').exists() || data.child('meta/createdAt').val() < now - 21600000)",
+        ".validate": "newData.hasChildren(['meta', 'members'])",
         "meta": {
-          ".write": "auth != null",
+          ".write": "auth != null && root.child('rooms/' + $code + '/members/' + auth.uid).exists()",
           ".validate": "newData.hasChildren(['createdAt', 'host', 'status', 'deskId'])",
+          "createdAt": { ".validate": "newData.isNumber() && (newData.val() === data.val() || (newData.val() > now - 300000 && newData.val() < now + 300000))" },
+          "host": { ".validate": "newData.isString() && (newData.val() === data.val() || newData.val() === auth.uid)" },
           "status": { ".validate": "newData.val() === 'lobby' || newData.val() === 'playing' || newData.val() === 'tournament'" },
           "mode": { ".validate": "newData.val() === 'battle' || newData.val() === 'tournament'" },
-          "deskId": { ".validate": "newData.isString() && newData.val().length <= 20" }
+          "deskId": { ".validate": "newData.isString() && newData.val().length <= 20" },
+          "random": { ".validate": "newData.val() === true" },
+          "$other": { ".validate": false }
         },
         "members": {
           "$uid": {
-            ".write": "auth != null && auth.uid === $uid && (data.exists() || !root.child('rooms/' + $code + '/meta/random').exists() || root.child('rooms/' + $code + '/meta/host').val() === auth.uid || root.child('queue/' + root.child('rooms/' + $code + '/meta/host').val() + '/claim').val() === auth.uid)",
+            ".write": "auth != null && auth.uid === $uid && (data.exists() || (root.child('rooms/' + $code + '/meta/status').val() === 'lobby' && (!root.child('rooms/' + $code + '/meta/random').exists() || root.child('queue/' + root.child('rooms/' + $code + '/meta/host').val() + '/claim').val() === auth.uid)))",
+            ".validate": "newData.hasChildren(['name', 'joinedAt'])",
             "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 6" },
             "eraserId": { ".validate": "newData.isString() && newData.val().length <= 30" },
-            "joinedAt": { ".validate": "newData.isNumber()" },
+            "joinedAt": { ".validate": "newData.isNumber() && (newData.val() === data.val() || (newData.val() > now - 300000 && newData.val() < now + 300000))" },
             "online": { ".validate": "newData.isBoolean()" },
             "left": { ".validate": "newData.isBoolean()" },
             "wins": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 9999" },
@@ -57,9 +63,14 @@
           ".write": "auth != null && root.child('rooms/' + $code + '/members/' + auth.uid).exists() && !newData.exists()",
           "$id": {
             ".write": "auth != null && root.child('rooms/' + $code + '/members/' + auth.uid).exists()",
-            ".validate": "newData.hasChildren(['uid', 'id', 'at']) && newData.child('uid').val() === auth.uid && newData.child('id').isString() && newData.child('id').val().matches(/^(nice|yarareta|ganbare|sugoi|donmai|arigato)$/)"
+            ".validate": "newData.hasChildren(['uid', 'id', 'at'])",
+            "uid": { ".validate": "newData.val() === auth.uid" },
+            "id": { ".validate": "newData.isString() && newData.val().matches(/^(nice|yarareta|ganbare|sugoi|donmai|arigato)$/)" },
+            "at": { ".validate": "newData.isNumber()" },
+            "$other": { ".validate": false }
           }
-        }
+        },
+        "$other": { ".validate": false }
       }
     }
   }

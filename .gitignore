@@ -2,3 +2,6 @@ node_modules
 dist
 .claude/
 .emu/
+
+# Firebase エミュレーターの ログ（ルールの テスト）
+*-debug.log
