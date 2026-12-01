@@ -207,7 +207,7 @@ export const ERASERS = [
     shape: { type: 'rect', w: 50, h: 28, chamfer: 10 },
     look: { body: '#ffe6ee', sleeve: '#f48fb1', sleeveText: T('ポヨン') },
     stats: { power: 2, balance: 3, speed: 4 },
-    trait: { id: 'bouncy', name: T('ぽよーん'), desc: T('当たった相手を、大きくはね返す'), push: 0.3, max: 5 },
+    trait: { id: 'bouncy', name: T('ぽよーん'), desc: T('当たった相手を、大きくはね返す'), push: 0.17, max: 3.5 },
   },
   {
     id: 'twotone', rarity: 'rare',
@@ -491,7 +491,7 @@ export const ERASERS = [
     shape: { type: 'circle', radius: 26 },
     look: { art: 'donut', body: '#e0a96d', icing: '#f48fb1' },
     stats: { power: 3, balance: 2, speed: 4 },
-    trait: { id: 'spinny', name: T('くるりん'), desc: T('軽くて、いつも くるくる回りながら ぶつかる'), spinScale: 1.5, damping: 0.25, autoSpin: 0.32 },
+    trait: { id: 'spinny', name: T('くるりん'), desc: T('軽くて、いつも くるくる回りながら ぶつかる'), spinScale: 1.5, damping: 0.25, autoSpin: 0.2 },
   },
   {
     id: 'blocken', rarity: 'superrare', gacha: true, kind: 'special',
@@ -509,7 +509,7 @@ export const ERASERS = [
     shape: { type: 'rect', w: 66, h: 24, chamfer: 10 },
     look: { art: 'rocket', body: '#eceff1' },
     stats: { power: 3, balance: 3, speed: 3 },
-    trait: { id: 'rocket', name: T('ブースト'), desc: T('ぐーっと強く 引っぱって弾くと（8割以上）、真っすぐ ロケット突進'), minPower: 0.8, accel: 0.24, ms: 450 },
+    trait: { id: 'rocket', name: T('ブースト'), desc: T('ぐーっと強く 引っぱって弾くと（8割以上）、真っすぐ ロケット突進'), minPower: 0.8, accel: 0.12, ms: 380 },
   },
   {
     id: 'ninjakeshi', rarity: 'superrare', gacha: true, kind: 'special',

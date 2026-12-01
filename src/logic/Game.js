@@ -32,6 +32,9 @@ const BASE_DT = 1000 / 60;
 const GUARDED_CARDS = ['skip', 'swap', 'fan', 'quake', 'guruguru', 'reverse', 'shrinkbeam', 'tilt', 'shuffle'];
 
 const traitOf = (e) => e.def?.trait || {};
+// 駒が 入れかわる とき（タマゴンの ふ化・パカッターの 分裂）に 引きつぐ、カードや 相手の とくせいの 効果
+const CARRY_KEYS = ['confused', 'hold', 'holdUntil', 'grip', 'gripPending', 'gripScale', 'anchorPending', 'clear',
+  'invisLeft', 'shield', 'extraLife', 'reverseNext', 'powerNext', 'curTurnPos', 'prevTurnPos', 'inked', 'wobbly', 'happy'];
 // フルーツンの「こんらん」の数値（反対に飛ぶ確率・強さ）
 const confuseParams = () => findEraser('fruit')?.trait || {};
 
@@ -261,6 +264,7 @@ export class Game {
       frictionMul: 1,
       // カードの効果
       sizeLeft: 0, // ビッグ・ちびっこ が続く残りターン
+      cardSize: null, // カードの 大きさ { sizeScale, massScale }（とくせいの 大きさとは 別に 持つ）
       anchorPending: false,
       anchored: false,
       hold: false,
@@ -554,8 +558,7 @@ export class Game {
 
   /** ユキダマン：大きさを なおす（大きいほど 重い） */
   _applySnow(e) {
-    this._setSize(e, Math.abs(e.snow - 1) < 0.005 ? null : { sizeScale: e.snow, massScale: e.snow * e.snow });
-    e.sizeLeft = 0;
+    this._refreshSize(e); // カード（ビッグなど）の 大きさは 消さずに かけ合わせる
   }
 
   /** ケンパー：ぴょんぴょん はねる（はねている 間は 飛び越える） */
@@ -1258,8 +1261,7 @@ export class Game {
         break;
       case 'big':
       case 'mini':
-        this._setSize(e, prm);
-        e.sizeLeft = prm.turns ?? 2;
+        this._setCardSize(e, prm, prm.turns ?? 2);
         break;
       case 'curve':
         this.turn.curve = { budgetMs: prm.maxMs ?? 1600, accel: prm.accel ?? 0.45 };
@@ -1370,8 +1372,7 @@ export class Game {
         break;
       case 'shrinkbeam': {
         const o = this.erasers[target];
-        this._setSize(o, { sizeScale: prm.sizeScale ?? 0.6, massScale: prm.massScale ?? 0.6 });
-        o.sizeLeft = prm.turns ?? 2;
+        this._setCardSize(o, { sizeScale: prm.sizeScale ?? 0.6, massScale: prm.massScale ?? 0.6 }, prm.turns ?? 2);
         break;
       }
       case 'thief':
@@ -1538,15 +1539,43 @@ export class Game {
     return { ok: true };
   }
 
-  /** 大きさを変える（ビッグ・ちびっこ）。prm が null なら元にもどす */
+  /** とくせいで 決まる 大きさ（ユキダマンの 雪・マトリョの 人形）。ふつうは null */
+  _traitSize(e) {
+    const t = traitOf(e);
+    if (t.id === 'snowball' && Math.abs(e.snow - 1) >= 0.005) return { sizeScale: e.snow, massScale: e.snow * e.snow };
+    if (t.id === 'matryoshka' && e.dolls > 0) {
+      return { sizeScale: Math.pow(t.shrink ?? 0.8, e.dolls), massScale: Math.pow(t.lighter ?? 0.72, e.dolls) };
+    }
+    return null;
+  }
+
+  /** とくせいの 大きさ × カードの 大きさ を かけ合わせて、体に 反映する */
+  _refreshSize(e) {
+    const a = this._traitSize(e);
+    const b = e.cardSize;
+    if (!a && !b) return this._setSize(e, null);
+    this._setSize(e, {
+      sizeScale: (a?.sizeScale ?? 1) * (b?.sizeScale ?? 1),
+      massScale: (a?.massScale ?? 1) * (b?.massScale ?? 1),
+    });
+  }
+
+  /** カード（ビッグ・ちびっこ・縮めビーム）の 大きさ。prm が null なら 切れて、とくせいの 大きさに もどる */
+  _setCardSize(e, prm, turns = 0) {
+    e.cardSize = prm ? { sizeScale: prm.sizeScale ?? 1.5, massScale: prm.massScale ?? 1 } : null;
+    e.sizeLeft = prm ? turns : 0;
+    this._refreshSize(e);
+  }
+
+  /** 体の 大きさを 変える（下うけ。ふだんは _refreshSize / _setCardSize を 使う）。prm が null なら元にもどす */
   _setSize(e, prm) {
     const wasStatic = e.body.isStatic;
     if (wasStatic) Body.setStatic(e.body, false);
     if (e.size !== 1) {
       Body.scale(e.body, 1 / e.size, 1 / e.size);
       e.size = 1;
-      e.cardMass = 1;
     }
+    e.cardMass = 1;
     if (prm) {
       const k = prm.sizeScale ?? 1.5;
       Body.scale(e.body, k, k);
@@ -1860,7 +1889,8 @@ export class Game {
         }
       }
       // ジシャクン：近くを動いている相手を、すこし 引きよせる
-      if (et.id === 'magnet' && (this.phase === 'moving' || this.phase === 'settling')) {
+      // （3.5秒を すぎたら 引かない。引きあって いつまでも 止まらない ことが あったため）
+      if (et.id === 'magnet' && (this.phase === 'moving' || this.phase === 'settling') && this._movingMs < (et.maxMs ?? 3500)) {
         const R = et.range ?? 150;
         for (const o of this._allPieces()) {
           if (!o.alive || o.playerIndex === e.playerIndex || o.body.isStatic || o.body.speed < 0.4) continue;
@@ -2630,8 +2660,7 @@ export class Game {
       Body.setVelocity(n.body, b.velocity);
       Body.setAngularVelocity(n.body, b.angularVelocity);
       // カードの効果などは そのまま 引きつぐ（大きさは もとにもどる）
-      for (const k of ['confused', 'hold', 'holdUntil', 'grip', 'gripPending', 'gripScale', 'anchorPending', 'clear',
-        'invisLeft', 'shield', 'extraLife', 'reverseNext', 'powerNext', 'curTurnPos', 'prevTurnPos']) n[k] = egg[k];
+      for (const k of CARRY_KEYS) n[k] = egg[k];
       n.hatched = true;
       n.isExtra = egg.isExtra;
       Composite.remove(this.engine.world, b);
@@ -2673,9 +2702,10 @@ export class Game {
     const p = e.body.position;
     if (edgeClearance(this.desk, p.x, p.y) >= (t.pinch ?? 75)) return;
 
-    if (e.size !== 1) {
-      this._setSize(e, null);
+    if (e.size !== 1 || e.cardSize) {
+      e.cardSize = null;
       e.sizeLeft = 0;
+      this._setSize(e, null);
     }
     if (e.anchored) {
       Body.setStatic(e.body, false);
@@ -2717,7 +2747,7 @@ export class Game {
     const a = this._makePiece(halfDef, i, p.x, p.y, angle, massScale);
     const b = this._makePiece(halfDef, i, spot.x, spot.y, angle + 0.4, massScale);
     for (const piece of [a, b]) piece.splitDone = true;
-    a.confused = e.confused;
+    for (const k of CARRY_KEYS) a[k] = e[k]; // もういっかい・さかさま・墨 などは 分かれても そのまま
     b.isExtra = true;
     this.erasers[i] = a;
     this.extras.push(b);
@@ -2751,8 +2781,10 @@ export class Game {
         continue;
       }
       const ft = traitOf(e);
+      // ふみとどまり（カード）が きいている あいだは、とくせいの 復活や もういっかい を 使わずに とっておく
+      const holding = !inHole && !e.isExtra && (e.hold || this.time < e.holdUntil);
       // ケリハネ：1試合に1回、羽根を けり上げて 机に もどる
-      if (ft.id === 'kickback' && !e.kickUsed && !e.isExtra && !inHole) {
+      if (ft.id === 'kickback' && !e.kickUsed && !e.isExtra && !inHole && !holding) {
         e.kickUsed = true;
         const q = clampInside(this.desk, p.x, p.y, this.pieceExtent(e) + 6);
         Body.setPosition(e.body, q);
@@ -2762,13 +2794,12 @@ export class Game {
         continue;
       }
       // マトリョ：中から 一回り 小さい 人形が 出てきて、まんなかで 復活
-      if (ft.id === 'matryoshka' && (e.dolls || 0) < (ft.lives ?? 2) && !e.isExtra) {
+      if (ft.id === 'matryoshka' && (e.dolls || 0) < (ft.lives ?? 2) && !e.isExtra && !holding) {
         const n = (e.dolls || 0) + 1;
         const spot = this._freeSpotNear(0, 0, e);
         if (spot) {
           e.dolls = n;
-          this._setSize(e, { sizeScale: Math.pow(ft.shrink ?? 0.8, n), massScale: Math.pow(ft.lighter ?? 0.72, n) });
-          e.sizeLeft = 0;
+          this._setCardSize(e, null); // カードの 大きさは ここで 切れる。人形の 大きさは _traitSize が 決める
           if (ft.restAfter !== false) this.players[e.playerIndex].skipNext = true; // 人形を 開けているので 次の番は お休み
           Body.setPosition(e.body, spot);
           Body.setVelocity(e.body, { x: 0, y: 0 });
@@ -2778,7 +2809,7 @@ export class Game {
         }
       }
       // もういっかい（カード）：1回だけ まんなかに もどってくる
-      if (e.extraLife && !e.isExtra && !this.extras.some((x) => x.alive && x.playerIndex === e.playerIndex)) {
+      if (e.extraLife && !holding && !e.isExtra && !this.extras.some((x) => x.alive && x.playerIndex === e.playerIndex)) {
         const spot = this._freeSpotNear(0, 0, e);
         if (spot) {
           e.extraLife = false;
@@ -2823,6 +2854,7 @@ export class Game {
         // かけらが落ちた（まだメインが残っている）
         this.extras = this.extras.filter((x) => x !== e);
         this.debris.push(e);
+        if (e.extraLife && this.erasers[i]?.alive) this.erasers[i].extraLife = true; // もういっかい は のこった ほうへ
         this._emit('pieceFall', { playerIndex: i, x: p.x, y: p.y });
         continue;
       }
@@ -2831,6 +2863,7 @@ export class Game {
         // メインが落ちたけど、かけらが残っているのでセーフ
         this.extras = this.extras.filter((x) => x !== spare);
         spare.isExtra = false;
+        if (e.extraLife) spare.extraLife = true; // もういっかい は のこった ほうへ
         this.debris.push(e);
         this.erasers[i] = spare;
         this._emit('pieceFall', { playerIndex: i, x: p.x, y: p.y });
@@ -3106,11 +3139,22 @@ export class Game {
     e.grip = 0;
     if (e.sizeLeft > 0) {
       e.sizeLeft--;
-      if (e.sizeLeft === 0) this._setSize(e, null);
+      if (e.sizeLeft === 0) this._setCardSize(e, null); // カードが 切れたら、とくせいの 大きさ（雪・人形）に もどる
     }
     for (const pc of [e, ...this.extrasOf(i)]) {
       pc.clear = false;
       pc.camoHidden = false;
+    }
+    // パカッター：カードを 使った あとで メインを 切りかえると、効果が かけらの ほうに のこる → 同じように 進める
+    for (const pc of this.extrasOf(i)) {
+      pc.hold = false;
+      pc.holdUntil = 0;
+      pc.shield = false;
+      if (pc.invisLeft > 0) pc.invisLeft--;
+      if (pc.sizeLeft > 0) {
+        pc.sizeLeft--;
+        if (pc.sizeLeft === 0) this._setCardSize(pc, null);
+      }
     }
     if (traitOf(e).id === 'dice') this._rollDice(e); // サイコロン：番のたびに サイコロ
     if (traitOf(e).id === 'curry') this._gather(e); // カレーライス：人気者で みんな 寄ってくる
@@ -3157,6 +3201,7 @@ export class Game {
       baseMass: e.baseMass,
       size: e.size,
       sizeLeft: e.sizeLeft,
+      cardSize: e.cardSize,
       cardMass: e.cardMass,
       traitMass: e.traitMass,
       frictionMul: e.frictionMul,
@@ -3298,6 +3343,7 @@ export class Game {
         frictionMul: pk.frictionMul,
         maxSpeed: pk.maxSpeed ?? e.maxSpeed,
         sizeLeft: pk.sizeLeft,
+        cardSize: pk.cardSize || null,
         anchorPending: pk.anchorPending,
         hold: pk.hold,
         gripPending: pk.gripPending,
