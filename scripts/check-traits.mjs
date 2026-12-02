@@ -2,7 +2,7 @@
 // 使い方: node scripts/check-traits.mjs [1こあたりの試合数] [人数]
 // （対戦の 回し方は sim.mjs と 同じ）
 import { Game } from '../src/logic/Game.js';
-import { planCpuShot, planCpuCard, pickTarget, chooseCpuPiece } from '../src/ai/cpu.js';
+import { planCpuShot, planCpuCard, chooseCpuPiece, cpuSteer } from '../src/ai/cpu.js';
 import { DESKS } from '../src/config/desks.js';
 import { ERASERS } from '../src/config/erasers.js';
 import { drawRandomCard } from '../src/config/cards.js';
@@ -43,13 +43,7 @@ for (const hero of ERASERS) {
         let ms = 0;
         const run = () => {
           while (g.phase === 'moving' || g.phase === 'settling' || g.phase === 'shrinking') {
-            if (g.canSteer(shooter) && !g.turn.curve?.brush) {
-              const t = pickTarget(g, shooter);
-              if (t) {
-                const me = g.getState().erasers[shooter];
-                g.steer(shooter, t.t.x - me.x, t.t.y - me.y);
-              }
-            }
+            if (g.canSteer(shooter) && !g.turn.curve?.brush) cpuSteer(g, shooter);
             g.step(PHYSICS.timeStep);
             ms += PHYSICS.timeStep;
             if (ms > 20000) throw new Error('stuck ' + g.phase);

@@ -2,7 +2,7 @@
 // 少しずつ 計算して、画面が かたまらないようにする（runAutoMatchAsync）
 
 import { Game } from '../logic/Game.js';
-import { planCpuShot, planCpuCard, pickTarget, chooseCpuPiece } from '../ai/cpu.js';
+import { planCpuShot, planCpuCard, chooseCpuPiece, cpuSteer } from '../ai/cpu.js';
 import { findDesk } from '../config/desks.js';
 import { findEraser } from '../config/erasers.js';
 import { drawRandomCard } from '../config/cards.js';
@@ -24,13 +24,7 @@ function playOut(g) {
     const run = () => {
       let ms = 0;
       while (g.phase === 'moving' || g.phase === 'settling' || g.phase === 'shrinking') {
-        if (g.canSteer(shooter)) {
-          const tg = pickTarget(g, shooter);
-          if (tg) {
-            const me = g.getState().erasers[shooter];
-            g.steer(shooter, tg.t.x - me.x, tg.t.y - me.y);
-          }
-        }
+        cpuSteer(g, shooter);
         g.step(PHYSICS.timeStep);
         if ((ms += PHYSICS.timeStep) > 20000) break;
       }

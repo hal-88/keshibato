@@ -1,7 +1,7 @@
 // CPU どうしを画面なしで戦わせて、ターンの長さや勝ち方を調べる（調整用）
 // 使い方: node scripts/sim.mjs [試合数] [机id か all] [人数] [1人目の消しゴムid（なければランダム）]
 import { Game } from '../src/logic/Game.js';
-import { planCpuShot, planCpuCard, pickTarget, chooseCpuPiece } from '../src/ai/cpu.js';
+import { planCpuShot, planCpuCard, chooseCpuPiece, cpuSteer } from '../src/ai/cpu.js';
 import { DESKS, findDesk } from '../src/config/desks.js';
 import { ERASERS, findEraser } from '../src/config/erasers.js';
 import { drawRandomCard } from '../src/config/cards.js';
@@ -63,11 +63,7 @@ for (let m = 0; m < N; m++) {
       const run = () => {
         while (g.phase === 'moving' || g.phase === 'settling' || g.phase === 'shrinking') {
           if (g.canSteer(shooter) && !g.turn.curve?.brush) { // カーリンの ブラシは CPU は 使わない（本番と 同じ）
-            const t = pickTarget(g, shooter);
-            if (t) {
-              const me = g.getState().erasers[shooter];
-              g.steer(shooter, t.t.x - me.x, t.t.y - me.y);
-            }
+            cpuSteer(g, shooter);
           }
           g.step(PHYSICS.timeStep);
           ms += PHYSICS.timeStep;

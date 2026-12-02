@@ -27,13 +27,13 @@ export const RARITY = {
 export const CARDS = [
   {
     id: 'rapid', name: T('連打'), icon: 'rapid', type: 'attack', rarity: 'normal',
-    desc: T('このターン、2回続けて弾ける'),
-    params: { extraFlicks: 1 },
+    desc: T('このターン、2回続けて弾ける（2回目は 弱め）'),
+    params: { extraFlicks: 1, secondPower: 0.6 }, // secondPower：2回目の 強さ。1 だと 2人戦で 勝率 68%（2026-12-02）
   },
   {
     id: 'big', name: T('ビッグ'), icon: 'big', type: 'attack', rarity: 'normal',
     desc: T('自分のターン2回分、すごく大きく重くなる'),
-    params: { sizeScale: 2.1, massScale: 2.5, turns: 2 },
+    params: { sizeScale: 2.1, massScale: 1.5, turns: 2 }, // 重さ 2.5 だと 2人戦で 勝率 72%（2026-12-02）
   },
   {
     id: 'curve', name: T('カーブ'), icon: 'curve', type: 'attack', rarity: 'normal',
@@ -51,7 +51,7 @@ export const CARDS = [
     params: { powerScale: 1.5 },
   },
   {
-    id: 'anchor', name: T('重り'), icon: 'anchor', type: 'defense', rarity: 'normal',
+    id: 'anchor', name: T('重り'), icon: 'anchor', type: 'defense', rarity: 'rare', // 2人戦で 勝率 73% → レアに（2026-12-02）
     desc: T('次の自分のターンまで、当てられても動かない'),
   },
   {
@@ -67,8 +67,8 @@ export const CARDS = [
   },
   {
     id: 'mini', name: T('ちびっこ'), icon: 'mini', type: 'defense', rarity: 'normal',
-    desc: T('自分のターン2回分、すごく小さく軽くなって 当たりにくい'),
-    params: { sizeScale: 0.45, massScale: 0.45, turns: 2 },
+    desc: T('自分のターン2回分、すごく小さくなって 当たりにくい（重さは そのまま）'),
+    params: { sizeScale: 0.45, massScale: 1, turns: 2 }, // 軽くすると ハズレより 弱かった（2026-12-02）
   },
   {
     id: 'grip', name: T('滑り止め'), icon: 'grip', type: 'defense', rarity: 'normal',
@@ -82,7 +82,7 @@ export const CARDS = [
     params: { length: 260, width: 20, look: 'ruler' },
   },
   {
-    id: 'skip', name: T('スキップ'), icon: 'skip', type: 'hinder', rarity: 'normal',
+    id: 'skip', name: T('スキップ'), icon: 'skip', type: 'hinder', rarity: 'rare', // 2人戦で 勝率 67% → レアに（2026-12-02）
     desc: T('相手の次のターンを飛ばす'),
     target: 'opponent',
   },
@@ -142,7 +142,7 @@ export const CARDS = [
   {
     id: 'pierce', name: T('貫き'), icon: 'pierce', type: 'attack', rarity: 'normal',
     desc: T('当てた相手を 押したまま、止まらずに 進み続ける'),
-    params: { keep: 0.9, ms: 600 },
+    params: { keep: 0.9, ms: 600, edgeStop: 110 }, // edgeStop：ふちの この手前で 止まれる 速さまで（自分も 落ちる のを ふせぐ）
   },
   {
     id: 'bowling', name: T('ボウリング'), icon: 'bowling', type: 'attack', rarity: 'rare',

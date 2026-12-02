@@ -8,7 +8,7 @@
 import { Game } from './logic/Game.js';
 import { CanvasRenderer } from './render/CanvasRenderer.js';
 import { FlickInput } from './input/FlickInput.js';
-import { planCpuShot, planCpuCard, chooseCpuPiece } from './ai/cpu.js';
+import { planCpuShot, planCpuCard, chooseCpuPiece, cpuSteer } from './ai/cpu.js';
 import { GAME } from './config/game.js';
 import { PHYSICS } from './config/physics.js';
 import { ONLINE } from './config/online.js';
@@ -1206,11 +1206,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
 
     // CPU のカーブ：ねらった相手のほうへ曲げる
     const cur = game.players[game.turnIndex];
-    if (cur.type === 'cpu' && game.canSteer(game.turnIndex) && cpuSteerTarget >= 0) {
-      const me = posOf(game.turnIndex);
-      const t = posOf(cpuSteerTarget);
-      if (t.alive) game.steer(game.turnIndex, t.x - me.x, t.y - me.y);
-    }
+    if (cur.type === 'cpu' && game.canSteer(game.turnIndex) && cpuSteerTarget >= 0) cpuSteer(game, game.turnIndex, cpuSteerTarget);
 
     if (isMyTurn()) {
       // 自分で計算する（オンラインでは、自分の番のときだけ）

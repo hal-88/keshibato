@@ -1258,6 +1258,7 @@ export class Game {
     switch (def.id) {
       case 'rapid':
         this.turn.extraFlicks += prm.extraFlicks ?? 1;
+        this.turn.rapidPower = prm.secondPower ?? 1; // 2回目の 強さ（1 より 小さいと 弱い）
         break;
       case 'big':
       case 'mini':
@@ -1321,6 +1322,11 @@ export class Game {
         const b = { ...o.body.position };
         Body.setPosition(e.body, b);
         Body.setPosition(o.body, a);
+        // 大きさが ちがうと、となりの 消しゴムや 鉛筆に めりこむことが ある → 少し おしあって はなれる
+        const jammed = (x) =>
+          this._allPieces().some((y) => y !== x && y.alive && Matter.Collision.collides(x.body, y.body)?.collided) ||
+          this.pencils.some((pc) => pc.alive && Matter.Collision.collides(x.body, pc.body)?.collided);
+        if (jammed(e) || jammed(o)) this._startMotion('settling');
         break;
       }
       case 'teleport':
@@ -1479,8 +1485,11 @@ export class Game {
     // カードどろぼう：相手のカードを うばう（使うまえに 相手のカードを 見ておく）
     let stolen = null;
     if (def.id === 'thief') {
-      stolen = this.players[target].card.def;
-      this.players[target].card.used = true;
+      const victim = this.players[target];
+      stolen = victim.card.def;
+      victim.card.used = true;
+      // 盗まれた人が まだ カードを 持っていたら（ピニャの カード）、次の 1枚が 手札に なる
+      if (victim.cardQueue?.length) victim.card = { def: victim.cardQueue.shift(), used: false };
     }
     this._emit('card', { playerIndex: i, card: def, params, target });
 
@@ -1508,12 +1517,19 @@ export class Game {
     if (def.id === 'okawari') {
       const cards = [];
       const no = ['okawari', 'roulette', 'tameuchi', 'thief']; // ターンが 終わる・カードが 入れかわるものは 出ない
-      if (!e.prevTurnPos) no.push('rewind'); // まだ 戻る場所が ない
+      // 今 使えない カードも 出ない（引いたのに だまって 消える のを ふせぐ）
+      //   戻る場所が ない・ふさがっている 巻き戻し／えらべる 相手が いない カード（クロケシの ガード）
+      const q = e.prevTurnPos;
+      if (!q || !isInsideDesk(this.desk, q.x, q.y) || !this.validatePlacement('eraser', q, i, { params: { edgeMargin: 1 } }).ok) no.push('rewind');
+      for (const c of GUARDED_CARDS) {
+        if (findCard(c)?.target && !this.opponentsOf(i, c).length) no.push(c);
+      }
       for (let k = 0; k < (prm.draw ?? 2); k++) {
         const c = drawRandomCard([...no, ...cards.map((x) => x.id)]);
         cards.push(c);
       }
       this._emit('newCard', { playerIndex: i, cards, together: true });
+      const rest = p.cardQueue || []; // 前から 持っていた カード（ピニャ）は なくさない
       const later = [];
       for (const c of cards) {
         const needs = c.place || (c.target && this.opponentsOf(i, c.id).length > 1);
@@ -1526,12 +1542,14 @@ export class Game {
         // 地震・扇風機などで 動き出していても、もう1枚も いっしょに 使う
         const moving = this.phase !== 'aim';
         this.phase = 'aim';
-        this.useCard(i, {});
+        const r = this.useCard(i, {});
         if (moving && this.phase === 'aim') this._startMotion('settling');
+        if (!r.ok) later.push(c); // 使えなかったら 手札に のこす
       }
+      later.push(...rest);
       p.card = later.length ? { def: later[0], used: false } : { def, used: true };
       p.cardQueue = later.slice(1);
-      if (later.length) this._emit('nextCard', { playerIndex: i, card: later[0], pick: true });
+      if (later.length) this._emit('nextCard', { playerIndex: i, card: later[0], pick: !rest.includes(later[0]) });
     } else if (p.cardQueue?.length) {
       p.card = { def: p.cardQueue.shift(), used: false };
       this._emit('nextCard', { playerIndex: i, card: p.card.def });
@@ -1824,7 +1842,12 @@ export class Game {
       // つらぬき：当てたあとも いきおいを たもつ
       if (e.pierceUntil > this.time && e.pierceDir) {
         const left = (e.pierceUntil - this.time) / (e.pierceMs || 600);
-        const want = e.pierceSpeed * (e.pierceKeep || 0.9) * (0.4 + 0.6 * left);
+        let want = e.pierceSpeed * (e.pierceKeep || 0.9) * (0.4 + 0.6 * left);
+        if (e.pierceEdge > 0) {
+          // カードの 貫き：ふちの 手前で 止まれる 速さまでしか たもたない（押しながら 自分も 落ちる のを ふせぐ）
+          const room = distanceToEdge(this.desk, e.body.position.x, e.body.position.y, e.pierceDir.x, e.pierceDir.y) - e.pierceEdge;
+          want = Math.min(want, Math.sqrt(Math.max(0, 2 * PHYSICS.kineticDecel * this.desk.frictionScale * room)));
+        }
         if (e.body.speed < want) Body.setVelocity(e.body, { x: e.pierceDir.x * want, y: e.pierceDir.y * want });
       }
       // ショウジョウヅツ：自分で弾いて 転がっているあいだは 向きが かわらない（転がる向きに まっすぐ）
@@ -2038,6 +2061,8 @@ export class Game {
       // 当たり方（まん中・はし・回転）で 押す 力と 回り方が きまる（ランダムでは ない）
       const how = this._hitTransfer(a, b, x, y, power);
       if (pa && pb && this.phase === 'moving') this._cardHit(pair, pa, pb);
+      // 弾いた人の 消しゴムが 相手に 当たった（CPU の カーブが「当たった あと」を 知る ため）
+      if (pa && pb && this.phase === 'moving' && pa.playerIndex !== pb.playerIndex && (pa.playerIndex === this.turnIndex || pb.playerIndex === this.turnIndex)) this.turn.hitFoe = true;
       if (pa) this._traitHit(pa, pb, power, x, y);
       if (pb) this._traitHit(pb, pa, power, x, y);
       this._emit('hit', { x, y, power, pencil: a.label === 'pencil' || b.label === 'pencil', just: how.just, spun: how.spun });
@@ -2208,6 +2233,7 @@ export class Game {
         me.pierceDir = { x: me.body.velocity.x / sp, y: me.body.velocity.y / sp };
         me.pierceMs = findCard('pierce')?.params?.ms ?? 600;
         me.pierceKeep = findCard('pierce')?.params?.keep ?? 0.9;
+        me.pierceEdge = findCard('pierce')?.params?.edgeStop ?? 0;
         me.pierceUntil = this.time + me.pierceMs;
         this._emit('cardFx', { type: 'pierce', playerIndex: shooter, x: o.body.position.x, y: o.body.position.y });
       }
@@ -2222,6 +2248,7 @@ export class Game {
       me.pierceDir = { x: me.body.velocity.x / sp, y: me.body.velocity.y / sp };
       me.pierceMs = t.ms ?? 450;
       me.pierceKeep = t.keep ?? 0.85;
+      if (!this.turn.pierce) me.pierceEdge = 0; // とくせいの 貫きは ふちでも 止まらない
       me.pierceUntil = this.time + me.pierceMs;
     }
     // ボウリング：当てられた相手が ほかの相手に当たると、力が そのまま うつる
@@ -2990,6 +3017,10 @@ export class Game {
     if (cur.alive && this.turn.extraFlicks > 0) {
       // 連打：同じ人がもう1回
       this.turn.extraFlicks--;
+      if (this.turn.rapidPower) {
+        this.turn.powerMul *= this.turn.rapidPower;
+        this.turn.rapidPower = 0;
+      }
       this.phase = 'aim';
       this._emit('again', { playerIndex: this.turnIndex });
       return;

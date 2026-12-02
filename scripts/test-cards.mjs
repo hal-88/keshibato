@@ -233,6 +233,80 @@ const flick = (g, i, dx, dy, s) => {
   const myC = Math.hypot(st.erasers[0].x, st.erasers[0].y);
   check('せきがえ', r.ok && myC < 80, r.reason || `me=${myC.toFixed(0)}`);
 }
+// ---- 2026-12-02 の 直し ----
+const touching = (g) => {
+  const list = g.erasers.filter((e) => e.alive);
+  // 0.5 より 浅い ふれあいは「となりに くっついているだけ」（物理の あそび）
+  return list.some((a, k) => list.slice(k + 1).some((b) => (Matter.Collision.collides(a.body, b.body)?.depth ?? 0) > 0.5));
+};
+// いれかえ：大きさが ちがっても、となりに めりこんだ ままに ならない
+{
+  const { g } = make('swap', 3);
+  g._setCardSize(g.erasers[0], findCard('big').params, 2); // ビッグに なっている
+  put(g, 0, -200, 0);
+  put(g, 1, 100, 0);
+  put(g, 2, 100, 40); // 相手の すぐ となり
+  const r = g.useCard(0, { target: 1 });
+  const jam = touching(g);
+  run(g);
+  check('いれかえ：めりこみを ほどく', r.ok && jam && !touching(g) && g.phase === 'aim' && g.turnIndex === 0, `はじめ=${jam} あと=${touching(g)}`);
+}
+// おかわり：相手が ガード（クロケシ）なら、相手を えらぶ カードは 出ない
+{
+  let bad = 0;
+  let lost = 0;
+  for (let k = 0; k < 300; k++) {
+    const { g } = make('okawari', 2, ['white-standard', 'kurokeshi']);
+    let drawn = [];
+    const used = [];
+    g.on('newCard', (c) => (drawn = c.cards.map((x) => x.id)));
+    g.on('card', (c) => used.push(c.card.id));
+    g.useCard(0, {});
+    run(g);
+    if (drawn.some((id) => ['skip', 'swap', 'reverse', 'shrinkbeam', 'rewind'].includes(id))) bad++;
+    const p = g.players[0];
+    const hand = p.card && !p.card.used ? [p.card.def.id, ...(p.cardQueue || []).map((c) => c.id)] : [];
+    if (!drawn.every((id) => used.includes(id) || hand.includes(id))) lost++;
+  }
+  check('おかわり：使えない カードは 出ない', bad === 0 && lost === 0, `出た=${bad} 消えた=${lost}`);
+}
+// おかわり：前から 持っていた カード（ピニャ）は なくならない
+{
+  const { g } = make('okawari');
+  g.players[0].cardQueue = [findCard('fullpower')];
+  g.useCard(0, {});
+  run(g);
+  const p = g.players[0];
+  const hand = p.card && !p.card.used ? [p.card.def.id, ...(p.cardQueue || []).map((c) => c.id)] : [];
+  check('おかわり：持っていた カードは のこる', hand.includes('fullpower'), hand.join(','));
+}
+// カードどろぼう：盗まれた 人の 次の カードが 手札に なる
+{
+  const players = [0, 1].map((i) => ({
+    name: 'P' + i, type: 'cpu', eraser: findEraser('white-standard'), color: '',
+    card: i === 0 ? findCard('thief') : findCard('fullpower'),
+  }));
+  const g = new Game({ desk: findDesk('study'), players, firstTurn: 0 });
+  g.players[1].cardQueue = [findCard('grip')];
+  g.useCard(0, { target: 1 });
+  const v = g.players[1];
+  check('カードどろぼう：次の カード', g.players[0].card.def.id === 'fullpower' && v.card.def.id === 'grip' && !v.card.used && v.cardQueue.length === 0);
+}
+// 連打：2回目は 弱め（secondPower）。3回目は ない
+{
+  const { g } = make('rapid');
+  put(g, 0, 0, 0);
+  put(g, 1, 0, 150);
+  g.useCard(0, {});
+  const first = g.turn.powerMul;
+  g.flick(0, 1, 0, 0.2, 0);
+  run(g);
+  const sp = findCard('rapid').params.secondPower;
+  check('連打：2回目は 弱め', g.phase === 'aim' && g.turnIndex === 0 && Math.abs(g.turn.powerMul - first * sp) < 1e-9 && sp < 1, `${first} → ${g.turn.powerMul}`);
+  g.flick(0, -1, 0, 0.2, 0);
+  run(g);
+  check('連打：2回で 終わり', g.turnIndex === 1);
+}
 // すべてのカードに ちゃんとした レア度
 check('レア度', CARDS.every((c) => ['normal', 'rare', 'superrare', 'ultra', 'legend'].includes(c.rarity)), `${CARDS.length}まい`);
 // 書き出し→読みこみ

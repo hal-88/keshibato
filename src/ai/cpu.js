@@ -7,7 +7,7 @@
 // カード：ターンの最初に「使うと得しそうなら」使う
 
 import { PHYSICS } from '../config/physics.js';
-import { nearestEdgeDir, eraserExtent } from '../logic/geometry.js';
+import { nearestEdgeDir, eraserExtent, pointSegDist } from '../logic/geometry.js';
 
 const rand = (a) => (Math.random() * 2 - 1) * a;
 
@@ -19,6 +19,12 @@ function slide(v, fa, decel, maxDist) {
     dist += v;
   }
   return { dist, speed: v };
+}
+
+// 線分 (x1,y1)-(x2,y2) と (x3,y3)-(x4,y4) が 交わるか
+function segCross(x1, y1, x2, y2, x3, y3, x4, y4) {
+  const d = (ax, ay, bx, by, cx, cy) => (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+  return d(x1, y1, x2, y2, x3, y3) * d(x1, y1, x2, y2, x4, y4) < 0 && d(x3, y3, x4, y4, x1, y1) * d(x3, y3, x4, y4, x2, y2) < 0;
 }
 
 // ok(v) が成り立つ一番小さい v を二分探索で探す（上限 60）
@@ -51,6 +57,43 @@ export function pickTarget(game, me, from = null) {
     if (!best || score < best.score) best = { t, ux, uy, D, edge, score };
   }
   return best;
+}
+
+/**
+ * カーブ（動いている あいだに 曲げる）の CPU の 曲げ方。動いている あいだ 毎コマ 呼ぶ
+ *   カードの カーブ：当たるまでは 向きだけ 相手へ 合わせる（加速は しない）。
+ *                    当たった あと・通りすぎた あとは、落ちそうなら ブレーキ（前は 追いかけ続けて 自分が 落ちていた）
+ *   とくせいの カーブ（ソフトメン・カーリン）：ねらった 相手の ほうへ（前と 同じ）
+ */
+export function cpuSteer(game, me, targetIndex = -1) {
+  if (!game.canSteer(me)) return;
+  const st = game.getState();
+  const aimed = targetIndex >= 0 && st.erasers[targetIndex]?.alive ? st.erasers[targetIndex] : null;
+  const t = aimed || pickTarget(game, me)?.t;
+  const p = game.erasers[me].body.position;
+  if (game.turn.curve.turnsLeft != null || game.turn.curve.brush) {
+    if (t) game.steer(me, t.x - p.x, t.y - p.y);
+    return;
+  }
+  const v = game.erasers[me].body.velocity;
+  const sp = Math.hypot(v.x, v.y);
+  if (sp < 0.3) return game.steer(me, 0, 0);
+  const ux = v.x / sp;
+  const uy = v.y / sp;
+  const dx = t ? t.x - p.x : 0;
+  const dy = t ? t.y - p.y : 0;
+  const D = Math.hypot(dx, dy) || 1;
+  if (game.turn.hitFoe || !t || dx * ux + dy * uy <= 0) {
+    // 止まるまでに 進む きょりが ふちまでより 長い → 進む 向きと 逆に ブレーキ
+    const room = game.distanceToEdge(p.x, p.y, ux, uy);
+    const stop = (sp * sp) / (2 * PHYSICS.kineticDecel * game.desk.frictionScale);
+    return stop > room - 50 ? game.steer(me, -ux, -uy) : game.steer(me, 0, 0);
+  }
+  // 進む 向きと 相手の 向きの ずれ（外積）。ほぼ まっすぐなら 何も しない
+  const cross = (ux * dy - uy * dx) / D;
+  if (Math.abs(cross) < 0.04) return game.steer(me, 0, 0);
+  const s = Math.sign(cross);
+  game.steer(me, -uy * s, ux * s);
 }
 
 export function planCpuShot(game, me, cfg) {
@@ -314,6 +357,38 @@ export function planCpuCard(game, me, cfg) {
     case 'tameuchi':
       // ねらえる相手が遠いときに ためる
       return best.D > 260 && chance() ? {} : null;
+    case 'jump': {
+      // 手前に 飛びこえる ものが あって、ねらう 相手は 着地より 先に いるときだけ（前は 相手まで 飛びこえていた）
+      const shot = planCpuShot(game, me, cfg);
+      const ph = game.getEraserPhysics(me);
+      const decel = PHYSICS.kineticDecel * game.desk.frictionScale * (ph.brake ?? 1);
+      let v = shot.strength * ph.maxSpeed;
+      let fly = 0;
+      for (let ms = 0; ms < (def.params?.airMs ?? 420) && v > 0; ms += PHYSICS.timeStep) {
+        v = Math.max(0, v - decel) * (1 - ph.frictionAir);
+        fly += v;
+      }
+      const oppExt = eraserExtent(opp.def) * opp.size;
+      if (best.D - ph.extent - oppExt < fly + 8) return null;
+      const meE = game.erasers[me];
+      const inWay = (x, y, ext) => {
+        const along = (x - my.x) * best.ux + (y - my.y) * best.uy;
+        const side = Math.abs((x - my.x) * best.uy - (y - my.y) * best.ux);
+        return along > 0 && along < fly && side < ph.extent + ext;
+      };
+      const blocked =
+        [...game.erasers, ...game.extras].some((o) => o.alive && o !== meE && Math.hypot(o.body.position.x - opp.x, o.body.position.y - opp.y) > 2 &&
+          inWay(o.body.position.x, o.body.position.y, game.pieceExtent(o))) ||
+        game.junk.some((j) => j.alive && j.body && inWay(j.body.position.x, j.body.position.y, Math.hypot(j.w, j.h) / 2)) ||
+        game.pencils.some((pc) => {
+          if (!pc.alive) return false;
+          const [a, b] = game._pencilEnds(pc);
+          return pointSegDist(a.x, a.y, my.x, my.y, my.x + best.ux * fly, my.y + best.uy * fly) < ph.extent ||
+            pointSegDist(b.x, b.y, my.x, my.y, my.x + best.ux * fly, my.y + best.uy * fly) < ph.extent ||
+            pointSegDist(my.x + best.ux * fly * 0.5, my.y + best.uy * fly * 0.5, a.x, a.y, b.x, b.y) < fly * 0.5 && segCross(my.x, my.y, my.x + best.ux * fly, my.y + best.uy * fly, a.x, a.y, b.x, b.y);
+        });
+      return blocked ? {} : null;
+    }
     case 'curve':
     case 'rapid':
     case 'big':
