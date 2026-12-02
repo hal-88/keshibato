@@ -62,13 +62,13 @@ export const CARDS = [
   },
   {
     id: 'hold', name: T('踏みとどまり'), icon: 'hold', type: 'defense', rarity: 'rare',
-    desc: T('次の自分のターンまでに落ちても、1回だけ縁で止まる'),
+    desc: T('落ちそうになっても、1回だけ縁で止まる（使うまで ずっと 残る）'), // 次の番までだと ハズレと 同じ → 使うまで ずっとで 2人 69%・4人 33%（2026-12-02）
     params: { graceMs: 500 },
   },
   {
     id: 'mini', name: T('ちびっこ'), icon: 'mini', type: 'defense', rarity: 'normal',
-    desc: T('自分のターン2回分、すごく小さくなって 当たりにくい（重さは そのまま）'),
-    params: { sizeScale: 0.45, massScale: 1, turns: 2 }, // 軽くすると ハズレより 弱かった（2026-12-02）
+    desc: T('自分のターン2回分、すごく小さくなって 当たりにくい（少し 重くなる）'),
+    params: { sizeScale: 0.45, massScale: 1.15, turns: 2 }, // 軽いと ハズレより 弱く、同じ重さだと ハズレと 同じ → 1.15 で 57%（2026-12-02）
   },
   {
     id: 'grip', name: T('滑り止め'), icon: 'grip', type: 'defense', rarity: 'normal',
@@ -76,7 +76,7 @@ export const CARDS = [
     params: { scale: 3 },
   },
   {
-    id: 'ruler', name: T('定規'), icon: 'ruler', type: 'defense', rarity: 'rare',
+    id: 'ruler', name: T('定規'), icon: 'ruler', type: 'defense', rarity: 'normal', // バリアと 同じ強さ（長くしても 変わらず）→ ノーマルに（2026-12-02）
     desc: T('長い定規を1本置いて壁にする（最後まで残る）'),
     place: 'pencil',
     params: { length: 260, width: 20, look: 'ruler' },
@@ -145,7 +145,8 @@ export const CARDS = [
     params: { keep: 0.9, ms: 600, edgeStop: 110 }, // edgeStop：ふちの この手前で 止まれる 速さまで（自分も 落ちる のを ふせぐ）
   },
   {
-    id: 'bowling', name: T('ボウリング'), icon: 'bowling', type: 'attack', rarity: 'rare',
+    id: 'bowling', name: T('ボウリング'), icon: 'bowling', type: 'attack', rarity: 'normal', // 4人戦でも ハズレ並み → ノーマルに（2026-12-02）
+    minPlayers: 3, // 2人戦では 何も 起きないので 配らない
     desc: T('当てた相手が 他の相手に当たったとき、力が弱まらない'),
   },
   {
@@ -232,9 +233,12 @@ export const CARDS = [
 
 export const findCard = (id) => CARDS.find((c) => c.id === id);
 
-/** レア度の重みで1枚ひく（exclude に入れた id のカードは出ない） */
-export function drawRandomCard(exclude = []) {
-  const pool = CARDS.filter((c) => !exclude.includes(c.id));
+/**
+ * レア度の重みで1枚ひく（exclude に入れた id のカードは出ない）
+ * numPlayers を わたすと、その人数では 意味のない カード（minPlayers）は 出ない
+ */
+export function drawRandomCard(exclude = [], numPlayers = 0) {
+  const pool = CARDS.filter((c) => !exclude.includes(c.id) && !(numPlayers && c.minPlayers > numPlayers));
   const total = pool.reduce((s, c) => s + RARITY[c.rarity].weight, 0);
   let r = Math.random() * total;
   for (const c of pool) {

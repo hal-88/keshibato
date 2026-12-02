@@ -447,7 +447,7 @@ export function setupOnline(ui) {
       type: 'remote',
       eraser: findEraser(m.eraserId) || findEraser('white-standard'),
       color: GAME.playerColors[i],
-      card: drawRandomCard(),
+      card: drawRandomCard([], members.length),
     }));
     // 先攻は へやを作った人の端末で決めて、みんなに送る（ルーレットは みんな同じ結果になる）
     const firstTurn = Math.floor(Math.random() * players.length);

@@ -268,6 +268,7 @@ export function planCpuCard(game, me, cfg) {
 
   switch (def.id) {
     case 'hold':
+      return {}; // 使うまで ずっと 残るので、すぐ 使う
     case 'anchor':
     case 'grip':
       // 自分がふちに近いときに守る

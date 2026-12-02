@@ -1500,7 +1500,7 @@ export class Game {
     }
     // ルーレット：ほかのカードを1枚ひいて、すぐ使える
     if (def.id === 'roulette') {
-      const c = drawRandomCard(['roulette', 'okawari']);
+      const c = drawRandomCard(['roulette', 'okawari'], this.players.length);
       p.card = { def: c, used: false };
       this._emit('newCard', { playerIndex: i, cards: [c], roulette: true });
       return { ok: true };
@@ -1525,7 +1525,7 @@ export class Game {
         if (findCard(c)?.target && !this.opponentsOf(i, c).length) no.push(c);
       }
       for (let k = 0; k < (prm.draw ?? 2); k++) {
-        const c = drawRandomCard([...no, ...cards.map((x) => x.id)]);
+        const c = drawRandomCard([...no, ...cards.map((x) => x.id)], this.players.length);
         cards.push(c);
       }
       this._emit('newCard', { playerIndex: i, cards, together: true });
@@ -2471,7 +2471,7 @@ export class Game {
           e.traitMass *= t.afterMass ?? 0.8;
           this._applyMass(e);
           for (const d of t.drops || []) this._junkQueue.push({ from: e, other: o, x, y, ...d, kind: 'part' });
-          const c = drawRandomCard(['okawari', 'roulette', 'thief', 'tameuchi']);
+          const c = drawRandomCard(['okawari', 'roulette', 'thief', 'tameuchi'], this.players.length);
           const pl = this.players[e.playerIndex];
           if (!pl.card || pl.card.used) pl.card = { def: c, used: false };
           else pl.cardQueue = [...(pl.cardQueue || []), c];
@@ -3165,7 +3165,7 @@ export class Game {
       e.anchored = false;
       this._applyMass(e);
     }
-    e.hold = false;
+    // 踏みとどまり（hold）は 使うまで ずっと 残る（ここでは 切らない）
     e.holdUntil = 0;
     e.grip = 0;
     if (e.sizeLeft > 0) {
@@ -3178,7 +3178,6 @@ export class Game {
     }
     // パカッター：カードを 使った あとで メインを 切りかえると、効果が かけらの ほうに のこる → 同じように 進める
     for (const pc of this.extrasOf(i)) {
-      pc.hold = false;
       pc.holdUntil = 0;
       pc.shield = false;
       if (pc.invisLeft > 0) pc.invisLeft--;

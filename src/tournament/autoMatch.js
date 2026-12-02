@@ -47,7 +47,7 @@ function playOut(g) {
 export function runAutoMatch(deskId, eraserA, eraserB) {
   for (let k = 0; k < 3; k++) {
     const players = [eraserA, eraserB].map((id, i) => ({
-      name: 'CPU' + i, type: 'cpu', level: 'normal', eraser: findEraser(id), color: '', card: drawRandomCard(),
+      name: 'CPU' + i, type: 'cpu', level: 'normal', eraser: findEraser(id), color: '', card: drawRandomCard([], 2),
     }));
     const g = new Game({ desk: findDesk(deskId), players, firstTurn: Math.floor(Math.random() * 2) });
     const w = playOut(g);

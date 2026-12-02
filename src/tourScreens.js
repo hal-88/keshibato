@@ -361,7 +361,7 @@ export function setupTourScreens(ui, helpers) {
       level: 'normal',
       eraser: findEraser(e.eraserId),
       color: GAME.playerColors[i],
-      card: drawRandomCard(),
+      card: drawRandomCard([], 2),
     }));
     const session = mgr.session.forMatch(info.key);
     const game = new Game({ desk: findDesk(info.deskId), players, firstTurn: Math.floor(Math.random() * 2) });
@@ -476,7 +476,7 @@ export function setupTourScreens(ui, helpers) {
     const t = mgr.tour;
     const players = order.map((uid, i) => {
       const e = t.entries[i === 0 ? info.match.a : info.match.b];
-      return { name: e.name, type: 'remote', eraser: findEraser(e.eraserId), color: GAME.playerColors[i], card: drawRandomCard() };
+      return { name: e.name, type: 'remote', eraser: findEraser(e.eraserId), color: GAME.playerColors[i], card: drawRandomCard([], 2) };
     });
     const game = new Game({ desk: findDesk(info.deskId), players, firstTurn: Math.floor(Math.random() * 2) });
     return mgr.session.forMatch(info.key).start(order, game.exportState());

@@ -774,7 +774,7 @@ function miniToast(el, text) {
 
 // ---------- 5. カード配布 ----------
 function showCardDeal(basePlayers) {
-  const players = basePlayers.map((p) => ({ ...p, card: drawRandomCard() }));
+  const players = basePlayers.map((p) => ({ ...p, card: drawRandomCard([], basePlayers.length) }));
   // ひとが はじめて手に入れたカードには NEW をつける（図鑑に入れる前に調べる）
   // CPU のカードは NEW にならず、図鑑にも入らない
   const isNew = players.map((p) => p.type === 'human' && !collection.hasSeenCard(p.card.id));
