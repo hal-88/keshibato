@@ -4,6 +4,7 @@ import { Game } from '../src/logic/Game.js';
 import { findDesk } from '../src/config/desks.js';
 import { findEraser } from '../src/config/erasers.js';
 import { PHYSICS } from '../src/config/physics.js';
+import { isInsideDesk } from '../src/logic/geometry.js';
 import Matter from 'matter-js';
 
 const { Body } = Matter;
@@ -64,7 +65,27 @@ const drop = (g, i) => { Body.setPosition(g.erasers[i].body, { x: 0, y: 9999 });
   const ev = events(g);
   Body.setPosition(g.erasers[0].body, { x: 0, y: 300 });
   g._checkFalls();
-  check('ケリハネ けり上げで もどる', g.erasers[0].alive && ev.includes('kickback'));
+  const k0 = g.erasers[0];
+  check('ケリハネ けり上げで ふわっと 浮く', k0.alive && ev.includes('kickback') && k0.airborne && !!k0.float);
+  check('ケリハネ もどった 次の番は お休み', g.players[0].skipNext === true && g.players[1].skipNext === false);
+  let top = 0;
+  for (let i = 0; i < 400 && k0.airborne; i++) {
+    g.step(PHYSICS.timeStep);
+    top = Math.max(top, g.getState().erasers[0].effects.flying ? 1 : 0);
+  }
+  const kp = k0.body.position;
+  check('ケリハネ 机の上に おりて 止まる', k0.alive && !k0.airborne && !k0.float && isInsideDesk(g.desk, kp.x, kp.y) && k0.body.speed < 0.5 && top === 1, `${kp.x.toFixed(0)},${kp.y.toFixed(0)} sp=${k0.body.speed.toFixed(2)}`);
+  // おりる 場所は 毎回 ちがう（ランダム）
+  const spots = new Set();
+  for (let n = 0; n < 12; n++) {
+    const g3 = make('kerihane', 'white-standard');
+    Body.setPosition(g3.erasers[0].body, { x: 0, y: 300 });
+    g3._checkFalls();
+    for (let i = 0; i < 400 && g3.erasers[0].airborne; i++) g3.step(PHYSICS.timeStep);
+    const q = g3.erasers[0].body.position;
+    if (g3.erasers[0].alive && isInsideDesk(g3.desk, q.x, q.y)) spots.add(`${Math.round(q.x / 30)},${Math.round(q.y / 30)}`);
+  }
+  check('ケリハネ おりる 場所が ランダム', spots.size >= 6, `${spots.size} か所`);
   Body.setPosition(g.erasers[0].body, { x: 0, y: 300 });
   g._checkFalls();
   check('ケリハネ 2回目は 落ちる', !g.erasers[0].alive);

@@ -217,7 +217,7 @@ export default {
   "羽根を けって 遊ぶ ジエンズ（毽子）": "El jianzi, donde se patea un volante de plumas",
   "中国": "China",
   "けり上げ": "Patada arriba",
-  "1試合に1回、落ちる 直前に 羽根を けり上げて 机に もどる。でも 羽根なので 軽くて 飛ばされやすい": "Una vez por partida, se patea de vuelta a la mesa justo antes de caer. Pero las plumas son ligeras y es fácil mandarla lejos",
+  "1試合に1回、落ちる 直前に 羽根を けり上げて、ふわっと 浮いて 机の どこかに もどる（場所は ランダム）。でも もどった 次の番は お休みで、羽根なので 軽くて 飛ばされやすい": "Una vez por partida, se patea hacia arriba justo antes de caer, flota y aterriza en un lugar al azar de la mesa. Pero pierde el turno siguiente al volver, y las plumas son ligeras y es fácil mandarla lejos",
   "マンカラン": "Mancalín",
   "小石を 動かして 遊ぶ マンカラ": "El mancala, donde se mueven piedrecitas",
   "アフリカの国々": "Países de África",

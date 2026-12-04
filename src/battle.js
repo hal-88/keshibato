@@ -638,6 +638,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
       if (p.type === 'human') later(300, () => toast(T(`ユンノリ：{0}{1}`, name, value === 5 ? T(' ものすごく 強い！') : value === 4 ? T(' 強い！') : value === 1 ? T(' 弱い…') : ''), strong ? '#ffd54f' : '#fff'));
     } else if (type === 'kickback') {
       sfx.boing();
+      later(260, () => sfx.whoosh()); // ふわっと 浮いて、机の どこかへ
       say(T('けり上げ！'), '#e53935', 22, 1300);
     } else if (type === 'doll') {
       sfx.rare();

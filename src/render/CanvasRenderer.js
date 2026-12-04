@@ -47,6 +47,7 @@ export class CanvasRenderer {
     this.cam = { x: 0, y: 0, zoom: 1 }; // スロー演出のズーム
     this.effects = [];
     this._prevLand = new Map(); // 着地の ほこりを 1回だけ 出す
+    this._floatFx = new Map(); // ふわっと 浮く ときの 風の 輪を 出した 時間
     this.shakeUntil = 0;
     this.shakePower = 0;
   }
@@ -225,7 +226,9 @@ export class CanvasRenderer {
     }
     for (const j of state.junk || []) if (j.alive) this._drawJunk(ctx, j, 1, 1);
 
-    for (const e of [...state.erasers, ...state.extras]) {
+    // 空中の 消しゴムは 最後に かく（飛びこえている 相手の 上に 見える ように）
+    const inAir = (e) => (e.effects.flying ?? e.effects.airborne ? 1 : 0);
+    for (const e of [...state.erasers, ...state.extras].sort((p, q) => inAir(p) - inAir(q))) {
       if (!e.alive) continue;
       if (e.effects.anchor) this._drawAnchorShadow(ctx, e);
       // ブルブル：いつも少しふるえている
@@ -241,10 +244,16 @@ export class CanvasRenderer {
       const flying = e.effects.flying ?? e.effects.airborne; // 古い 記録（ふりかえり）にも 合わせる
       const h = flying ? airHeight(e.effects.airT ?? 0.5) : 0;
       const land = e.effects.landing || 0; // 着地 した ばかり：少し つぶれて もどる
-      const air = (1 + 0.7 * h) * (1 - 0.08 * Math.sin(Math.PI * land));
+      // ふわっと 浮く（トンボン・ケリハネ）：もっと 高く 上がって、ゆらゆら する。下に 風の 輪
+      const floaty = flying && !!e.effects.floaty;
+      const air = (1 + (floaty ? 0.85 : 0.7) * h) * (1 - 0.08 * Math.sin(Math.PI * land));
       // 画面の 上の ほうへ 浮く（机が 回っていても 画面で 上）
-      const lift = this.screenDeltaToWorld(0, -26 * h);
-      if (flying) this._drawAirShadow(ctx, e, h);
+      const lift = this.screenDeltaToWorld(floaty ? Math.sin(now / 210 + e.playerIndex) * 3 * h : 0, floaty ? -52 * h + Math.sin(now / 150 + e.playerIndex) * 4 * h : -26 * h);
+      if (flying) this._drawAirShadow(ctx, e, floaty ? Math.min(1.6, h * 1.6) : h);
+      if (floaty && h > 0.12 && now - (this._floatFx.get(e.pid) || 0) > 170) {
+        this._floatFx.set(e.pid, now);
+        this.addEffect({ type: 'ring', x: e.x, y: e.y, color: 'rgba(255,255,255,0.7)', dur: 520, r: eraserExtent(e.def) * e.size * 0.35, grow: 30 });
+      }
       // ふわっと 着地した しゅんかん：小さな ほこりの 輪
       const pl = this._prevLand.get(e.pid) || 0;
       if (land > 0.8 && pl < 0.5) this.addEffect({ type: 'ring', x: e.x, y: e.y, color: 'rgba(160,130,90,0.55)', dur: 420, r: eraserExtent(e.def) * e.size * 0.7, grow: 26 });
@@ -1295,10 +1304,10 @@ export class CanvasRenderer {
   // ジャンプ中の かげ（高いほど 地面に はなれて、小さく うすく うつる）
   _drawAirShadow(ctx, e, h = 0.6) {
     const r = eraserExtent(e.def) * e.size;
-    const k = 1 - 0.3 * h;
+    const k = Math.max(0.45, 1 - 0.3 * h);
     const off = this.screenDeltaToWorld(3 + 6 * h, 5 + 8 * h); // かげは 画面で 少し 右下
     ctx.save();
-    ctx.fillStyle = `rgba(40,25,10,${(0.32 - 0.16 * h).toFixed(3)})`;
+    ctx.fillStyle = `rgba(40,25,10,${Math.max(0.12, 0.32 - 0.16 * h).toFixed(3)})`;
     ctx.beginPath();
     ctx.ellipse(e.x + off.x, e.y + off.y, r * 0.95 * k, r * 0.95 * k, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -1968,7 +1977,9 @@ export class CanvasRenderer {
       const p = this.worldToScreen(e.x, e.y);
       const isTurn = state.phase === 'aim' && state.turnIndex === e.playerIndex;
       const bob = isTurn ? Math.sin(now / 200) * 3 : 0;
-      const y = p.y - eraserExtent(e.def) * e.size * z - 18 + bob;
+      // ふわっと 浮いている ときは、名前の 札も いっしょに 上がる（札が 消しゴムに かぶらない ように）
+      const fh = e.effects.flying && e.effects.floaty ? airHeight(e.effects.airT ?? 0.5) : 0;
+      const y = p.y - eraserExtent(e.def) * e.size * z * (1 + 0.85 * fh) - 18 + bob - 52 * fh;
       // しるし（アイコン と 短い 文字）
       const marks = [];
       if (e.effects.big) marks.push(['big']);

@@ -308,6 +308,8 @@ export class Game {
       airUntil: 0,
       airFrom: 0, // 空中に なった 時間（見た目の 高さ）
       landAt: -1e9, // 着地した 時間（ふわっと 着地する 見た目）
+      float: null, // ふわっと 浮いて はこばれている 道（トンボン・ケリハネ。_startFloat）
+      airTail: null, // ふわっと 浮く ときの 見た目の のび { from, ms }
       pierceUntil: 0, // つらぬき
       pierceSpeed: 0,
       pierceDir: null,
@@ -817,6 +819,7 @@ export class Game {
     if (this.phase !== 'aim' || playerIndex !== this.turnIndex) return false;
     const e = this.erasers[playerIndex];
     if (!e.alive) return false;
+    if (e.float) this._endFloat(e); // まだ ふわっと 浮いている とちゅうなら、先に おろす（弾いた 力が 消えない ように）
     const t = traitOf(e);
     const len = Math.hypot(dirX, dirY) || 1;
     let ux = dirX / len;
@@ -957,11 +960,17 @@ export class Game {
     // トンボン：くるくる 浮いて、ほかの消しゴムを 飛び越える
     const hop = t.id === 'copter' && !this.turn.jump && s >= (t.minPower ?? 0.6) ? this._copterHop(e, ux, uy) : 0;
     if (hop > 0) {
-      e.airborne = true;
-      e.airFrom = this.time;
-      e.airUntil = this.time + Math.max(50, (hop / Math.max(1, v)) * BASE_DT);
+      // その場で くるくる 浮かび上がってから、すーっと 前へ（空中の 時間を 長く して、浮いたのが 見える ように）
+      // 着地の 速さ：机を すべった ときと 同じ くらい 落とす（飛んだ きょりの ぶん）。でも 奥の 相手に 当たれる 速さは 残す
+      const keep = Math.max(t.keep ?? 0.4, 1 - hop / ((t.glideLen ?? 18) * Math.max(1, v)));
+      this._startFloat(e, { x: e.body.position.x + ux * hop, y: e.body.position.y + uy * hop }, Math.max(800, Math.min(1400, 600 + hop * 1.5)), {
+        ease: 'in',
+        exit: { x: ux * v * keep, y: uy * v * keep },
+        spin: (t.airSpin ?? 0.45) * (w < 0 ? -1 : 1),
+        exitSpin: w,
+        tail: 220,
+      });
       e.copterLand = true;
-      e.body.collisionFilter.mask = 0;
       this._emit('cardFx', { type: 'jump', playerIndex, x: e.body.position.x, y: e.body.position.y });
     }
     this._jiggle(playerIndex); // プリン：相手が 弾くと ぷるんと ずれる
@@ -1705,6 +1714,7 @@ export class Game {
       this._applyHop();
       this._applyMolkky();
       this._applyDeskBrake(dt);
+      this._applyFloat(dt);
       Engine.update(this.engine, dt);
       this._hatchEggs();
       this._spawnJunk();
@@ -1723,7 +1733,8 @@ export class Game {
       const moving = [...this._allPieces(), ...this.junk].some(
         (e) =>
           e.alive && !e.body.isStatic &&
-          (e.body.speed > PHYSICS.stopSpeed ||
+          (!!e.float || // ふわっと 浮いている あいだは 番を 終わらせない
+            e.body.speed > PHYSICS.stopSpeed ||
             Math.abs(e.body.angularVelocity) > PHYSICS.stopAngularSpeed),
       );
       this._stillFrames = moving ? 0 : this._stillFrames + 1;
@@ -1732,7 +1743,7 @@ export class Game {
         if (this.phase === 'settling') this._resume();
         else this._finishShot();
       }
-    } else if (this.phase === 'shrinking' && fallsDone) {
+    } else if (this.phase === 'shrinking' && fallsDone && !this._floating()) {
       if (!this._checkOver()) this._advance();
     }
   }
@@ -2270,9 +2281,22 @@ export class Game {
       const overlap = [...this._allPieces(), ...this.junk].some(
         (o) => o !== e && o.alive && o.body && Matter.Collision.collides(e.body, o.body)?.collided,
       ) || this.pencils.some((pc) => pc.alive && Matter.Collision.collides(e.body, pc.body)?.collided);
-      if (overlap) continue;
+      if (overlap) {
+        // ケリハネ：おりる 場所に だれかが 来ていたら、もう一度 あいている 場所へ
+        if (e.float?.retarget) {
+          const s2 = this._randomFreeSpot(e);
+          if (s2) this._startFloat(e, s2, 500, { tail: 260, retarget: true, keepFrom: true });
+        }
+        continue;
+      }
       e.airborne = false;
       e.landAt = this.time;
+      if (e.float) {
+        // ふわっと 浮いて 着いた：そこで 止まる
+        Body.setVelocity(e.body, e.float.exit);
+        Body.setAngularVelocity(e.body, e.float.exitSpin);
+        e.float = null;
+      }
       if (!e.ghost) e.body.collisionFilter.mask = 0xffffffff;
       if (e.hopLand) {
         // ケンパー：着地の たびに 勢いが 落ちる
@@ -2639,9 +2663,10 @@ export class Game {
   _flyView(e) {
     if (!e.airFrom && !e.airborne) return { flying: false, airT: 0, landing: 0 };
     const dur = Math.max(1, e.airUntil - e.airFrom);
-    const visEnd = e.airUntil + dur * 0.6;
-    if (e.airborne && this.time >= visEnd) return { flying: true, airT: 1, landing: 0 }; // 下に だれかが いて 着地が のびている
-    if (this.time < visEnd && this.time >= e.airFrom) return { flying: true, airT: (this.time - e.airFrom) / (visEnd - e.airFrom), landing: 0 };
+    const floaty = !!e.airTail && e.airTail.from === e.airFrom; // ふわっと 浮く（トンボン・ケリハネ）：高く 浮いて 見せる
+    const visEnd = e.airUntil + (floaty ? e.airTail.ms : dur * 0.6);
+    if (e.airborne && this.time >= visEnd) return { flying: true, airT: 1, landing: 0, floaty }; // 下に だれかが いて 着地が のびている
+    if (this.time < visEnd && this.time >= e.airFrom) return { flying: true, airT: (this.time - e.airFrom) / (visEnd - e.airFrom), landing: 0, floaty };
     return { flying: false, airT: 0, landing: Math.max(0, 1 - (this.time - Math.max(visEnd, e.landAt)) / 260) };
   }
 
@@ -2814,10 +2839,18 @@ export class Game {
       if (ft.id === 'kickback' && !e.kickUsed && !e.isExtra && !inHole && !holding) {
         e.kickUsed = true;
         const q = clampInside(this.desk, p.x, p.y, this.pieceExtent(e) + 6);
-        Body.setPosition(e.body, q);
-        Body.setVelocity(e.body, { x: 0, y: 0 });
-        Body.setAngularVelocity(e.body, 0);
-        this._emit('trait', { type: 'kickback', playerIndex: e.playerIndex, x: q.x, y: q.y });
+        const spot = this._randomFreeSpot(e);
+        if (spot) {
+          // ふわっと 浮いて、机の どこか（ランダム）へ ゆっくり おりる
+          const far = Math.hypot(spot.x - p.x, spot.y - p.y);
+          this._startFloat(e, spot, Math.max(1100, Math.min(1700, 900 + far * 1.4)), { spin: ft.airSpin ?? 0.12, tail: 260, retarget: true });
+        } else {
+          Body.setPosition(e.body, q);
+          Body.setVelocity(e.body, { x: 0, y: 0 });
+          Body.setAngularVelocity(e.body, 0);
+        }
+        if (ft.rest) this.players[e.playerIndex].skipNext = true; // もどった ので 次の番は お休み（設定の rest）
+        this._emit('trait', { type: 'kickback', playerIndex: e.playerIndex, x: q.x, y: q.y, tx: spot?.x, ty: spot?.y });
         continue;
       }
       // マトリョ：中から 一回り 小さい 人形が 出てきて、まんなかで 復活
@@ -2909,6 +2942,97 @@ export class Game {
       Composite.remove(this.engine.world, j.body);
     }
     return fell;
+  }
+
+  /**
+   * ふわっと 浮いて はこぶ（トンボン・ケリハネ）。ms の あいだ 空中で、いまの 場所から to まで 決まった 道を なぞる。
+   * ease 'in' … その場で 浮いてから 進む／それ以外 … ゆっくり 出て ゆっくり 着く。exit … 着いたときの 速さ。tail … 見た目だけ のばす ms
+   */
+  _startFloat(e, to, ms, opt = {}) {
+    const p = e.body.position;
+    e.airborne = true;
+    if (!opt.keepFrom) e.airFrom = this.time;
+    e.airUntil = this.time + ms;
+    e.airTail = { from: e.airFrom, ms: opt.tail ?? 240 };
+    e.body.collisionFilter.mask = 0;
+    e.float = {
+      fx: p.x, fy: p.y, tx: to.x, ty: to.y, from: this.time, ms,
+      ease: opt.ease || 'inout',
+      exit: opt.exit || { x: 0, y: 0 },
+      spin: opt.spin ?? 0,
+      exitSpin: opt.exitSpin ?? 0,
+      retarget: !!opt.retarget,
+    };
+  }
+
+  /** だれかが ふわっと 浮いて はこばれている とちゅうか */
+  _floating() {
+    return this._allPieces().some((e) => e.alive && !!e.float);
+  }
+
+  /** ふわっと 浮いている とちゅうで 切り上げる：行き先に すぐ おろす */
+  _endFloat(e) {
+    const f = e.float;
+    if (!f) return;
+    e.float = null;
+    Body.setPosition(e.body, { x: f.tx, y: f.ty });
+    Body.setVelocity(e.body, { x: 0, y: 0 });
+    Body.setAngularVelocity(e.body, 0);
+    e.airborne = false;
+    e.copterLand = false;
+    e.airUntil = this.time;
+    e.landAt = this.time;
+    if (!e.ghost) e.body.collisionFilter.mask = 0xffffffff;
+  }
+
+  /** ふわっと 浮いている こまを 道の とおりに 進める（物理の 1コマの 直前） */
+  _applyFloat(dt) {
+    for (const e of this._allPieces()) {
+      const f = e.float;
+      if (!f) continue;
+      if (!e.alive || !e.airborne || e.body.isStatic) {
+        e.float = null;
+        continue;
+      }
+      const u = Math.min(1, (this.time - f.from) / f.ms);
+      if (u >= 1 && (f.exit.x || f.exit.y)) {
+        // トンボン：着いたら 前へ 進む 勢いに もどす（下に だれかが いたら そのまま 通りすぎてから 着地）
+        Body.setVelocity(e.body, f.exit);
+        Body.setAngularVelocity(e.body, f.exitSpin);
+        e.float = null;
+        continue;
+      }
+      const k = f.ease === 'in' ? u ** 2.2 : u * u * (3 - 2 * u);
+      const p = e.body.position;
+      const s = BASE_DT / dt;
+      Body.setVelocity(e.body, { x: (f.fx + (f.tx - f.fx) * k - p.x) * s, y: (f.fy + (f.ty - f.fy) * k - p.y) * s });
+      Body.setAngularVelocity(e.body, f.spin);
+    }
+  }
+
+  /** 机の上の ランダムな あいている 場所（ふち・穴・ほかの ものを さける）。見つからなければ まんなかの 近く */
+  _randomFreeSpot(e) {
+    const ext = this.pieceExtent(e);
+    const { w, h } = deskSize(this.desk);
+    const bh = this.blackHole;
+    for (let i = 0; i < 60; i++) {
+      const q = { x: (Math.random() - 0.5) * w, y: (Math.random() - 0.5) * h };
+      if (!isInsideDesk(this.desk, q.x, q.y) || edgeClearance(this.desk, q.x, q.y) < ext + 24) continue;
+      if (bh && Math.hypot(q.x - bh.x, q.y - bh.y) < bh.r + ext + 10) continue;
+      let hole = this._inStageHole(q.x, q.y);
+      for (let a = 0; a < 6.2 && !hole; a += Math.PI / 4) hole = this._inStageHole(q.x + Math.cos(a) * (ext + 10), q.y + Math.sin(a) * (ext + 10));
+      if (hole) continue;
+      const busy =
+        this._allPieces().some((o) => o.alive && o !== e && Math.hypot(o.body.position.x - q.x, o.body.position.y - q.y) < ext + this.pieceExtent(o) + 8) ||
+        this.junk.some((j) => j.alive && j.body && Math.hypot(j.body.position.x - q.x, j.body.position.y - q.y) < ext + Math.hypot(j.w, j.h) / 2 + 6) ||
+        this.pencils.some((pc) => {
+          if (!pc.alive) return false;
+          const [a1, b1] = this._pencilEnds(pc);
+          return pointSegDist(q.x, q.y, a1.x, a1.y, b1.x, b1.y) < ext + pc.width / 2 + 6;
+        });
+      if (!busy) return q;
+    }
+    return this._freeSpotNear(0, 0, e);
   }
 
   /** (x, y) の近くで、e を置ける あいている場所（机のまんなか・ブラックホールの外） */
@@ -3100,8 +3224,8 @@ export class Game {
       this.pendingShrink = null;
       this._emit('shrink', { shape: this.desk.shape });
       this._dropPencilsOutside();
-      if (this._checkFalls()) {
-        this.phase = 'shrinking'; // 落ちる演出が終わってから次へ
+      if (this._checkFalls() || this._floating()) {
+        this.phase = 'shrinking'; // 落ちる演出（と ケリハネが 浮いて もどるの）が終わってから次へ
         return;
       }
     }

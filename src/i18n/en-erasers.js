@@ -217,7 +217,7 @@ export default {
   "羽根を けって 遊ぶ ジエンズ（毽子）": "Jianzi, where you kick a feathered shuttlecock",
   "中国": "China",
   "けり上げ": "Kick-Up",
-  "1試合に1回、落ちる 直前に 羽根を けり上げて 机に もどる。でも 羽根なので 軽くて 飛ばされやすい": "Once per match, kicks itself back onto the desk right before falling. But feathers are light and easy to knock away",
+  "1試合に1回、落ちる 直前に 羽根を けり上げて、ふわっと 浮いて 机の どこかに もどる（場所は ランダム）。でも もどった 次の番は お休みで、羽根なので 軽くて 飛ばされやすい": "Once per match, kicks itself up right before falling, floats, and lands somewhere random on the desk. But it skips its next turn after coming back, and feathers are light and easy to knock away",
   "マンカラン": "Mancalo",
   "小石を 動かして 遊ぶ マンカラ": "Mancala, where you move pebbles",
   "アフリカの国々": "African countries",

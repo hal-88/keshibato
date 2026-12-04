@@ -656,7 +656,7 @@ export const ERASERS = [
     shape: { type: 'circle', radius: 22 },
     look: { art: 'jianzi', body: '#e53935' },
     stats: { power: 3, balance: 3, speed: 3 },
-    trait: { id: 'kickback', name: T('けり上げ'), desc: T('1試合に1回、落ちる 直前に 羽根を けり上げて 机に もどる。でも 羽根なので 軽くて 飛ばされやすい'), weight: 0.8 },
+    trait: { id: 'kickback', name: T('けり上げ'), desc: T('1試合に1回、落ちる 直前に 羽根を けり上げて、ふわっと 浮いて 机の どこかに もどる（場所は ランダム）。でも もどった 次の番は お休みで、羽根なので 軽くて 飛ばされやすい'), weight: 0.8, rest: true },
   },
   {
     id: 'mancalan', rarity: 'normal', gacha: true, kind: 'sekai',

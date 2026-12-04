@@ -22,8 +22,9 @@ export const GAME = {
   },
 
   // メンテナンス中（遊べない 時間。この 端末の 時計）。enabled を false に すると なし
+  // 2026-12-04 ゆぐ：平日の メンテナンスは やめた（いつでも 遊べる）。もどす ときは true に
   maintenance: {
-    enabled: true,
+    enabled: false,
     inApp: false, // Android アプリでは メンテナンスなし（学校の 時間に 合わせた しくみなので）
     days: [1, 2, 3, 4, 5], // 月〜金だけ（0 日曜・6 土曜。祝日は 区別しない）
     windows: [
