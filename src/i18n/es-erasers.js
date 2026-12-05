@@ -5,7 +5,7 @@ export default {
   "バランス": "Equilibrio",
   "スピード": "Velocidad",
   "シロカク": "Blanquito",
-  "普通の白い角消し。バランス型で、初めての人に": "Una goma blanca normal. Equilibrada: ideal para empezar",
+  "普通の白い角消し。バランス型で、初めての人におすすめ": "Una goma blanca normal. Equilibrada: ideal para empezar",
   "けしごむ": "GOMA",
   "ドッシリン": "Pesadón",
   "大きくて重いジャンボ消しゴム。弾きにくいけど落ちにくい": "Una goma gigante y pesada. Difícil de lanzar, difícil de tirar",

@@ -5,7 +5,7 @@ export default {
   "バランス": "Balance",
   "スピード": "Speed",
   "シロカク": "Blanko",
-  "普通の白い角消し。バランス型で、初めての人に": "A plain white block eraser. Well balanced — great for beginners",
+  "普通の白い角消し。バランス型で、初めての人におすすめ": "A plain white block eraser. Well balanced — great for beginners",
   "けしごむ": "ERASER",
   "ドッシリン": "Chunko",
   "大きくて重いジャンボ消しゴム。弾きにくいけど落ちにくい": "A big, heavy jumbo eraser. Hard to flick, hard to knock off",

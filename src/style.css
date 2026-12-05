@@ -3823,7 +3823,7 @@ canvas.board {
   font-size: 10px;
   line-height: 1.3;
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3; /* 2026-12-05：2行だと 理科室・家庭科室の 説明が 切れた */
   -webkit-box-orient: vertical;
   overflow: hidden;
 }

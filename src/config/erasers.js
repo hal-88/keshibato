@@ -49,7 +49,7 @@ export const ERASERS = [
   {
     id: 'white-standard', rarity: 'normal',
     name: T('シロカク'),
-    desc: T('普通の白い角消し。バランス型で、初めての人に'),
+    desc: T('普通の白い角消し。バランス型で、初めての人におすすめ'),
     shape: { type: 'rect', w: 64, h: 32, chamfer: 4 },
     look: { body: '#f8f8f3', sleeve: '#3d8be0', sleeveText: T('けしごむ') },
     stats: { power: 3, balance: 3, speed: 3 },

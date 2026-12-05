@@ -1747,6 +1747,37 @@ export class Game {
     }
   }
 
+  /**
+   * 番の おわり：消しゴムどうし（と 鉛筆）が めりこんだ まま 止まって いたら、少しずつ 押して はなす。
+   * 物理は ふつう 自分で はなすが、ゆっくり 止まると 数px 重なった まま 残る ことが あった（2026-12-05。CPU戦で 0.2% くらい）。
+   * すり抜ける もの（ユウレイ・とうめい・空中）は わざと 重なるので さわらない。
+   */
+  _unjam() {
+    const solid = (e) => e.alive && e.body && !e.airborne && !e.float && !e.ghost && e.body.collisionFilter.mask !== 0;
+    const ps = this._allPieces().filter(solid);
+    const walls = this.pencils.filter((pc) => pc.alive && pc.body);
+    const push = (b, x, y) => !b.isStatic && Body.translate(b, { x, y });
+    for (let round = 0; round < 8; round++) {
+      let moved = false;
+      const fix = (a, b) => {
+        const c = Matter.Collision.collides(a, b);
+        if (!c?.collided || c.depth <= 1) return; // 1px までは ふれている だけ
+        let { x: nx, y: ny } = c.normal;
+        if (nx * (a.position.x - b.position.x) + ny * (a.position.y - b.position.y) < 0) { nx = -nx; ny = -ny; } // a を b から はなす 向き
+        const d = c.depth + 0.5;
+        const sa = b.isStatic ? 1 : a.isStatic ? 0 : b.mass / (a.mass + b.mass); // 軽い ほうが 多く 動く
+        push(a, nx * d * sa, ny * d * sa);
+        push(b, -nx * d * (1 - sa), -ny * d * (1 - sa));
+        moved = true;
+      };
+      for (let i = 0; i < ps.length; i++) {
+        for (let j = i + 1; j < ps.length; j++) fix(ps[i].body, ps[j].body);
+        for (const w of walls) fix(ps[i].body, w.body);
+      }
+      if (!moved) break;
+    }
+  }
+
   // ---- 時間を進める ----
   step(dt) {
     this.time += dt;
@@ -1789,9 +1820,11 @@ export class Game {
       if (stopped && fallsDone) {
         if (this.phase === 'settling') this._resume();
         else this._finishShot();
+        if (this.phase === 'aim') this._unjam(); // 番の おわりに すり抜けが もどってから はなす
       }
     } else if (this.phase === 'shrinking' && fallsDone && !this._floating()) {
       if (!this._checkOver()) this._advance();
+      if (this.phase === 'aim') this._unjam();
     }
   }
 
