@@ -93,7 +93,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     };
   }
   const input = new FlickInput(canvas, renderer, game);
-  if (import.meta.env.DEV) window.__game = game; // 開発中の確認用
+  if (import.meta.env.DEV) Object.assign(window, { __game: game, __renderer: renderer }); // 開発中の確認用
 
   let destroyed = false;
   let raf = 0;
@@ -121,8 +121,14 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
   // この画面を見ている人（オンラインは自分。ひとが1人だけなら その人。みんなで1台なら -1）
   const humans = players.map((p, i) => (p.type === 'human' ? i : -1)).filter((i) => i >= 0);
   const viewerIndex = online ? online.myIndex : humans.length === 1 ? humans[0] : -1;
-  let remoteView = null; // ほかの人の番に、とどいた動きで作る「見た目の状態」
-  const shown = new Map(); // pid → 画面に出している位置（なめらかに動かすため）
+  let remoteView = null; // ほかの人の番に、とどいた動きで作る「見た目の状態」（いま 見せている コマ）
+  // とどいた コマを ためておき、少し おくれた 時間で コマと コマの 間を つないで 見せる（2026-12-05）
+  let frameBuf = []; // まだ 見せていない コマ { at（送った人の 時計）, view, ev }
+  let remoteAt = 0; // いま 見せている コマの 時間
+  let clockOff = null; // 自分の 時計 − 送った人の 時計（いちばん 早く とどいた ときの 値）
+  let pendingState = null; // コマを 見せ終わってから 入れる「番が 終わった 状態」
+  let playT = null; // 見せている 時間（送った人の 時計で）
+  let playReal = 0;
   // 画面に出す状態（ほかの人の番は、とどいた動き）
   const currentState = () => (online && !isMyTurn() && remoteView ? remoteView : game.getState());
   const posOf = (i) => currentState().erasers[i];
@@ -1025,10 +1031,19 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
   // とどいた状態（ほかの人の番が終わった）
   function applyRemoteState(g) {
     if (!g || !g.state || g.seq <= online.seq) return;
+    // まだ 見せていない コマが あれば、見せ終わってから 入れる（最後に 落ちる ところが 切れないように）
+    if (frameBuf.length && !document.hidden) {
+      pendingState = g;
+      return;
+    }
+    pendingState = null;
     online.seq = g.seq;
     game.importState(g.state);
     remoteView = null;
-    shown.clear();
+    frameBuf = [];
+    clockOff = null; // 次の 番は ちがう 人（時計も ちがう）
+    playT = null;
+    remoteAt = 0;
     frameNo = 0;
     streamCleared = false;
     lastActivity = performance.now();
@@ -1043,41 +1058,85 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
 
   // とどいた動き（ほかの人の番）
   function applyFrame(f) {
-    if (!f || f.seq !== online.seq || isMyTurn()) return;
+    if (!f || isMyTurn()) return;
+    // 前の 番の 状態を まだ 入れていない うちに 次の 番の コマが 来たら、先に 入れる
+    if (pendingState && f.seq === pendingState.seq) {
+      frameBuf = [];
+      applyRemoteState(pendingState);
+      if (isMyTurn()) return;
+    }
+    if (f.seq !== online.seq) return;
     lastActivity = performance.now();
-    remoteView = unpackView(f.view, game.getState());
-    for (const e of f.ev || []) {
+    const at = f.at ?? Date.now();
+    const off = Date.now() - at;
+    if (clockOff === null || off < clockOff) clockOff = off;    frameBuf.push({ at, view: unpackView(f.view, game.getState()), ev: f.ev || [] });
+  }
+
+  // コマの できごと（音・演出）を 出す
+  function playRemoteFrame(fr) {
+    remoteView = fr.view;
+    remoteAt = fr.at;
+    for (const e of fr.ev) {
       const [name, data] = unpackEvent(e);
       if (name === 'flick' || name === 'again') cpuAim = null;
       (remoteHandlers[name] || []).forEach((fn) => fn(data));
     }
   }
 
-  // 画面の消しゴムを、とどいた位置へなめらかに動かす
-  function smoothRemote(st) {
-    const k = 0.45;
-    const move = (e) => {
-      const key = e.pid ?? 'j' + e.jid; // 外れたパーツは jid
-      const prev = shown.get(key);
-      if (prev && e.alive) {
-        let da = e.angle - prev.angle;
-        da = Math.atan2(Math.sin(da), Math.cos(da));
-        e.x = prev.x + (e.x - prev.x) * k;
-        e.y = prev.y + (e.y - prev.y) * k;
-        e.angle = prev.angle + da * k;
-      }
-      shown.set(key, { x: e.x, y: e.y, angle: e.angle });
+  // 毎コマ よぶ：送った人より 少し おくれた 時間の 様子を、前後の コマを つないで 作る
+  // 見せる 時間。ねらう 時間（相手の 時計 − おくれ）が とんでも、急に とばさず 0.6〜1.6倍の 速さで 追いつく
+  function remoteClock() {
+    const target = Date.now() - (clockOff ?? 0) - ONLINE.remoteDelayMs;
+    const nowR = performance.now();
+    if (playT === null || Math.abs(target - playT) > 3000) playT = target;
+    else playT += Math.min(100, nowR - playReal) * Math.min(1.6, Math.max(0.6, 1 + (target - playT) / 400));
+    // コマが とぎれたら（電波が ゆれた など）、とどいている ところで 待つ。来たら 早送りで 追いつく（ワープ しない）
+    playT = Math.min(playT, frameBuf.length ? frameBuf[frameBuf.length - 1].at : remoteAt || playT);
+    playReal = nowR;
+    return playT;
+  }
+
+  function advanceRemote() {
+    const t = remoteClock();
+    // 時間が 来た コマを 進める
+    while (frameBuf.length && frameBuf[0].at <= t) playRemoteFrame(frameBuf.shift());
+    if (!frameBuf.length && pendingState) {
+      applyRemoteState(pendingState);
+      return game.getState();
+    }
+    const next = frameBuf[0];
+    // はじめの コマの 前は、番の はじめの 状態から つなぐ（動き出しで 止まって ポンと 動かない ように）
+    const base = remoteView || game.getState();
+    const baseAt = remoteView ? remoteAt : next ? next.at - 33 : 0; // 1コマ目は 弾いた すぐ あと（音と ずれない ように 短く）
+    if (!next || next.at <= baseAt) return base;
+    return lerpView(base, next.view, Math.min(1, Math.max(0, (t - baseAt) / (next.at - baseAt))));
+  }
+
+  // 2つの コマの 間（k＝0〜1）。位置・向き・落ちぐあい だけ つなぐ（ほかは 前の コマの まま）
+  function lerpView(a, b, k) {
+    const lerpAngle = (p, q) => p + Math.atan2(Math.sin(q - p), Math.cos(q - p)) * k;
+    const mix = (list, nextList, keyOf) => {
+      const byKey = new Map(nextList.map((n, i) => [keyOf(n, i), n]));
+      return list.map((e, i) => {
+        const n = byKey.get(keyOf(e, i));
+        if (!n || !e.alive || !n.alive) return e;
+        return {
+          ...e,
+          x: e.x + (n.x - e.x) * k,
+          y: e.y + (n.y - e.y) * k,
+          angle: lerpAngle(e.angle, n.angle),
+          fallProgress: (e.fallProgress || 0) + ((n.fallProgress || 0) - (e.fallProgress || 0)) * k,
+        };
+      });
     };
-    const out = {
-      ...st,
-      erasers: st.erasers.map((e) => ({ ...e })),
-      extras: st.extras.map((e) => ({ ...e })),
-      junk: (st.junk || []).map((j) => ({ ...j })),
+    const byPid = (e) => e.pid;
+    return {
+      ...a,
+      erasers: mix(a.erasers, b.erasers, byPid),
+      extras: mix(a.extras, b.extras, byPid),
+      junk: mix(a.junk || [], b.junk || [], (j) => 'j' + j.jid),
+      pencils: mix(a.pencils || [], b.pencils || [], (_, i) => i),
     };
-    out.erasers.forEach(move);
-    out.extras.forEach(move);
-    out.junk.forEach(move);
-    return out;
   }
 
   // ---- オンライン：スタンプ ----
@@ -1282,7 +1341,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     refreshCardBtn();
     $('hint').classList.toggle('dragging', !!input.drag); // 引っぱっている間は「ひっぱれ！」を かくす
     stageEl.classList.toggle('aiming', !!input.drag); // 引っぱっている間は 下の ボタンを かくす（強さバーと 重ならないように）
-    const st = online && !isMyTurn() && remoteView ? smoothRemote(remoteView) : blendState(game.getState(), isMyTurn() ? acc / STEP : 1);
+    const st = online && !isMyTurn() && (remoteView || frameBuf.length || pendingState) ? advanceRemote() : blendState(game.getState(), isMyTurn() ? acc / STEP : 1);
     st.viewer = viewerIndex; // とうめい（カード）：自分のは うすく見える
     st.online = !!online;
     // せきがえ中は、もう決めた場所を いつも見せる（さわっていないときも）
