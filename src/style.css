@@ -1903,10 +1903,11 @@ canvas.board {
 /* あいことば */
 .code-display {
   display: flex;
-  gap: 10px;
+  gap: 8px;
 }
+/* 6けた（2026-12-05）でも スマホに 入る ように 少し 細く */
 .code-display span {
-  width: 54px;
+  width: 46px;
   height: 64px;
   border-radius: 14px;
   background: #fff;
@@ -1959,7 +1960,7 @@ canvas.board {
 .big-code {
   font-size: 54px;
   font-weight: 800;
-  letter-spacing: 0.2em;
+  letter-spacing: 0.12em; /* 6けたでも スマホに 入る ように（前は 0.2em） */
   color: var(--accent);
   line-height: 1.1;
 }

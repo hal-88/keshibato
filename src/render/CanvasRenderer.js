@@ -2144,7 +2144,7 @@ export class CanvasRenderer {
 
   _drawGauge(ctx, aim, state) {
     if (aim.strength <= 0) return;
-    const bw = Math.min(260, this.w * 0.6);
+    const bw = Math.min(260, this.w * 0.6, this.w - 160); // 右に 大きい ％が 入る はばを のこす
     const bh = 16;
     const x = (this.w - bw) / 2;
     const y = this.h - 30 - (this.safeBottom || 0);
@@ -2167,16 +2167,18 @@ export class CanvasRenderer {
       label += Math.abs(aim.spin || 0) >= (pe.def.trait.respinMin ?? 0.35) ? T('　回し直し！') : T('　横から 引いて');
     } else if (Math.abs(aim.spin || 0) > 0.01) label += T('　回転 ') + (aim.spin > 0 ? '↻' : '↺');
     ctx.fillText(label, this.w / 2, y - 6);
-    // 強さの ％（バーの 右に 小さく）。カード・能力で ふつうより 強い ときは 100％を こえて 金色
+    // 強さの ％（バーの 右に 大きく・強さの 色で）。強すぎて 自分が 落ちるのに 気づける ように（2026-12-05 感想①）
+    // カード・能力で ふつうより 強い ときは 100％を こえて 金色
     const pct = Math.round((aim.power ?? aim.strength) * 100);
     const over = pct > 100;
-    ctx.font = `800 ${over ? 14 : 12}px ${FONT}`;
+    ctx.font = `900 ${over ? 24 : 22}px ${FONT}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = 'rgba(0,0,0,0.6)';
     ctx.strokeText(`${pct}%`, x + bw + 9, y + bh / 2);
-    ctx.fillStyle = over ? '#ffd54f' : 'rgba(255,255,255,0.92)';
+    ctx.fillStyle = over ? '#ffd54f' : `hsl(${120 - 120 * Math.min(1, aim.strength)}, 90%, 62%)`;
     ctx.fillText(`${pct}%`, x + bw + 9, y + bh / 2);
   }
 }

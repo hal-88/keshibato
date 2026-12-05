@@ -82,13 +82,13 @@ const [A, B, C] = await Promise.all([user('A'), user('B'), user('C')]);
 
 // ---- ルールが 読みこまれているか（ログインなしでは 読めない）----
 {
-  const res = await fetch(`${DB_URL}/rooms/1234.json?ns=${NS}`);
+  const res = await fetch(`${DB_URL}/rooms/123456.json?ns=${NS}`);
   if (res.status === 200) fails.push('ルールが 読みこまれていない（ログインなしで 読めた）');
   else pass++;
 }
 
 // ==== 1. ふつうの 部屋（アプリが する こと）====
-const R = 'rooms/1234';
+const R = 'rooms/123456';
 await ok('部屋を 作る', A.set(R, room(A)));
 await ok('部屋を 読む', B.get(R));
 await ok('待合室に 入る', B.set(`${R}/members/${B.uid}`, member('びー')));
@@ -149,35 +149,36 @@ await ok('トーナメント：結果を 書く', B.update(R, { 'tour/rounds/0/0
 await ok('トーナメント：試合を やりなおす', B.remove(`${R}/matches/0-0`));
 
 // ==== 4. 部屋を 作るときの いたずら ====
-await deny('未来の 時刻で 部屋を 作る（合言葉を ふさぐ）', C.set('rooms/5555', room(C, { createdAt: now() + 365 * 86400e3 })));
-await deny('大むかしの 時刻で 部屋を 作る', C.set('rooms/5555', room(C, { createdAt: 1 })));
-await deny('ほかの 人を ホストに して 作る', C.set('rooms/5555', room(C, { host: A.uid })));
-await deny('設定なしで 部屋を 作る', C.set('rooms/5555', { members: { [C.uid]: member('しー') } }));
-await deny('知らない 項目つきで 部屋を 作る', C.set('rooms/5555', { ...room(C), junk: 1 }));
-await deny('4けたでない 合言葉', C.set('rooms/abc', room(C)));
-await deny('ない 部屋に 印だけ 書く（ゆうれい）', C.set(`rooms/5556/members/${C.uid}/online`, false));
+await deny('未来の 時刻で 部屋を 作る（合言葉を ふさぐ）', C.set('rooms/555555', room(C, { createdAt: now() + 365 * 86400e3 })));
+await deny('大むかしの 時刻で 部屋を 作る', C.set('rooms/555555', room(C, { createdAt: 1 })));
+await deny('ほかの 人を ホストに して 作る', C.set('rooms/555555', room(C, { host: A.uid })));
+await deny('設定なしで 部屋を 作る', C.set('rooms/555555', { members: { [C.uid]: member('しー') } }));
+await deny('知らない 項目つきで 部屋を 作る', C.set('rooms/555555', { ...room(C), junk: 1 }));
+await deny('6けたでない 合言葉', C.set('rooms/abc', room(C)));
+await deny('4けたの 合言葉（前の 形）', C.set('rooms/1234', room(C)));
+await deny('ない 部屋に 印だけ 書く（ゆうれい）', C.set(`rooms/555556/members/${C.uid}/online`, false));
 
 // ==== 5. 6時間 すぎた 部屋は 作りなおせる ====
-await adminSet('rooms/3333', {
+await adminSet('rooms/333333', {
   meta: { createdAt: now() - 7 * 3600e3, host: 'old-host', status: 'playing', deskId: 'gakushu', mode: 'battle', random: true },
   members: { 'old-host': member('むかし', { joinedAt: now() - 7 * 3600e3 }), [A.uid]: member('えー', { joinedAt: now() - 7 * 3600e3 }) },
   game: { seq: 9 },
 });
-await ok('古い 部屋を 作りなおす', A.set('rooms/3333', room(A)));
-await deny('作りなおした 部屋は もう 上書きできない', C.set('rooms/3333', room(C)));
+await ok('古い 部屋を 作りなおす', A.set('rooms/333333', room(A)));
+await deny('作りなおした 部屋は もう 上書きできない', C.set('rooms/333333', room(C)));
 
 // ==== 6. ランダムマッチ ====
 const Q = 'queue';
-await ok('ランダム：部屋を 作る', A.set('rooms/2222', room(A, { random: true })));
-await ok('ランダム：待合リストに 書く', A.set(`${Q}/${A.uid}`, { code: '2222', at: now() }));
-await deny('ランダム：組んでいない 人は 入れない', B.set(`rooms/2222/members/${B.uid}`, member('びー')));
+await ok('ランダム：部屋を 作る', A.set('rooms/222222', room(A, { random: true })));
+await ok('ランダム：待合リストに 書く', A.set(`${Q}/${A.uid}`, { code: '222222', at: now() }));
+await deny('ランダム：組んでいない 人は 入れない', B.set(`rooms/222222/members/${B.uid}`, member('びー')));
 await ok('ランダム：組む（早い者勝ち）', C.claim(`${Q}/${A.uid}/claim`, C.uid));
 await deny('ランダム：2人目は 組めない', B.claim(`${Q}/${A.uid}/claim`, B.uid));
-await ok('ランダム：組んだ 人が 入る', C.set(`rooms/2222/members/${C.uid}`, member('しー')));
+await ok('ランダム：組んだ 人が 入る', C.set(`rooms/222222/members/${C.uid}`, member('しー')));
 await ok('ランダム：待合リストから 消す', A.remove(`${Q}/${A.uid}`));
-await ok('ランダム：スタート', A.update('rooms/2222/meta', { status: 'playing' }));
+await ok('ランダム：スタート', A.update('rooms/222222/meta', { status: 'playing' }));
 await ok('ランダム：待つ人が 自分の 札を ふさいで 外す', (async () => {
-  await B.set(`${Q}/${B.uid}`, { code: '2223', at: now() });
+  await B.set(`${Q}/${B.uid}`, { code: '222223', at: now() });
   await B.claim(`${Q}/${B.uid}/claim`, B.uid);
   await B.set(`${Q}/${B.uid}/claim`, null);
   await B.remove(`${Q}/${B.uid}`);

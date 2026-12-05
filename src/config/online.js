@@ -19,7 +19,7 @@ export const ONLINE = {
   maxPlayers: 4,
   tournamentMaxPlayers: 16, // トーナメントの部屋に 入れる人数
   tourAbsentSec: 30, // トーナメントで、試合の人が この秒数 いなかったら 負け
-  codeDigits: 4, // あいことば（部屋の番号）のけた数
+  codeDigits: 6, // あいことば（部屋の番号）のけた数（2026-12-05 4→6。4けたは 1万通りで 総当たりで 部屋が 見つかった）
   nameMaxLength: 6,
   frameMs: 100, // 弾いた人が動きを送る間かく（ミリ秒）
   disconnectSec: 15, // 自分の番で、通信が切れたままこの秒数たつと脱落

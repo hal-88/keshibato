@@ -8,7 +8,7 @@
       "$uid": {
         ".write": "auth != null && auth.uid === $uid",
         ".validate": "newData.hasChildren(['code', 'at'])",
-        "code": { ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}$/)" },
+        "code": { ".validate": "newData.isString() && newData.val().matches(/^[0-9]{6}$/)" },
         "at": { ".validate": "newData.isNumber()" },
         "claim": {
           ".write": "auth != null && !data.exists() && newData.val() === auth.uid",
@@ -20,7 +20,7 @@
     "rooms": {
       "$code": {
         ".read": "auth != null",
-        ".write": "auth != null && $code.matches(/^[0-9]{4}$/) && (!data.exists() || !data.child('meta/createdAt').exists() || data.child('meta/createdAt').val() < now - 21600000)",
+        ".write": "auth != null && $code.matches(/^[0-9]{6}$/) && (!data.exists() || !data.child('meta/createdAt').exists() || data.child('meta/createdAt').val() < now - 21600000)",
         ".validate": "newData.hasChildren(['meta', 'members'])",
         "meta": {
           ".write": "auth != null && root.child('rooms/' + $code + '/members/' + auth.uid).exists()",
