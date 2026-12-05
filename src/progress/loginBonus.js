@@ -25,6 +25,11 @@ function load() {
   return { total: 0, lastDate: null };
 }
 let data = load();
+// ほかの タブで 押したかも しれないので、見る たびに 保存から 読みなおす（タブ 2つで 2回 もらえない ように。2026-12-05）
+function fresh() {
+  data = load();
+  return data;
+}
 function save() {
   try {
     localStorage.setItem(KEY, JSON.stringify(data));
@@ -37,9 +42,10 @@ const DAYS = () => GAME.collection.loginDays;
 
 export const loginBonus = {
   /** 合計の 日数 */
-  total: () => data.total,
+  total: () => fresh().total,
   /** きょう まだ ハンコを 押していないか（日付が 前に もどっていたら false） */
   canStamp(today = todayStr()) {
+    fresh();
     return !data.lastDate || today > data.lastDate;
   },
   /**
@@ -47,6 +53,7 @@ export const loginBonus = {
    * 7こ 押し おわった ばかりの 日は、その カードを 見せる
    */
   card(today = todayStr()) {
+    fresh();
     const n = DAYS().length;
     let done = data.total % n;
     let no = Math.floor(data.total / n) + 1;
