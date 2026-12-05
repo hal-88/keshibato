@@ -1,4 +1,6 @@
-// sfx.js — 消しバトの効果音（Web Audioで生成・音声ファイル不要）
+// sfx.js — 消しバトの効果音（Web Audioで生成）
+// 弾く・ぶつかる・落ちるの「リアル」だけは 録音の 音（public/sfx/*.wav。Kenney「Impact Sounds」CC0）。
+// 読みこみが まだの ときは 前の 電子音（_synth）で 鳴らす
 // 使い方：
 //   KeshiSfx.unlock()                 … 最初のタップで1回呼ぶ（iPadで音を出すため）
 //   KeshiSfx.play('flick')            … 弾いたとき
@@ -81,6 +83,7 @@ const KeshiSfx = (() => {
       noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
       const d = noiseBuf.getChannelData(0);
       for(let i=0;i<len;i++) d[i] = Math.random()*2-1;
+      loadSamples();
     }
     if(ctx.state === 'suspended') ctx.resume();
     return ctx;
@@ -107,6 +110,35 @@ const KeshiSfx = (() => {
     const g = ctx.createGain(); env(g, t, a, peak * loud, dec);
     s.connect(fl).connect(g).connect(master); s.start(t); s.stop(t + a + dec + 0.05);
   }
+  // ---------- 録音の 音 ----------
+  // flick＝弾く（Generic_light）・hit＝ぶつかる（Wood_light）・hitHard＝強く ぶつかる（Wood_medium）・land＝床に 落ちる（Wood_heavy）。5こずつ
+  const SAMPLE_KINDS = ['flick', 'hit', 'hitHard', 'land'];
+  const samples = {};
+  function loadSamples(){
+    SAMPLE_KINDS.forEach((k) => {
+      samples[k] = [];
+      for(let i=0;i<5;i++){
+        fetch(`sfx/${k}_${i}.wav`).then((r) => r.ok ? r.arrayBuffer() : Promise.reject())
+          .then((a) => new Promise((ok, ng) => ctx.decodeAudioData(a, ok, ng))) // 古い Safari は Promise を 返さないので こう書く
+          .then((b) => samples[k].push(b)).catch(() => {});
+      }
+    });
+  }
+  // 5この うち 1つを 鳴らす。高さは vary（1回ごとの ゆらぎ）×rate。まだ 読めていなければ false
+  let lastPick = {};
+  function smp(kind, t, peak, rate = 1){
+    const list = samples[kind];
+    if(!list || !list.length) return false;
+    let i = Math.floor(Math.random() * list.length);
+    if(list.length > 1 && i === lastPick[kind]) i = (i + 1) % list.length; // 同じ 音が 2回 つづかない ように
+    lastPick[kind] = i;
+    const src = ctx.createBufferSource(); src.buffer = list[i];
+    src.playbackRate.value = vary * rate;
+    const g = ctx.createGain(); g.gain.value = peak * loud;
+    src.connect(g).connect(master); src.start(t);
+    return true;
+  }
+
   function vib(o, t, rate, depth, dur){
     const l = ctx.createOscillator(); l.frequency.value = rate;
     const g = ctx.createGain(); g.gain.value = depth;
@@ -116,7 +148,8 @@ const KeshiSfx = (() => {
   // ---------- 効果音 ----------
   const SFX = {
     flick:{
-      real(t){ noise({t, dec:.03, peak:.55, f0:3200, q:.9}); tone({f0:2400, f1:1500, t, dec:.035, peak:.18}); },
+      real(t){ smp('flick', t, .75) || SFX.flick._synth(t); },
+      _synth(t){ noise({t, dec:.03, peak:.55, f0:3200, q:.9}); tone({f0:2400, f1:1500, t, dec:.035, peak:.18}); },
       real2(t){ noise({t, dec:.045, peak:.7, f0:2000, q:1.2}); tone({f0:1400, f1:600, t, dec:.05, peak:.22}); },
       soft(t){ tone({f0:1150, f1:1750, t, a:.004, dec:.07, peak:.4}); },
       chip(t){ tone({type:'square', f0:1050, t, dec:.05, peak:.12}); },
@@ -124,7 +157,9 @@ const KeshiSfx = (() => {
       weird(t){ const o = tone({type:'triangle', f0:220, f1:440, t, a:.005, dec:.45, peak:.35, glide:.1}); vib(o, t, 18, 70, .5); }
     },
     hit:{
-      real(t, s){ const k = .92 + .16*s;
+      // 強く 当たったら 重い 音。強さで 大きさも 変える
+      real(t, s){ smp(s > .7 ? 'hitHard' : 'hit', t, .35 + .55*s, .96 + .08*s) || SFX.hit._synth(t, s); },
+      _synth(t, s){ const k = .92 + .16*s;
         tone({f0:980*k, f1:780*k, t, dec:.09, peak:.55*s});
         tone({type:'triangle', f0:2150*k, f1:1950*k, t, dec:.035, peak:.16*s});
         noise({t, dec:.012, peak:.4*s, f0:1900, q:2}); },
@@ -135,10 +170,12 @@ const KeshiSfx = (() => {
       weird(t, s){ const a = tone({type:'triangle', f0:900, f1:1900, t, a:.01, dec:.08, peak:.3*s, glide:.06}); vib(a, t, 30, 80, .1); tone({type:'triangle', f0:1900, f1:1200, t:t+.07, a:.005, dec:.09, peak:.25*s}); }
     },
     fall:{
+      // ヒュ〜（電子音のまま）→ 床に コトン（録音）→ 小さく もう1回 はねる
       real(t){
         noise({t, a:.06, dec:.55, peak:.28, f0:2600, f1:380, q:5});
         tone({f0:1300, f1:340, t, a:.03, dec:.55, peak:.05});
         const l = t + .78;
+        if(smp('land', t + .78, .9)){ smp('hit', l + .2, .22, 1.1); return; }
         tone({f0:170, f1:105, t:l, dec:.2, peak:.7});
         noise({t:l, dec:.07, peak:.45, filter:'lowpass', f0:600});
         tone({f0:190, f1:140, t:l+.2, dec:.08, peak:.22});
