@@ -38,6 +38,7 @@ import { bracketHTML } from './ui/bracketView.js';
 import { engraveHTML, winBadgeHTML, plateHTML, myPlayerName } from './ui/engraveView.js';
 import { T, LANGS, getLang, setLang, LOGO, FONT } from './i18n.js';
 import { isApp } from './platform.js';
+import { openHowTo } from './ui/howTo.js';
 
 setupPwa(); // アプリとしてホーム画面に置けるように（オフラインでも動く）
 
@@ -56,11 +57,15 @@ const setup = {
   eraserIds: [], // 何番目の人がどの消しゴムを選んだか（次に選ぶときのはじめの選択）
   local: {
     count: 2,
-    slots: GAME.playerNames.map((name, i) => ({ name, type: i < 2 ? 'human' : 'cpu' })),
+    slots: GAME.playerNames.map((name, i) => ({ name, type: i < 2 ? 'human' : 'cpu', level: 'normal' })),
   },
 };
 let battle = null;
 let lastPlayers = null;
+
+// CPU の 強さの 名前（GAME.cpu.levels の 順）
+const cpuLevelName = (lv) => ({ easy: T('よわい'), normal: T('ふつう'), hard: T('つよい') })[lv] || T('ふつう');
+const cpuButtonHTML = (s) => `CPU${s.type === 'cpu' ? `<small class="cpu-lv lv-${s.level}">${cpuLevelName(s.level)}</small>` : ''}`;
 
 // 名前を HTML に入れるときは、記号をそのまま文字として出す
 const esc = (s) =>
@@ -221,6 +226,7 @@ function showTitle() {
        <div class="ttl-icons">
          <button class="ttl-icon" data-act="login"><span>${ic('calendar')}${loginBonus.canStamp() ? '<i class="ttl-new">!</i>' : ''}</span>${T(`出席`)}</button>
          ${getLastReplay() ? `<button class="ttl-icon" data-act="review"><span>${ic('film')}</span>${T(`ふりかえり`)}</button>` : ''}
+         <button class="ttl-icon" data-act="howto"><span>${ic('help')}</span>${T(`遊び方`)}</button>
          <button class="ttl-icon" data-act="settings"><span>${ic('gear')}</span>${T(`設定`)}</button>
          ${isInstalled() ? '' : `<button class="ttl-icon" data-act="install"><span>${ic('phone')}</span>${T(`アプリに`)}</button>`}
        </div>
@@ -228,6 +234,7 @@ function showTitle() {
     'title-screen',
   );
   el.querySelector('[data-act=settings]').onclick = showSettings;
+  el.querySelector('[data-act=howto]').onclick = () => openHowTo(el, { onCards: () => showZukan('card') });
   el.querySelector('[data-act=review]')?.addEventListener('click', () => openReplayViewer(getLastReplay(), { title: T('前回の 試合') }));
   el.querySelector('[data-act=install]')?.addEventListener('click', () => showInstallGuide(el));
   const cv = el.querySelector('.title-art');
@@ -400,13 +407,13 @@ function showPlayerSetup() {
              aria-label="${T(`{0}番目の名前`, i + 1)}" autocomplete="off" enterkeyhint="done">
            <div class="seg">
              <button class="${s.type === 'human' ? 'on' : ''}" data-i="${i}" data-type="human">${T(`人`)}</button>
-             <button class="${s.type === 'cpu' ? 'on' : ''}" data-i="${i}" data-type="cpu">CPU</button>
+             <button class="${s.type === 'cpu' ? 'on' : ''}" data-i="${i}" data-type="cpu">${cpuButtonHTML(s)}</button>
            </div>
          </div>`,
          )
          .join('')}
      </div>
-     <p class="note">${T(`名前は ニックネームで（{0}文字まで）。順番は 上から`, GAME.nameMaxLength)}</p>
+     <p class="note">${T(`名前は ニックネームで（{0}文字まで）。順番は 上から`, GAME.nameMaxLength)}<br>${T('CPU を もう一度 タップすると 強さが かわるよ')}</p>
      <div class="row">
        <button class="btn ghost" data-act="back">${T(`戻る`)}</button>
        <button class="btn big primary" data-act="next">${T(`次へ`)}</button>
@@ -428,8 +435,18 @@ function showPlayerSetup() {
   });
   el.querySelectorAll('.seg button').forEach((b) => {
     b.onclick = () => {
-      L.slots[Number(b.dataset.i)].type = b.dataset.type;
-      b.parentElement.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+      const slot = L.slots[Number(b.dataset.i)];
+      // CPU に なっている ときに もう一度 タップ → 強さを 切りかえ（よわい → ふつう → つよい → よわい）
+      if (b.dataset.type === 'cpu' && slot.type === 'cpu') {
+        const lv = GAME.cpu.levels;
+        slot.level = lv[(lv.indexOf(slot.level) + 1) % lv.length];
+      }
+      slot.type = b.dataset.type;
+      slot.level ||= 'normal';
+      b.parentElement.querySelectorAll('button').forEach((x) => {
+        x.classList.toggle('on', x === b);
+        if (x.dataset.type === 'cpu') x.innerHTML = cpuButtonHTML(slot);
+      });
     };
   });
   el.querySelector('[data-act=back]').onclick = showModeSelect;
@@ -515,7 +532,7 @@ function makePlayers() {
     return {
       name: s.type === 'cpu' ? `${name}(CPU)` : name,
       type: s.type,
-      level: 'normal',
+      level: s.type === 'cpu' ? s.level || 'normal' : 'normal',
       color: GAME.playerColors[i],
     };
   });
@@ -533,8 +550,21 @@ function cpuPickEraser(exclude = []) {
 }
 
 // ---------- CPU 連勝チャレンジ ----------
+// 「CPU：つよい」の しるし。強さが 上がった 試合は「強く なった！」も つける
+function streakLevelTag(n) {
+  const lv = streakLevel(n);
+  const up = n > 1 && streakLevel(n - 1) !== lv;
+  return ` <span class="cpu-lv lv-${lv}">${T('CPU：{0}', cpuLevelName(lv))}</span>${up ? ` <span class="cpu-up">${T('強く なった！')}</span>` : ''}`;
+}
 // 勝つたびに、つぎの相手（毎回ちがう消しゴム）が出てくる。負けたら記録が止まる
 let streak = null; // { count: 何連勝中か, used: これまでの相手の消しゴム, newRecord }
+
+// n 戦目の CPU の 強さ（GAME.cpu.streakLevels）
+function streakLevel(n) {
+  let lv = 'normal';
+  for (const x of GAME.cpu.streakLevels) if (n >= x.from) lv = x.level;
+  return lv;
+}
 
 function startStreak(humanEraser) {
   streak = { count: 0, used: [], newRecord: false };
@@ -548,7 +578,7 @@ function nextStreakBattle(humanEraser) {
   streak.used.push(cpuEraser.id);
   showCardDeal([
     { name: T('あなた'), type: 'human', eraser: humanEraser, color: GAME.playerColors[0] },
-    { name: 'CPU', type: 'cpu', level: 'normal', eraser: cpuEraser, color: GAME.playerColors[1] },
+    { name: 'CPU', type: 'cpu', level: streakLevel(streak.count + 1), eraser: cpuEraser, color: GAME.playerColors[1] },
   ]);
 }
 
@@ -806,7 +836,7 @@ function showCardDeal(basePlayers) {
     setup.mode === 'tournament' && tour?.current
       ? T(`{0} {1}（机：{2}）`, ic('trophy'), roundName(tour.br.size, tour.current.r), findDesk(setup.deskId).name)
       : setup.mode === 'cpu' && streak
-        ? T(`{0} {1}戦目`, ic('flame'), streak.count + 1)
+        ? T(`{0} {1}戦目`, ic('flame'), streak.count + 1) + streakLevelTag(streak.count + 1)
         : '';
   const streakHead =
     roundLabel && cpu

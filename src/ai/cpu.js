@@ -39,11 +39,11 @@ function search(ok) {
   return hi;
 }
 
-/** 一番ねらいやすい相手（分かれたパカッターのかけらもねらう） */
-export function pickTarget(game, me, from = null) {
+/** ねらえる相手 ぜんぶ（ねらいやすい 順。分かれたパカッターのかけらもねらう） */
+function targetList(game, me, from = null) {
   const st = game.getState();
   const my = from || st.erasers[me];
-  let best = null;
+  const list = [];
   for (const t of [...st.erasers, ...st.extras]) {
     if (!t.alive || t.playerIndex === me) continue;
     const dx = t.x - my.x;
@@ -54,9 +54,90 @@ export function pickTarget(game, me, from = null) {
     const edge = game.distanceToEdge(t.x, t.y, ux, uy);
     // ふちに近くて、自分からも近い相手ほどねらい目。動かない相手（おもり）は後回し
     const score = edge + D * 0.25 + (t.effects.anchor ? 1000 : 0);
-    if (!best || score < best.score) best = { t, ux, uy, D, edge, score };
+    list.push({ t, ux, uy, D, edge, score });
   }
-  return best;
+  return list.sort((a, b) => a.score - b.score);
+}
+
+/** 一番ねらいやすい相手 */
+export function pickTarget(game, me, from = null) {
+  return targetList(game, me, from)[0] || null;
+}
+
+/**
+ * 相手を ふちの 外へ (edge + margin) 押し出す ための 強さ（ずらす 前）と、
+ * そのとき 自分が 落ちそうか（fall：ぶつかった あとに すべる きょり − ふちまで。0 より 大きいと 落ちる）
+ */
+function shotFor(game, me, best, margin) {
+  const my = game.getState().erasers[me];
+  const myPhys = game.getEraserPhysics(me);
+  const tPhys = game.getEraserPhysics(best.t.playerIndex);
+  const decel = PHYSICS.kineticDecel * game.desk.frictionScale;
+  const myDecel = decel * (myPhys.brake ?? 1);
+  // 相手を (edge + margin) すべらせるのに必要な、相手の初速
+  const need = best.edge + margin;
+  const vTarget = search((v) => slide(v, tPhys.frictionAir, decel * (tPhys.brake ?? 1), Infinity).dist >= need);
+  // ぶつかったときの勢いの受け渡し（重さとはね返りから計算）
+  const vHit = (vTarget * (myPhys.mass + tPhys.mass)) / (myPhys.mass * (1 + PHYSICS.restitution));
+  // ぶつかるまでに進む距離ぶん、減速を見こんで足す
+  const gap = (myPhys.extent + eraserExtent(best.t.def) * best.t.size) * 0.6;
+  const travel = Math.max(0, best.D - gap);
+  const v0 = search((v) => slide(v, myPhys.frictionAir, myDecel, travel).speed >= vHit);
+  const strength = v0 / myPhys.maxSpeed;
+
+  // 自分が 落ちないか（まっすぐ 当たった として 計算）
+  const fallAt = (s) => {
+    const v = Math.min(1, s) * myPhys.maxSpeed;
+    const at = slide(v, myPhys.frictionAir, myDecel, travel);
+    const m1 = myPhys.mass;
+    const m2 = tPhys.mass;
+    // ぶつかった あとの 自分の 速さ（重い 相手なら はね返る＝0）
+    const after = m2 === Infinity ? 0 : Math.max(0, (at.speed * (m1 - PHYSICS.restitution * m2)) / (m1 + m2));
+    const hx = my.x + best.ux * travel;
+    const hy = my.y + best.uy * travel;
+    const room = game.distanceToEdge(hx, hy, best.ux, best.uy);
+    const rest = slide(after, myPhys.frictionAir, myDecel, Infinity).dist;
+    const hitFall = rest - room;
+    // 止まった 場所から 一番 近い ふちまで（近いと 次の 番に 押し出されやすい）
+    const endClear = game.edgeClearance(hx + best.ux * Math.min(rest, room), hy + best.uy * Math.min(rest, room));
+    // はずれた とき（相手に 当たらず そのまま すべる）
+    const missFall = slide(v, myPhys.frictionAir, myDecel, Infinity).dist - game.distanceToEdge(my.x, my.y, best.ux, best.uy);
+    return { hitFall, missFall, endClear };
+  };
+  return { strength, fallAt };
+}
+
+/**
+ * つよい CPU：相手ごと・押し出す 強さ ごとに ためして、自分が 落ちにくい 手を えらぶ。
+ * 安全な 手が ない ときは、落ちない ところまで 弱めて 弾く
+ */
+function pickSafeShot(game, me, cfg) {
+  const safe = cfg.safeRoom ?? 30;
+  let pick = null;
+  for (const cand of targetList(game, me)) {
+    for (const margin of [cfg.pushMargin, 10]) {
+      const s = shotFor(game, me, cand, margin);
+      const f = s.fallAt(s.strength);
+      // 落ちる 手は 大きく 後回し・はずれたら 落ちる 手も 少し 後回し
+      const cost = cand.score + (f.hitFall > -safe ? 2000 + f.hitFall : 0) + (f.missFall > 0 ? 150 : 0) + (margin < cfg.pushMargin ? 20 : 0)
+        + (cfg.endWeight ?? 0) * Math.max(0, (cfg.endSafe ?? 150) - f.endClear); // 止まる 場所が ふちに 近い 手も 後回し
+      if (!pick || cost < pick.cost) pick = { cand, s, cost, f };
+    }
+  }
+  if (!pick) return null;
+  let strength = pick.s.strength;
+  // それでも 落ちそうなら、落ちない ところまで 弱める（相手は 落ちなくても いい）
+  if (pick.f.hitFall > -safe) {
+    let lo = 0.25;
+    let hi = Math.min(1, strength);
+    for (let k = 0; k < 14; k++) {
+      const mid = (lo + hi) / 2;
+      if (pick.s.fallAt(mid).hitFall > -safe) hi = mid;
+      else lo = mid;
+    }
+    strength = lo;
+  }
+  return { best: pick.cand, strength };
 }
 
 /**
@@ -97,25 +178,17 @@ export function cpuSteer(game, me, targetIndex = -1) {
 }
 
 export function planCpuShot(game, me, cfg) {
-  const st = game.getState();
-  const my = st.erasers[me];
-  const myPhys = game.getEraserPhysics(me);
-  const best = pickTarget(game, me);
-  if (!best) return { dirX: 1, dirY: 0, strength: 0.3 };
-
-  const tPhys = game.getEraserPhysics(best.t.playerIndex);
-  const decel = PHYSICS.kineticDecel * game.desk.frictionScale;
-  // 相手を (edge + pushMargin) すべらせるのに必要な、相手の初速
-  const need = best.edge + cfg.pushMargin;
-  const vTarget = search((v) => slide(v, tPhys.frictionAir, decel * (tPhys.brake ?? 1), Infinity).dist >= need);
-  // ぶつかったときの勢いの受け渡し（重さとはね返りから計算）
-  const vHit = (vTarget * (myPhys.mass + tPhys.mass)) / (myPhys.mass * (1 + PHYSICS.restitution));
-  // ぶつかるまでに進む距離ぶん、減速を見こんで足す
-  const gap = (myPhys.extent + eraserExtent(best.t.def) * best.t.size) * 0.6;
-  const travel = Math.max(0, best.D - gap);
-  const v0 = search((v) => slide(v, myPhys.frictionAir, decel * (myPhys.brake ?? 1), travel).speed >= vHit);
-
-  let strength = v0 / myPhys.maxSpeed;
+  let best;
+  let strength;
+  if (cfg.safe) {
+    const p = pickSafeShot(game, me, cfg);
+    if (!p) return { dirX: 1, dirY: 0, strength: 0.3 };
+    ({ best, strength } = p);
+  } else {
+    best = pickTarget(game, me);
+    if (!best) return { dirX: 1, dirY: 0, strength: 0.3 };
+    strength = shotFor(game, me, best, cfg.pushMargin).strength;
+  }
   strength *= 1 + rand(cfg.powerError);
   strength = Math.max(0.25, Math.min(1, strength));
 

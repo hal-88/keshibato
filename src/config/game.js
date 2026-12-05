@@ -117,5 +117,34 @@ export const GAME = {
       confuseNotice: 0.85, // フルーツンで向きが反対になっているのに気づく確率
       spin: 0.25, // 弾くときにかける回転（-この値〜+この値でランダム。2026-11-16：回転が よく きくように なったので 0.5 → 0.25）
     },
+    // よわい（2026-12-05）：ねらいも 強さも 大きく ずれる・押し出しが 足りない ことも ある・カードを あまり 使わない
+    easy: {
+      angleErrorDeg: 10,
+      powerError: 0.25,
+      pushMargin: 0,
+      thinkMs: 700,
+      aimShowMs: 700,
+      cardChance: 0.25,
+      confuseNotice: 0.5,
+      spin: 0.4,
+    },
+    // つよい（2026-12-05）：ねらいが ほぼ ずれない＋自分が 落ちにくい 手を えらぶ（safe）
+    hard: {
+      angleErrorDeg: 1.5,
+      powerError: 0.04,
+      pushMargin: 40,
+      thinkMs: 700,
+      aimShowMs: 700,
+      cardChance: 0.6,
+      confuseNotice: 1,
+      spin: 0.1,
+      safe: true, // 相手ごとに ためして、ぶつかった あと 自分が すべって 落ちない 手を えらぶ
+      safeRoom: 30, // ふちまで これだけ 残るように
+      endWeight: 1, // 止まる 場所が ふちに 近い 手を どれだけ さけるか（endSafe より 近いと 1px ごとに これだけ 後回し）
+      endSafe: 150,
+    },
+    levels: ['easy', 'normal', 'hard'],
+    // 連勝チャレンジ：何戦目から この強さか（1〜2戦目 よわい・3〜5戦目 ふつう・6戦目〜 つよい）
+    streakLevels: [{ from: 1, level: 'easy' }, { from: 3, level: 'normal' }, { from: 6, level: 'hard' }],
   },
 };

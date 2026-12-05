@@ -5252,3 +5252,89 @@ canvas.board {
 .pick-fav {
   min-height: 40px;
 }
+
+/* 遊び方（タイトルの「遊び方」・対戦中の「?」） */
+.how-to {
+  width: min(560px, 94vw);
+  background: #fff;
+  border-radius: 20px;
+  padding: 14px 16px 16px;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.15);
+  gap: 8px;
+}
+.how-to .pg-title {
+  margin-bottom: 0;
+}
+.ht-pics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  width: 100%;
+}
+.ht-pics .pg-item {
+  margin-bottom: 0;
+}
+.ht-pics .pg-item p {
+  font-size: 14px;
+}
+.ht-rules {
+  margin: 0;
+  padding-left: 1.2em;
+  text-align: left;
+  font-size: 14.5px;
+  line-height: 1.5;
+  align-self: stretch;
+}
+.ht-rules li + li {
+  margin-top: 3px;
+}
+@media (max-width: 420px) {
+  .how-to {
+    padding: 12px 10px 14px;
+  }
+  .ht-pics .pg-item {
+    padding: 6px 4px 4px;
+  }
+  .ht-pics .pg-item p {
+    font-size: 12px;
+  }
+  .ht-rules {
+    font-size: 13px;
+    line-height: 1.45;
+  }
+}
+.hud-help {
+  min-width: 40px;
+  font-weight: 800;
+}
+/* タイトルの 小さい ボタンが 5こ 並んでも せまい 画面に 入るように */
+@media (max-width: 420px) {
+  .ttl-icons {
+    gap: 10px;
+  }
+}
+
+/* CPU の 強さ（2026-12-05）：1台でみんなでの CPU ボタンの 下の 小さい 字・連勝チャレンジの「CPU：つよい」 */
+.seg button small.cpu-lv {
+  display: block;
+  font-size: 11px;
+  line-height: 1.1;
+  opacity: 0.9;
+}
+.streak-round .cpu-lv {
+  display: inline-block;
+  font-size: 0.8em;
+  padding: 1px 8px;
+  border-radius: 999px;
+  color: #fff;
+  background: #8a8f99;
+  vertical-align: middle;
+}
+.streak-round .cpu-lv.lv-easy { background: #3aa76d; }
+.streak-round .cpu-lv.lv-normal { background: #e0a020; }
+.streak-round .cpu-lv.lv-hard { background: #e8504a; }
+.streak-round .cpu-up {
+  font-size: 0.8em;
+  color: #e8504a;
+  vertical-align: middle;
+}

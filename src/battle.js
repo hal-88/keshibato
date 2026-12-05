@@ -22,6 +22,7 @@ import { createReplayRecorder } from './replay/replay.js';
 import { drawEraser } from './render/drawEraser.js';
 import { eraserExtent } from './logic/geometry.js';
 import { T } from './i18n.js';
+import { openHowTo, pullPicsHTML } from './ui/howTo.js';
 
 // 名前を HTML に入れるときは、記号をそのまま文字として出す
 const esc = (s) =>
@@ -53,6 +54,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
         <span class="sd-badge" data-el="sd">${T(`サドンデス`)}</span>
       </div>
       <div class="hud-right">
+        <button class="btn small ghost hud-help" data-el="help" aria-label="${T(`遊び方`)}">?</button>
         <button class="btn small ghost" data-el="sound" aria-label="${T(`音`)}"></button>
         <button class="btn small ghost" data-el="quit">${T(`やめる`)}</button>
       </div>
@@ -1211,6 +1213,12 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     timers.add(iv);
   }
 
+  // ---- ？＝遊び方（試合は 止めない） ----
+  $('help').addEventListener('click', () => {
+    sfx.tap();
+    openHowTo(root);
+  });
+
   // ---- やめるボタン（まちがえて押さないように2回押し） ----
   let quitArmed = false;
   $('quit').addEventListener('click', () => {
@@ -1467,32 +1475,8 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     const ov = openOverlay(`
       <div class="modal pull-guide">
         <div class="pg-title">${T(`はじく ときは…`)}</div>
-        <div class="pg-item">
-          <svg viewBox="0 0 220 90" class="pg-pic" aria-hidden="true">
-            <line x1="26" y1="45" x2="10" y2="45" stroke="#9a8b78" stroke-width="3.5" stroke-dasharray="5 5" stroke-linecap="round"/>
-            <circle cx="10" cy="45" r="9" fill="#ffd8c8" stroke="#c98b74" stroke-width="2.5"/>
-            <rect x="26" y="33" width="30" height="24" rx="5" fill="#fff" stroke="#3a7bd5" stroke-width="3"/>
-            <rect x="26" y="33" width="12" height="24" rx="3" fill="#3a7bd5"/>
-            <path d="M66 45 L180 45" stroke="#fff" stroke-width="14" stroke-linecap="round"/>
-            <path d="M66 45 L180 45" stroke="url(#pgGrad1)" stroke-width="8" stroke-linecap="round"/>
-            <path d="M200 45 L178 32 L178 58 Z" fill="#e53935" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/>
-            <defs><linearGradient id="pgGrad1" gradientUnits="userSpaceOnUse" x1="66" y1="0" x2="190" y2="0"><stop offset="0" stop-color="#43a047"/><stop offset="0.5" stop-color="#fbc02d"/><stop offset="1" stop-color="#e53935"/></linearGradient></defs>
-          </svg>
-          <p>${T(`ひっぱって はなすと とぶよ`)}</p>
-        </div>
-        <div class="pg-item">
-          <svg viewBox="0 0 220 90" class="pg-pic" aria-hidden="true">
-            <line x1="27" y1="54" x2="27" y2="76" stroke="#9a8b78" stroke-width="3.5" stroke-dasharray="5 5" stroke-linecap="round"/>
-            <circle cx="27" cy="79" r="9" fill="#ffd8c8" stroke="#c98b74" stroke-width="2.5"/>
-            <rect x="12" y="30" width="30" height="24" rx="5" fill="#fff" stroke="#3a7bd5" stroke-width="3"/>
-            <rect x="12" y="30" width="12" height="24" rx="3" fill="#3a7bd5"/>
-            <path d="M52 42 Q140 44 182 12" fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round"/>
-            <path d="M52 42 Q140 44 182 12" fill="none" stroke="url(#pgGrad2)" stroke-width="8" stroke-linecap="round"/>
-            <defs><linearGradient id="pgGrad2" gradientUnits="userSpaceOnUse" x1="52" y1="0" x2="190" y2="0"><stop offset="0" stop-color="#43a047"/><stop offset="0.5" stop-color="#fbc02d"/><stop offset="1" stop-color="#e53935"/></linearGradient></defs>
-            <path d="M199 0 L171 7 L188 26 Z" fill="#e53935" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/>
-          </svg>
-          <p>${T(`消しゴムの 横を ひっぱると`)}<br>${T(`カーブするよ`)}</p>
-        </div>
+        ${pullPicsHTML()}
+        <p class="note">${T(`あとで 上の 「?」で また 見られるよ`)}</p>
         <button class="btn primary" data-act="ok">${T(`わかった！`)}</button>
       </div>`);
     ov.querySelector('[data-act=ok]').onclick = () => {
