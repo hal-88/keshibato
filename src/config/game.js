@@ -111,8 +111,8 @@ export const GAME = {
       angleErrorDeg: 4, // ねらいのずれ（±度）
       powerError: 0.1, // 強さのずれ（±割合）
       pushMargin: 40, // 相手を机のふちからどれだけ余分に押し出すつもりで弾くか
-      thinkMs: 700, // 考えている時間
-      aimShowMs: 700, // 引っぱる様子を見せる時間
+      thinkMs: 400, // 考えている時間（2026-12-05 700→400 待ちが 長い 感想）
+      aimShowMs: 500, // 引っぱる様子を見せる時間（2026-12-05 700→500）
       cardChance: 0.45, // とくに理由がないカードを、そのターンに使う確率
       confuseNotice: 0.85, // フルーツンで向きが反対になっているのに気づく確率
       spin: 0.25, // 弾くときにかける回転（-この値〜+この値でランダム。2026-11-16：回転が よく きくように なったので 0.5 → 0.25）
@@ -122,8 +122,8 @@ export const GAME = {
       angleErrorDeg: 10,
       powerError: 0.25,
       pushMargin: 0,
-      thinkMs: 700,
-      aimShowMs: 700,
+      thinkMs: 400,
+      aimShowMs: 500,
       cardChance: 0.25,
       confuseNotice: 0.5,
       spin: 0.4,
@@ -133,8 +133,8 @@ export const GAME = {
       angleErrorDeg: 1.5,
       powerError: 0.04,
       pushMargin: 40,
-      thinkMs: 700,
-      aimShowMs: 700,
+      thinkMs: 400,
+      aimShowMs: 500,
       cardChance: 0.6,
       confuseNotice: 1,
       spin: 0.1,

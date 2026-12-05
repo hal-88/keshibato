@@ -1381,7 +1381,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     const FACE = 24; // 面 1つの 高さ（見えるのは 3面）
     // 面の ならび：0,1,2…（人数で くりかえし）。止まる面は winner の 面
     const stopIdx = n * 2 + winner;
-    const passes = 16 + Math.floor(Math.random() * n); // 何面 ころがるか（毎回 少し ちがう）
+    const passes = 11 + Math.floor(Math.random() * n); // 何面 ころがるか（毎回 少し ちがう）
     const startIdx = stopIdx + passes;
     const faces = Array.from({ length: startIdx + 3 }, (_, k) => k % n);
     const ov = openOverlay(`
@@ -1408,7 +1408,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     const paperH = ov.querySelector('.pr-paper').clientHeight || 170;
     const endY = (paperH - FACE * 3) / 2; // まん中で 止まる
     const startY = -FACE * 3 - 10; // ノートの 上の 外から ころがってくる
-    const ROLL_MS = 1400; // ころがっている 時間（止まって 結果を 見せる 0.7秒と 合わせて 約2秒）
+    const ROLL_MS = 900; // ころがっている 時間（止まって 結果を 見せる 0.5秒と 合わせて 約1.4秒。2026-12-05 1400→900）
     // 止まる まぎわに 少し 行きすぎて もどる（えんぴつが ゆれて 止まる 感じ）
     const ease = (t) => {
       const c = 0.9;
@@ -1434,7 +1434,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
       res.innerHTML = T(`{0} の 先攻！`, `<b style="color:${p.color}">${esc(nameOf(p, winner))}</b>`);
       res.classList.add('show');
       sfx.rare();
-      later(700, () => {
+      later(500, () => {
         closeOverlay();
         done();
       });
