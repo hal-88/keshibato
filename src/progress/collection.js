@@ -64,6 +64,15 @@ function load() {
 }
 
 let data = load();
+// ほかの タブが 保存したら 読みなおす。書きこむ 前にも 読みなおす（タブ 2つで 手に 入れた ものが 消えない・チケットを 2重に 使えない ように。2026-12-05）
+const reload = () => {
+  data = load();
+};
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key === KEY || e.key === null) reload();
+  });
+}
 
 function save() {
   try {
@@ -99,6 +108,7 @@ export const collection = {
    * @returns {{ ok: boolean, on: boolean, reason?: string }}
    */
   toggleFavorite(id) {
+    reload();
     const fav = data.favorites || [];
     if (fav.includes(id)) {
       data.favorites = fav.filter((x) => x !== id);
@@ -117,11 +127,13 @@ export const collection = {
   tickets: () => data.tickets,
   /** チケットを もらう（出席カードなど） */
   addTickets(n) {
+    reload();
     data.tickets += n;
     save();
   },
   /** かけらを もらう（5こで チケット1枚に 自動で かわる）。かわった 枚数を かえす */
   addShards(n) {
+    reload();
     const per = GAME.collection.shardsPerTicket;
     data.shards = (data.shards || 0) + n;
     let back = 0;
@@ -135,6 +147,7 @@ export const collection = {
   },
   /** 消しゴムを もらう（出席カードの ハンドスピナーなど）。はじめてなら true */
   grantEraser(id) {
+    reload();
     if (data.owned.includes(id)) return false;
     data.owned.push(id);
     addUnique(data.seen, [id]);
@@ -190,9 +203,11 @@ export const collection = {
   canGetTicket: () => true,
 
   markSeen(ids) {
+    reload();
     if (addUnique(data.seen, ids)) save();
   },
   markCardsSeen(ids) {
+    reload();
     if (addUnique(data.cardsSeen, ids)) save();
   },
 
@@ -208,6 +223,7 @@ export const collection = {
    * @returns {{ unlocked: object[], ticket: boolean, bonus: boolean }}
    */
   finishMatch({ won = false, cpuWin = false, defeatedIds = [], streak = 0 } = {}) {
+    reload();
     const c = GAME.collection;
     data.matches = (data.matches || 0) + 1;
     if (won) data.wins++;
@@ -252,6 +268,7 @@ export const collection = {
    *   new … はじめて／kira … 2回目（キラに なった）／shard … 3回目から（かけら +1。5こで チケット1枚）
    */
   pullGacha(mode = 'normal', { rareUp = false } = {}) {
+    reload();
     const c = GAME.collection;
     const pool = collection.gachaPool(mode);
     if (data.tickets < 1 || !pool.items.length) return null;
@@ -306,6 +323,7 @@ export const collection = {
    * @returns 10この pullGacha の 結果（チケットが たりなければ null）
    */
   pullGacha10(mode = 'normal') {
+    reload();
     const n = GAME.collection.tenPull;
     if (data.tickets < n || !collection.gachaPool(mode).items.length) return null;
     const out = [];
@@ -321,6 +339,7 @@ export const collection = {
   bestStreak: () => data.bestStreak || 0,
   /** 連勝の記録をつける。ベストを更新したら true */
   recordStreak(n) {
+    reload();
     if (n <= (data.bestStreak || 0)) return false;
     data.bestStreak = n;
     save();
@@ -332,6 +351,7 @@ export const collection = {
    * @returns {{ eraser: object|null, wins: number }} eraser は もらえた消しゴム（ぜんぶ持っていたら null）
    */
   winTournament({ size = 8, cup = T('CPU杯'), name = T('あなた'), usedEraserId = null } = {}) {
+    reload();
     const left = CHAMPION_ERASERS.filter((e) => !data.owned.includes(e.id));
     const eraser = left.length ? left[Math.floor(Math.random() * left.length)] : null;
     if (eraser) {
