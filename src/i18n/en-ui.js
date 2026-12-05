@@ -182,6 +182,7 @@ export default {
   "なし": "Off",
   "戻る": "Back",
   "プライバシーポリシー": "Privacy Policy",
+  "ライセンス": "Licenses",
   "はじめにもどす": "Reset",
   "{0} 優勝 {1}回": "{0} {1} wins",
   "消しゴムバトル": "Eraser Battle",

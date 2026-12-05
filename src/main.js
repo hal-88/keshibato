@@ -118,7 +118,12 @@ function showSettings() {
        <button class="btn ghost" data-act="back">${T(`戻る`)}</button>
        <button class="btn" data-act="reset">${T(`はじめにもどす`)}</button>
      </div>
-     <a class="privacy-link" href="https://hal-88.github.io/keshibato/privacy.html?lang=${getLang() === 'ja' ? 'ja' : 'en'}"${isApp() ? '' : ' target="_blank" rel="noopener"'}>${T(`プライバシーポリシー`)}</a>`,
+     <div class="legal-links">${[
+       ['privacy', T(`プライバシーポリシー`)],
+       ['licenses', T(`ライセンス`)],
+     ]
+       .map(([p, label]) => `<a class="privacy-link" href="https://hal-88.github.io/keshibato/${p}.html?lang=${getLang() === 'ja' ? 'ja' : 'en'}"${isApp() ? '' : ' target="_blank" rel="noopener"'}>${label}</a>`)
+       .join('')}</div>`,
     'settings-screen',
   );
   el.querySelectorAll('[data-lang]').forEach((b) => {

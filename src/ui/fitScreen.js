@@ -19,7 +19,19 @@ export function fitScreen(el) {
   inner.style.height = '';
   const hasScroll = !!inner.querySelector('.fit-scroll');
   inner.classList.toggle('has-scroll', hasScroll);
-  if (hasScroll) return; // 一覧の中だけ スクロール
+  const keepTop = inner.scrollTop; // 合わせなおしても スクロールの 位置は そのまま
+  inner.classList.remove('page-scroll');
+  if (hasScroll) {
+    // 一覧の中だけ スクロール。ただし スマホ横 など 低い画面で 一覧を 小さくしても
+    // 下の ボタンが 入りきらない ときは、画面ぜんたいを スクロールに する（戻るが 押せるように）
+    if (inner.scrollHeight > inner.clientHeight + 2) {
+      inner.classList.add('page-scroll');
+      inner.scrollTop = keepTop;
+    }
+    return;
+  }
+  const keepOuter = el.scrollTop;
+  el.classList.remove('fit-overflow');
   const W = el.clientWidth;
   const H = el.clientHeight;
   const needH = inner.scrollHeight;
@@ -29,8 +41,15 @@ export function fitScreen(el) {
   if (z >= 0.995) return;
   inner.classList.add('scaled');
   inner.style.width = `${W / z}px`;
-  inner.style.height = `${H / z}px`;
   inner.style.transform = `scale(${z})`;
+  if (needH * z > H + 2) {
+    // いちばん 小さくしても 入りきらない（小さい スマホの 横 など）：画面ぜんたいを スクロール
+    inner.style.height = `${needH}px`;
+    el.classList.add('fit-overflow');
+    el.scrollTop = keepOuter;
+  } else {
+    inner.style.height = `${H / z}px`;
+  }
 }
 
 /** 新しい画面を出したら呼ぶ。大きさが かわったり、中身が かわったりしたら 合わせなおす */

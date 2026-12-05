@@ -183,6 +183,7 @@ export default {
   "なし": "No",
   "戻る": "Volver",
   "プライバシーポリシー": "Política de privacidad",
+  "ライセンス": "Licencias",
   "はじめにもどす": "Restablecer",
   "{0} 優勝 {1}回": "{0} {1} títulos",
   "消しゴムバトル": "Batalla de Gomas",

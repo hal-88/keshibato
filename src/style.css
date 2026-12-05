@@ -92,6 +92,22 @@ body {
 .screen-in.has-scroll {
   gap: 10px;
 }
+/* 低い画面で 一覧を 小さくしても 入りきらない とき：画面ぜんたいを スクロール */
+.screen-in.page-scroll {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+.screen.fit-overflow {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+.screen-in.page-scroll .fit-scroll {
+  flex: none;
+  min-height: 0;
+  overflow: visible;
+}
 
 .head {
   margin: 0;
@@ -5178,10 +5194,14 @@ canvas.board {
   font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', 'Yu Gothic UI', sans-serif;
 }
 
-/* 設定の いちばん下の プライバシーポリシーへの リンク */
-.privacy-link {
-  display: block;
+/* 設定の いちばん下の プライバシーポリシー・ライセンスへの リンク */
+.legal-links {
+  display: flex;
+  justify-content: center;
+  gap: 18px;
   margin: 10px auto 0;
+}
+.privacy-link {
   text-align: center;
   font-size: 13px;
   color: #7a6f60;
