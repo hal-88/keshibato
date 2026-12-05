@@ -31,6 +31,7 @@ import { ONLINE } from './config/online.js';
 import { rewardsHTML } from './ui/rewardView.js';
 import { setupPwa, isInstalled, showInstallGuide } from './ui/installApp.js';
 import { watchFit, stopFit } from './ui/fitScreen.js';
+import { getShake, setShake, SHAKE_LEVELS } from './ui/motion.js';
 import { makeBracket, setWinner, readyMatches, matchOf, isOut, champion, roundName } from './tournament/bracket.js';
 import { runAutoMatchAsync } from './tournament/autoMatch.js';
 import { bracketHTML } from './ui/bracketView.js';
@@ -107,6 +108,12 @@ function showSettings() {
        <button class="btn small" data-act="mute">${muteLabel()}</button>
        <label>${T(`音量`)} <input type="range" min="0" max="100" step="5" value="${Math.round(st.volume * 100)}" data-act="vol"></label>
      </div>
+     <div class="shake-set">
+       <span class="shake-label">${T(`画面の ゆれ`)}</span>
+       <div class="shake-opts">
+         ${SHAKE_LEVELS.map((v) => `<button class="sfx-opt ${getShake() === v ? 'on' : ''}" data-shake="${v}"><b>${{ 1: T('ふつう'), 0.5: T('弱め'), 0: T('なし') }[v]}</b></button>`).join('')}
+       </div>
+     </div>
      <div class="row">
        <button class="btn ghost" data-act="back">${T(`戻る`)}</button>
        <button class="btn" data-act="reset">${T(`はじめにもどす`)}</button>
@@ -123,6 +130,13 @@ function showSettings() {
       K.preview(cat, id);
       K.setChoice(cat, id);
       el.querySelectorAll(`.sfx-opt[data-cat="${cat}"]`).forEach((x) => x.classList.toggle('on', x === b));
+    };
+  });
+  el.querySelectorAll('[data-shake]').forEach((b) => {
+    b.onclick = () => {
+      setShake(Number(b.dataset.shake));
+      sfx.tap();
+      el.querySelectorAll('[data-shake]').forEach((x) => x.classList.toggle('on', x === b));
     };
   });
   const vol = el.querySelector('[data-act=vol]');

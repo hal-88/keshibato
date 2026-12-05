@@ -62,5 +62,12 @@ export const PHYSICS = {
   stopFrames: 15,
   maxTurnMs: 9000, // 念のための上限。これを過ぎたら強制的にターン終了
 
+  // すりぬけ防止（Game.js の _guardTunnel）。確かめるのは node scripts/test-tunnel.mjs
+  tunnel: {
+    minSpeed: 8, // 1コマに これより 進む 消しゴムだけ 調べる（ふつうの 全力は 13〜18）
+    probe: 4, // 進む 先を 調べる 細かさ（px）
+    overlap: 1, // 引きもどした あと、相手と 重ねる 深さ（px。重なって いないと 当たりに ならない）
+  },
+
   timeStep: 1000 / 60,
 };

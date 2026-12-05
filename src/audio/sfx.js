@@ -20,12 +20,13 @@ K.setMuted(muted); // 右上のスピーカーと そろえる
 export function unlockAudio() {
   K.unlock(); // KeshiSfx も 最初のタッチで 音が出せるように
   if (!ctx) {
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    ctx = new AC();
+    if (!(window.AudioContext || window.webkitAudioContext)) return;
+    // KeshiSfx と 同じ 出口から 出す（音の 土台は 1つ。重なって 大きく なりすぎた ときは 出口で 丸める）
+    const bus = K.bus();
+    ctx = bus.ctx;
     master = ctx.createGain();
-    master.gain.value = K.getSettings().volume; // 音量は 設定画面の スライダーと同じ
-    master.connect(ctx.destination);
+    master.gain.value = K.gainOf(K.getSettings().volume); // 音量は 設定画面の スライダーと同じ
+    master.connect(bus.out);
   }
   if (ctx.state === 'suspended') ctx.resume();
 }
@@ -44,12 +45,12 @@ export function setMuted(m) {
 /** 音量（0〜1）。ほかの効果音（カード・ガチャなど）も いっしょに かわる */
 export function setVolume(v) {
   K.setVolume(v);
-  if (master) master.gain.value = v;
+  if (master) master.gain.value = K.gainOf(v);
 }
 /** 効果音の設定を はじめに もどす */
 export function resetSound() {
   K.reset();
-  if (master) master.gain.value = K.getSettings().volume;
+  if (master) master.gain.value = K.gainOf(K.getSettings().volume);
   K.setMuted(muted); // ミュートは 右上の スピーカーの まま
 }
 
@@ -104,8 +105,8 @@ export const sfx = {
   tap() {
     tone({ freq: 660, dur: 0.05, type: 'triangle', gain: 0.12 });
   },
-  flick() {
-    K.play('flick');
+  flick(strength = 0.8) {
+    K.play('flick', { strength }); // 強く 弾くほど 少し 高く・大きく
   },
   hit(power = 5, pencil = false) {
     if (pencil) {
@@ -114,7 +115,8 @@ export const sfx = {
       if (now - lastHit < 60) return; // 鳴らしすぎない
       lastHit = now;
       const p = Math.min(1, power / 14);
-      tone({ freq: 900, freqEnd: 700, dur: 0.08, type: 'square', gain: 0.05 + 0.08 * p });
+      const v = 0.94 + Math.random() * 0.12; // 1回ごとに 高さを 少し 変える
+      tone({ freq: 900 * v, freqEnd: 700 * v, dur: 0.08, type: 'square', gain: 0.05 + 0.08 * p });
       return;
     }
     // 消しゴムどうし：ぶつかった速さを 0.3〜1 に して KeshiSfx へ

@@ -100,6 +100,8 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
   let cpuAim = null;
   let cpuSteerTarget = -1;
   let slow = null; // スロー演出 { start, idx }
+  let hitStopUntil = 0; // ヒットストップ：強く ぶつかった しゅんかん、この 時間まで 物理を 止める
+  let prevSnap = null; // 物理の 1コマ前の 位置（コマの 間を なめらかに かく ため）
   let overlayOpen = false;
   let overShown = false;
   const flickedOnce = new Set(); // 一度でも弾いた人（はじめての人にだけ説明を出す）
@@ -457,6 +459,9 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
   // ---- ゲームからの知らせ ----
   on('flick', ({ playerIndex, strength, backfire }) => {
     sfx.flick(strength);
+    // 弾いた しゅんかん：自分の 消しゴムが ぷにっと なる（強く 弾くほど 大きく）
+    const me = posOf(playerIndex);
+    if (me) renderer.addEffect({ type: 'pop', x: me.x, y: me.y, amp: GAME.feel.flickPop * Math.min(1, strength), dur: GAME.feel.popMs, reach: 0 });
     if (backfire) {
       sfx.boing();
       toast(T('あっ！ 反対に 飛んじゃった！'), '#ff6f91', 'berry');
@@ -473,15 +478,27 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     }
   });
 
-  on('hit', ({ x, y, power, pencil, just, spun }) => {
+  on('hit', ({ x, y, power, pencil, just }) => {
     sfx.hit(power, pencil);
     renderer.addEffect({ type: 'burst', x, y, power, dur: 300 });
-    // 当たり方：まん中を 強く ついた／回転で 当てた（小さく 出す）
+    // 手ごたえ：当たりの 強さに 合わせて、ゆれる・ぷにっと ふくらむ・一瞬 止まる（数値は GAME.feel）
+    const F = GAME.feel;
+    if (power >= F.from) {
+      const k = Math.min(1, (power - F.from) / (F.full - F.from)) * (pencil ? F.pencilScale : 1); // 0＝弱い 〜 1＝全力
+      const mix = ([a, b]) => a + (b - a) * k;
+      renderer.shake(mix(F.shakeMs), mix(F.shake));
+      renderer.addEffect({ type: 'pop', x, y, amp: mix(F.pop), dur: F.popMs });
+      const t = performance.now();
+      if (k >= F.stopFrom && t > hitStopUntil + F.stopGapMs) {
+        hitStopUntil = t + mix(F.stopMs) + (just ? F.justStopMs : 0);
+        if (k > 0.8) renderer.addEffect({ type: 'ring', x, y, color: '#ffffff', dur: 260, r: 10, grow: 30 + 30 * k }); // 全力に 近い 当たり：白い 輪
+      }
+    }
+    // 当たり方：まん中を 強く ついた ときだけ 小さく 出す
+    // （回転で 当てた ときの「回転！」は 2026-12-05 に やめた。ゆぐ「いらない かも」。回っている 様子は 回転の 線で 見える）
     if (just) {
       renderer.addEffect({ type: 'ring', x, y, color: '#ffd54f', dur: 380, r: 12, grow: 46 });
       renderer.addEffect({ type: 'text', x, y, text: T('ジャスト！'), color: '#ffd54f', stroke: true, size: 18, dur: 800 });
-    } else if (spun) {
-      renderer.addEffect({ type: 'text', x, y, text: T('回転！'), icon: 'spinner', color: '#81d4fa', stroke: true, size: 16, dur: 800 });
     }
   });
 
@@ -1195,6 +1212,36 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     return timeScale;
   }
 
+  // ---- 物理の 1コマ（1/60秒）と 1コマの 間を なめらかに かく ----
+  // 物理は 1/60秒ごとに 進むので、スロー演出（4倍スロー）では 4フレームに 1回しか 動かず カクカク して 見える。
+  // 1コマ前の 位置と 今の 位置の 間を、たまった 時間の 割合（a＝0〜1）で かく。120Hz の 画面でも なめらかに なる。
+  // 見せ方 だけ（物理・オンラインで 送る 中身は 変わらない）。
+  function blendState(st, a) {
+    if (!prevSnap || a >= 1 || a < 0) return st;
+    const mix = (e, p) => {
+      if (!p) return;
+      if (!e.alive) {
+        // 落ちている とちゅう：小さく なる 進み方も 間を うめる（1コマ前が まだ 机の 上なら 0 から）
+        if (e.fallProgress == null || e.fallProgress >= 1) return;
+        e.fallProgress = (p.fall ?? 0) + (e.fallProgress - (p.fall ?? 0)) * a;
+      }
+      const dx = e.x - p.x;
+      const dy = e.y - p.y;
+      if (dx * dx + dy * dy > 6400) return; // 入れ替え・席替えなどで 一気に 動いた ときは そのまま（80px より 遠い）
+      let da = e.angle - p.angle;
+      da = Math.atan2(Math.sin(da), Math.cos(da));
+      e.x = p.x + dx * a;
+      e.y = p.y + dy * a;
+      e.angle = p.angle + da * a;
+    };
+    for (const e of st.erasers) mix(e, prevSnap.byPid.get(e.pid));
+    for (const e of st.extras) mix(e, prevSnap.byPid.get(e.pid));
+    for (const e of st.debris) mix(e, prevSnap.byPid.get(e.pid));
+    if (st.pencils.length === prevSnap.pencils.length) st.pencils.forEach((pc, i) => mix(pc, prevSnap.pencils[i]));
+    for (const j of st.junk) mix(j, prevSnap.junk.get(j.jid));
+    return st;
+  }
+
   // ---- ループ ----
   const STEP = PHYSICS.timeStep;
   let last = performance.now();
@@ -1202,7 +1249,8 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
   function frame(now) {
     if (destroyed) return;
     const timeScale = updateCamera(now);
-    acc += Math.min(now - last, 250) * timeScale;
+    // ヒットストップの 間は 時間を ためない（止まって 見える。ゆれや 文字の 演出は ふつうの 時間で 進む）
+    if (now >= hitStopUntil) acc += Math.min(now - last, 250) * timeScale;
     last = now;
 
     // CPU のカーブ：ねらった相手のほうへ曲げる
@@ -1213,6 +1261,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
       // 自分で計算する（オンラインでは、自分の番のときだけ）
       let n = 0;
       while (acc >= STEP && n < 10) {
+        if (acc < STEP * 2 || n === 9) prevSnap = game.motionSnap(); // この フレームで 最後の 1コマの 前の 位置
         game.step(STEP);
         acc -= STEP;
         n++;
@@ -1233,7 +1282,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     refreshCardBtn();
     $('hint').classList.toggle('dragging', !!input.drag); // 引っぱっている間は「ひっぱれ！」を かくす
     stageEl.classList.toggle('aiming', !!input.drag); // 引っぱっている間は 下の ボタンを かくす（強さバーと 重ならないように）
-    const st = online && !isMyTurn() && remoteView ? smoothRemote(remoteView) : game.getState();
+    const st = online && !isMyTurn() && remoteView ? smoothRemote(remoteView) : blendState(game.getState(), isMyTurn() ? acc / STEP : 1);
     st.viewer = viewerIndex; // とうめい（カード）：自分のは うすく見える
     st.online = !!online;
     // せきがえ中は、もう決めた場所を いつも見せる（さわっていないときも）

@@ -3323,6 +3323,25 @@ canvas.board {
   width: 180px;
   vertical-align: middle;
 }
+/* 画面の ゆれ（ふつう・弱め・なし） */
+.shake-set {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin: 4px 0 8px;
+  font-weight: 700;
+}
+.shake-opts {
+  display: flex;
+  gap: 6px;
+}
+.shake-opts .sfx-opt {
+  min-width: 68px;
+  min-height: 40px;
+  padding: 6px 10px;
+}
 @media (min-width: 700px) {
   .sfx-opts {
     grid-template-columns: repeat(6, 1fr);
@@ -5190,4 +5209,25 @@ canvas.board {
 /* 案内の 文章も 下の ジェスチャーの 線の ぶん 上に（強さバーと 重ならないように） */
 .hint {
   bottom: calc(100px + env(safe-area-inset-bottom, 0px));
+}
+
+/* ---- 指で 押しやすい 大きさ（2026-12-05）----
+   小さい ボタンを 40px 以上に する（子どもの 指・iPad。人／CPU の 切りかえ・◀▶・シリーズの タブ・お気に入り・やめる）。
+   見た目の 文字の 大きさは そのまま。押せる 広さ だけ 広げる */
+.btn.small {
+  min-height: 40px;
+}
+.seg button {
+  min-height: 40px;
+  min-width: 48px;
+}
+.tab-nav .tab {
+  min-height: 38px;
+}
+.tab-arrow {
+  width: 40px;
+  height: 40px;
+}
+.pick-fav {
+  min-height: 40px;
 }

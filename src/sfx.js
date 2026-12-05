@@ -57,14 +57,26 @@ const KeshiSfx = (() => {
   function save(){ try{ localStorage.setItem(KEY, JSON.stringify(settings)); }catch(e){} }
 
   // ---------- 音のエンジン ----------
-  let ctx, master, noiseBuf;
+  let ctx, master, out, noiseBuf;
+  // 音量の スライダー（0〜1）→ 実際の 大きさ。2乗に すると、スライダーの 動きと 聞こえ方が 合う
+  // （そのままだと 下の ほうで 急に 小さく なる）。はじめの 0.8 は 前と 同じ 大きさに なる ように 0.8 で わる
+  const gainOf = (v) => v * v / 0.8;
+  let vary = 1;    // 音の 高さの ゆらぎ（1回ごとに 少し 変える。同じ 音の くり返しに 聞こえない ように）
+  let loud = 1;    // 音の 大きさの ゆらぎ
   function ac(){
     if(!ctx){
       ctx = new (window.AudioContext || window.webkitAudioContext)();
+      // 出口：ぜんぶの 音を ここに 集めて、大きすぎる ときだけ 丸める（音が 重なっても バリッと 割れない ための 安全ネット）
+      out = ctx.createWaveShaper();
+      const curve = new Float32Array(1025);
+      for(let i=0;i<1025;i++){ const x = (i/512 - 1) * 3; curve[i] = Math.abs(x) < .6 ? x : Math.sign(x) * (.6 + .4*Math.tanh((Math.abs(x) - .6)/.4)); }
+      out.curve = curve;
+      const pre = ctx.createGain(); pre.gain.value = 1/3; // カーブは -3〜3 の 入力を 受ける
+      pre.connect(out); out.connect(ctx.destination); out = pre;
       const comp = ctx.createDynamicsCompressor();
       master = ctx.createGain();
-      master.gain.value = settings.volume;
-      master.connect(comp).connect(ctx.destination);
+      master.gain.value = gainOf(settings.volume);
+      master.connect(comp).connect(out);
       const len = ctx.sampleRate;
       noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
       const d = noiseBuf.getChannelData(0);
@@ -80,19 +92,19 @@ const KeshiSfx = (() => {
   }
   function tone({type='sine', f0, f1, t, a=0.003, dec, peak, glide}){
     const o = ctx.createOscillator(); o.type = type;
-    o.frequency.setValueAtTime(f0, t);
-    if(f1) o.frequency.exponentialRampToValueAtTime(f1, t + (glide || a + dec));
-    const g = ctx.createGain(); env(g, t, a, peak, dec);
+    o.frequency.setValueAtTime(f0 * vary, t);
+    if(f1) o.frequency.exponentialRampToValueAtTime(f1 * vary, t + (glide || a + dec));
+    const g = ctx.createGain(); env(g, t, a, peak * loud, dec);
     o.connect(g).connect(master); o.start(t); o.stop(t + a + dec + 0.05);
     return o;
   }
   function noise({t, a=0.002, dec, peak, filter='bandpass', f0, f1, q=1}){
     const s = ctx.createBufferSource(); s.buffer = noiseBuf;
     const fl = ctx.createBiquadFilter(); fl.type = filter;
-    fl.frequency.setValueAtTime(f0, t);
-    if(f1) fl.frequency.exponentialRampToValueAtTime(f1, t + a + dec);
+    fl.frequency.setValueAtTime(f0 * vary, t);
+    if(f1) fl.frequency.exponentialRampToValueAtTime(f1 * vary, t + a + dec);
     fl.Q.value = q;
-    const g = ctx.createGain(); env(g, t, a, peak, dec);
+    const g = ctx.createGain(); env(g, t, a, peak * loud, dec);
     s.connect(fl).connect(g).connect(master); s.start(t); s.stop(t + a + dec + 0.05);
   }
   function vib(o, t, rate, depth, dur){
@@ -203,7 +215,14 @@ const KeshiSfx = (() => {
     }
     const s = Math.min(1, Math.max(.3, strength));
     const fn = SFX[cat] && SFX[cat][id || settings.choice[cat]];
-    if(fn) fn(now + .01, s);
+    if(!fn) return;
+    // 弾く・ぶつかる：1回ごとに 高さ（±半音）と 大きさ（±1割）を 少し 変える。試し聞きは いつも 同じ 音
+    if(!force && (cat === 'hit' || cat === 'flick')){
+      vary = Math.pow(2, (Math.random()*2 - 1) / 12);
+      loud = .9 + Math.random()*.2;
+      if(cat === 'flick'){ vary *= .93 + .12*s; loud *= .55 + .45*s; } // 強く 弾くほど 少し 高く・大きく
+    }
+    try{ fn(now + .01, s); } finally { vary = 1; loud = 1; }
   }
   return {
     CATS,
@@ -211,10 +230,12 @@ const KeshiSfx = (() => {
     play,
     preview(cat, id){ play(cat, {id, force:true}); },
     setChoice(cat, id){ settings.choice[cat] = id; save(); },
-    setVolume(v){ settings.volume = v; if(master) master.gain.value = v; save(); },
+    setVolume(v){ settings.volume = v; if(master) master.gain.value = gainOf(v); save(); },
+    gainOf,
+    bus(){ ac(); return {ctx, out}; }, // ほかの 効果音（audio/sfx.js）も 同じ 出口から 出す
     setMuted(m){ settings.muted = !!m; save(); },
     getSettings(){ return structuredClone(settings); },
-    reset(){ settings = structuredClone(DEFAULTS); if(master) master.gain.value = settings.volume; save(); }
+    reset(){ settings = structuredClone(DEFAULTS); if(master) master.gain.value = gainOf(settings.volume); save(); }
   };
 })();
 

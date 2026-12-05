@@ -6,6 +6,8 @@ import { drawEraser, roundRectPath, shapePath, drawKira } from './drawEraser.js'
 import { deskSize, eraserExtent } from '../logic/geometry.js';
 import { drawIcon } from '../ui/icons.js';
 import { T, FONT } from '../i18n.js';
+import { getShake } from '../ui/motion.js';
+import { GAME } from '../config/game.js';
 
 const WORLD_MARGIN = 70; // 机のまわりに見せる床の広さ
 
@@ -50,6 +52,7 @@ export class CanvasRenderer {
     this._floatFx = new Map(); // ふわっと 浮く ときの 風の 輪を 出した 時間
     this.shakeUntil = 0;
     this.shakePower = 0;
+    this.shakeMs = 1;
   }
 
   /** 画面サイズが変わったら呼ぶ。縦長の画面では机を90度回して大きく見せる */
@@ -104,14 +107,54 @@ export class CanvasRenderer {
     return { x: clamp((minX + maxX) / 2, limX), y: clamp((minY + maxY) / 2, limY), zoom };
   }
 
+  /**
+   * 画面を ゆらす。power は はじめの ゆれ幅（px）。ms かけて だんだん おさまる。
+   * いま ゆれている ぶんより 弱い ゆれでは 上書きしない（大きい ゆれの とちゅうで 小さい 当たりが 来ても 消えない）。
+   */
   shake(ms, power = 6) {
-    this.shakeUntil = performance.now() + ms;
+    const now = performance.now();
+    if (this._shakeAmp(now) > power) return;
+    this.shakeUntil = now + ms;
+    this.shakeMs = Math.max(1, ms);
     this.shakePower = power;
   }
 
-  /** 演出を足す。type: burst（ぶつかった火花）/ ring（広がる輪）/ text（文字や絵文字がうかぶ） */
+  /** いまの ゆれ幅（px）。はじめが いちばん 大きく、まっすぐ 0 まで へる */
+  _shakeAmp(now) {
+    if (now >= this.shakeUntil) return 0;
+    return this.shakePower * Math.min(1, (this.shakeUntil - now) / this.shakeMs);
+  }
+
+  /**
+   * 演出を足す。type: burst（ぶつかった火花）/ ring（広がる輪）/ text（文字や絵文字がうかぶ）/
+   * pop（その 場所の 近くに いる 消しゴムが ぷにっと ふくらんで もどる。amp＝ふくらむ 割合）
+   */
   addEffect(fx) {
-    this.effects.push({ start: performance.now(), ...fx });
+    const f = { start: performance.now(), ...fx };
+    if (f.type === 'pop') {
+      // どの 消しゴムが ふくらむかは 出した しゅんかんに 決める（そのあと 動いても ついて いく）
+      const st = this._state;
+      f.pids = [];
+      for (const e of st ? [...st.erasers, ...st.extras] : []) {
+        if (!e.alive) continue;
+        const reach = eraserExtent(e.def) * e.size + (fx.reach ?? 18);
+        if (Math.hypot(e.x - f.x, e.y - f.y) <= reach) f.pids.push(e.pid);
+      }
+      if (!f.pids.length) return;
+    }
+    this.effects.push(f);
+  }
+
+  /** ぷにっと ふくらむ 倍率（pop の 演出）。ぽんと 大きく なって、少し ゆれながら もどる */
+  _popScale(pid, now) {
+    let s = 1;
+    for (const fx of this.effects) {
+      if (fx.type !== 'pop' || !fx.pids.includes(pid)) continue;
+      const t = (now - fx.start) / (fx.dur || 260);
+      if (t < 0 || t >= 1) continue;
+      s += (fx.amp || 0.1) * (1 - t) * (1 - t) * Math.cos(t * 9);
+    }
+    return s;
   }
 
   get zoomScale() {
@@ -158,16 +201,22 @@ export class CanvasRenderer {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this._drawFloor(ctx);
 
+    // 画面の ゆれ：コマごとの でたらめな 位置（ビリビリ して 見える）ではなく、速さの ちがう 波を 重ねて なめらかに ゆらす。
+    // だんだん 小さく なって 必ず 止まる。設定の「画面の ゆれ」で 弱め・なし に できる
     let sx = 0;
     let sy = 0;
-    if (now < this.shakeUntil) {
-      sx = (Math.random() - 0.5) * 2 * this.shakePower;
-      sy = (Math.random() - 0.5) * 2 * this.shakePower;
+    let roll = 0;
+    const amp = this._shakeAmp(now) * getShake() * GAME.feel.shakeScale;
+    if (amp > 0) {
+      // 1秒に 8〜13回 くらいの ゆれ（速すぎると ビリビリ、おそすぎると 船の ように なる）
+      sx = amp * (0.62 * Math.sin(now * 0.052 + 1.3) + 0.38 * Math.sin(now * 0.081 + 0.4));
+      sy = amp * (0.62 * Math.sin(now * 0.061 + 2.9) + 0.38 * Math.sin(now * 0.073 + 5.1));
+      roll = amp * 0.0011 * Math.sin(now * 0.045 + 0.8); // ほんの 少し かたむく（いちばん 強くて 0.4度）
     }
 
     ctx.save();
     ctx.translate(cx + sx, cy + sy);
-    ctx.rotate(rot);
+    ctx.rotate(rot + roll);
     ctx.scale(z, z);
     ctx.translate(-this.cam.x, -this.cam.y);
 
@@ -258,7 +307,7 @@ export class CanvasRenderer {
       const pl = this._prevLand.get(e.pid) || 0;
       if (land > 0.8 && pl < 0.5) this.addEffect({ type: 'ring', x: e.x, y: e.y, color: 'rgba(160,130,90,0.55)', dur: 420, r: eraserExtent(e.def) * e.size * 0.7, grow: 26 });
       this._prevLand.set(e.pid, land);
-      drawEraser(ctx, e.def, e.x + jx + lift.x, e.y + jy + lift.y, e.angle, { scale: e.size * air, alpha, tv: e.trait, shadow: !e.trait.clear && !flying });
+      drawEraser(ctx, e.def, e.x + jx + lift.x, e.y + jy + lift.y, e.angle, { scale: e.size * air * this._popScale(e.pid, now), alpha, tv: e.trait, shadow: !e.trait.clear && !flying });
       if (e.effects.shield) this._drawShield(ctx, e, now);
       if (e.effects.inked) this._drawInk(ctx, e); // ハゴイタンの 墨で ×
       if (e.trait.frozen && alpha > 0.5) this._drawFrozen(ctx, e); // 白の スピナーに こおらされた

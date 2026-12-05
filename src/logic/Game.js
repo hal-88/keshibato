@@ -25,7 +25,7 @@ import {
 } from './geometry.js';
 import { T } from '../i18n.js';
 
-const { Engine, Bodies, Body, Composite, Events } = Matter;
+const { Engine, Bodies, Body, Composite, Events, Query, Detector } = Matter;
 const BASE_DT = 1000 / 60;
 
 // 相手のカードのうち、クロケシ（ガード）にきかないもの
@@ -1701,6 +1701,52 @@ export class Game {
     }
   }
 
+  /**
+   * すりぬけ防止（2026-12-05）。Matter.js は 1コマごとに 重なりを 見る だけなので、速い 消しゴムが
+   * うすい もの（鉛筆カード＝太さ 14・小さく なった 相手）を 1コマで 通りこすと、むこうがわへ 抜けて しまう。
+   * 速く 動いている 消しゴムの 進む 先を 少しずつ 調べて、「この 1コマで 相手の まん中を 通りこす」ときだけ、
+   * 当たる 手前まで 引きもどしてから 進める（速さは そのまま。次の 当たりは いつもの 物理が 計算する）。
+   * ふつうの 当たり（まん中を 通りこさない）は 何も 変えない。確かめるのは `node scripts/test-tunnel.mjs`。
+   */
+  _guardTunnel() {
+    const T = PHYSICS.tunnel;
+    let all = null;
+    for (const e of [...this.erasers, ...this.extras]) {
+      const b = e.body;
+      if (!e.alive || b.isStatic || b.collisionFilter.mask === 0) continue;
+      const dx = b.position.x - b.positionPrev.x;
+      const dy = b.position.y - b.positionPrev.y;
+      const sp = Math.hypot(dx, dy);
+      if (sp < T.minSpeed) continue;
+      all ||= Composite.allBodies(this.engine.world);
+      let others = all.filter((o) => o !== b && !o.isSensor && Detector.canCollide(b.collisionFilter, o.collisionFilter));
+      // もう ふれている 相手は いつもの 物理に まかせる
+      const touching = Query.collides(b, others).map((c) => (c.bodyA === b ? c.bodyB : c.bodyA));
+      if (touching.length) others = others.filter((o) => !touching.includes(o) && !touching.includes(o.parent));
+      if (!others.length) continue;
+      const ux = dx / sp;
+      const uy = dy / sp;
+      // 進む 先を 少しずつ（T.probe px ずつ）調べて、はじめに 重なる 場所を さがす
+      let moved = 0;
+      let target = null;
+      while (moved < sp && !target) {
+        const d = Math.min(T.probe, sp - moved);
+        Body.translate(b, { x: ux * d, y: uy * d });
+        moved += d;
+        const c = Query.collides(b, others)[0];
+        if (c) target = c.bodyA === b ? c.bodyB : c.bodyA;
+      }
+      Body.translate(b, { x: -ux * moved, y: -uy * moved });
+      if (!target) continue;
+      // この 1コマの 終わりに、自分の まん中が 相手の まん中を 通りこして いるか
+      const tp = (target.parent || target).position;
+      const ahead = (tp.x - (b.position.x + ux * sp)) * ux + (tp.y - (b.position.y + uy * sp)) * uy;
+      if (ahead >= 0) continue; // 通りこさない：ふつうの 当たり
+      const back = moved + T.overlap - sp; // マイナス＝うしろへ。進んだ あとに ちょうど 少し 重なる
+      if (back < 0) Body.translate(b, { x: ux * back, y: uy * back });
+    }
+  }
+
   // ---- 時間を進める ----
   step(dt) {
     this.time += dt;
@@ -1715,6 +1761,7 @@ export class Game {
       this._applyMolkky();
       this._applyDeskBrake(dt);
       this._applyFloat(dt);
+      this._guardTunnel();
       Engine.update(this.engine, dt);
       this._hatchEggs();
       this._spawnJunk();
@@ -3735,6 +3782,30 @@ export class Game {
               alive: false, fallProgress: Math.min(1, j.fall.t / GAME.fallAnimMs),
             },
       ),
+    };
+  }
+
+  /**
+   * 位置だけの 写し。battle.js が 物理の 1コマと 1コマの 間を なめらかに かく ために 使う。
+   * えんぴつの 並びは getState() と 同じ（落ちている ものは null）。
+   */
+  motionSnap() {
+    const pos = (b) => ({ x: b.position.x, y: b.position.y, angle: b.angle });
+    const byPid = new Map();
+    // 落ちている とちゅうの ものも 入れる（スロー演出の 主役なので、いちばん なめらかに 見せたい）
+    const put = (e) => {
+      if (e.alive) byPid.set(e.pid, pos(e.body));
+      else if (e.fall && e.fall.t < GAME.fallAnimMs) byPid.set(e.pid, { x: e.fall.x, y: e.fall.y, angle: e.fall.angle, fall: e.fall.t / GAME.fallAnimMs });
+    };
+    this.erasers.forEach(put);
+    this.extras.forEach(put);
+    this.debris.forEach(put);
+    return {
+      byPid,
+      pencils: this.pencils
+        .filter((pc) => pc.alive || (pc.fall && pc.fall.t < GAME.fallAnimMs))
+        .map((pc) => (pc.alive ? pos(pc.body) : null)),
+      junk: new Map(this.junk.filter((j) => j.alive).map((j) => [j.jid, pos(j.body)])),
     };
   }
 
