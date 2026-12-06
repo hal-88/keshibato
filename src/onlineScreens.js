@@ -21,6 +21,7 @@ import { startRandomMatch } from './online/matchQueue.js';
 import { rating, tierOf, ratingLabel } from './progress/rating.js';
 import { makeBracket, bracketSize } from './tournament/bracket.js';
 import { setupTourScreens } from './tourScreens.js';
+import { isCrazyGames } from './platform.js';
 import { T } from './i18n.js';
 
 const esc = (s) =>
@@ -29,6 +30,10 @@ const esc = (s) =>
 /**
  * @param ui main.js の部品 { screen, whenFonts, showTitle, showModeSelect, showEraserSelect, setBattle }
  */
+// オンラインの 名前に 入れられない 文字：数字・@・URL の 記号（電話番号・SNS・サイトを 名前に 書いて 連絡先を 知らせない ため）
+const NAME_BLOCK = /[0-9０-９@＠:：/／.．。#＃]/g;
+export const cleanOnlineName = (s) => String(s || '').replace(NAME_BLOCK, '');
+
 export function setupOnline(ui) {
   const { screen, whenFonts } = ui;
   const st = {
@@ -37,7 +42,7 @@ export function setupOnline(ui) {
     deskId: DESKS[0].id,
   };
   try {
-    st.name = localStorage.getItem('keshigomu-online-name') || '';
+    st.name = cleanOnlineName(localStorage.getItem('keshigomu-online-name'));
   } catch {
     /* なくてもよい */
   }
@@ -104,7 +109,7 @@ export function setupOnline(ui) {
       : '';
 
   // ---------- メニュー ----------
-  function showMenu(message = '') {
+  function showMenu(message = '', opts = {}) {
     const owned = collection.ownedErasers();
     if (!st.eraserId || !collection.owns(st.eraserId)) st.eraserId = owned[0].id;
     const eraser = findEraser(st.eraserId);
@@ -125,6 +130,7 @@ export function setupOnline(ui) {
          </div>
        </div>
        ${message ? `<p class="error-msg">${esc(message)}</p>` : ''}
+       ${opts.offerCpu ? `<button class="btn big primary" data-act="toCpu">${T(`{0} CPUと 対戦する`, ic('robot'))}</button>` : ''}
        ${invite
            ? `<div class="row">
                 <button class="btn big primary" data-act="joinInvite">${T(`この部屋に 入る`)}</button>
@@ -139,15 +145,22 @@ export function setupOnline(ui) {
               <button class="btn ghost" data-act="back">${T(`戻る`)}</button>`}`,
     );
     whenFonts(() => drawEraserPreview(el.querySelector('.online-eraser-cv'), eraser));
+    // ランダムマッチで 相手が 来なかった とき：その まま CPU戦へ（待たせない）
+    el.querySelector('[data-act=toCpu]')?.addEventListener('click', () => ui.startCpu());
     const nameInput = el.querySelector('.online-name');
-    nameInput.addEventListener('input', () => {
-      st.name = nameInput.value;
+    const onName = (e) => {
+      if (e?.isComposing) return; // 日本語の 変換中は さわらない（変換が おわってから 直す）
+      const clean = cleanOnlineName(nameInput.value);
+      if (clean !== nameInput.value) nameInput.value = clean; // 数字・@ などは 入らない
+      st.name = clean;
       try {
         localStorage.setItem('keshigomu-online-name', st.name);
       } catch {
         /* なくてもよい */
       }
-    });
+    };
+    nameInput.addEventListener('input', onName);
+    nameInput.addEventListener('compositionend', () => onName());
     nameInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') nameInput.blur();
     });
@@ -209,9 +222,8 @@ export function setupOnline(ui) {
     el.querySelector('[data-act=join]').onclick = () => {
       if (needName()) showJoin();
     };
-    el.querySelector('[data-act=random]').onclick = () => {
-      if (needName()) showRandomSearch();
-    };
+    // ランダムマッチは 名前なしでも OK（相手には「相手」としか 出ない ので）
+    el.querySelector('[data-act=random]').onclick = () => showRandomSearch();
     el.querySelector('[data-act=back]').onclick = ui.showModeSelect;
   }
 
@@ -291,13 +303,13 @@ export function setupOnline(ui) {
        <div class="row">
          <button class="btn ghost" data-act="leave">${T(`部屋を 出る`)}</button>
          <button class="btn" data-act="changeEraser">${T(`消しゴムを 変える`)}</button>
-         <button class="btn" data-act="invite">${T(`{0} 友だちを さそう`, ic('mail'))}</button>
+         ${isCrazyGames() ? '' : `<button class="btn" data-act="invite">${T(`{0} 友だちを さそう`, ic('mail'))}</button>`}
          <button class="btn big primary hidden" data-act="start">${T(`スタート！`)}</button>
        </div>`,
       'lobby-screen',
     );
     const $ = (n) => el.querySelector(`[data-el=${n}]`);
-    el.querySelector('[data-act=invite]').onclick = () => shareInvite(session.code, el);
+    el.querySelector('[data-act=invite]')?.addEventListener('click', () => shareInvite(session.code, el)); // CrazyGames 版は さそう ボタンなし（リンクが サイトの 中の 住所に なって 開けない）
     let room = null;
     let gone = false;
     let starting = false;
@@ -471,7 +483,7 @@ export function setupOnline(ui) {
     );
     const left = el.querySelector('[data-el=left]');
     searching = startRandomMatch({
-      name: st.name,
+      name: st.name.trim() || T('ゲスト').slice(0, ONLINE.nameMaxLength), // 名前が 空なら「ゲスト」（ルールで 1文字 以上 いる）
       eraserId: st.eraserId,
       wins: collection.tournamentWins(),
       onTick: (sec) => {
@@ -483,7 +495,7 @@ export function setupOnline(ui) {
       },
       onTimeout: () => {
         searching = null;
-        showMenu(T('今は 相手が いないよ。また ためしてね'));
+        showMenu(T('今は 相手が いないよ。また ためしてね'), { offerCpu: true });
       },
       onError: (err) => {
         searching = null;

@@ -437,6 +437,8 @@ export default {
   "相手の 名前は 出ないよ（「相手」と 出る）。スタンプだけ 送れるよ": "Rival names are hidden (shown as \"Rival\"). Only stamps can be sent",
   "対戦の とちゅうで やめると 負けに なるよ": "Quitting mid-match counts as a loss",
   "今は 相手が いないよ。また ためしてね": "No one's around right now. Try again later",
+  "{0} CPUと 対戦する": "{0} Battle the CPU",
+  "ゲスト": "Guest",
   "{0} 相手が 見つかった！": "{0} Rival found!",
   "まもなく スタート！": "Starting soon!",
   "相手が いなくなったよ。もう一度 さがしてね": "The rival left. Please search again",

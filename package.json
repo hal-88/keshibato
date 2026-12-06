@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build && node scripts/drop-woff.mjs",
+    "build:cg": "vite build --mode crazygames --outDir dist-crazygames && node scripts/drop-woff.mjs dist-crazygames",
     "preview": "vite preview"
   },
   "dependencies": {

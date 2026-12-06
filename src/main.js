@@ -37,7 +37,7 @@ import { runAutoMatchAsync } from './tournament/autoMatch.js';
 import { bracketHTML } from './ui/bracketView.js';
 import { engraveHTML, winBadgeHTML, plateHTML, myPlayerName } from './ui/engraveView.js';
 import { T, LANGS, getLang, setLang, LOGO, FONT } from './i18n.js';
-import { isApp } from './platform.js';
+import { isApp, isCrazyGames } from './platform.js';
 import { openHowTo } from './ui/howTo.js';
 
 setupPwa(); // アプリとしてホーム画面に置けるように（オフラインでも動く）
@@ -228,7 +228,7 @@ function showTitle() {
          ${getLastReplay() ? `<button class="ttl-icon" data-act="review"><span>${ic('film')}</span>${T(`ふりかえり`)}</button>` : ''}
          <button class="ttl-icon" data-act="howto"><span>${ic('help')}</span>${T(`遊び方`)}</button>
          <button class="ttl-icon" data-act="settings"><span>${ic('gear')}</span>${T(`設定`)}</button>
-         ${isInstalled() ? '' : `<button class="ttl-icon" data-act="install"><span>${ic('phone')}</span>${T(`アプリに`)}</button>`}
+         ${isInstalled() || isCrazyGames() ? '' : `<button class="ttl-icon" data-act="install"><span>${ic('phone')}</span>${T(`アプリに`)}</button>`}
        </div>
      </div>`,
     'title-screen',
@@ -1794,6 +1794,11 @@ const online = setupOnline({
   showTitle,
   showModeSelect,
   showEraserSelect,
+  // 相手が 来ない ときの CPU戦（CPUと 1対1 と 同じ 入口）
+  startCpu: () => {
+    setup.mode = 'cpu';
+    showDeskSelect();
+  },
   setBattle: (b) => {
     battle = b;
   },

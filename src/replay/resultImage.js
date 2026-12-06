@@ -5,6 +5,7 @@ import { drawEraser } from '../render/drawEraser.js';
 import { eraserExtent } from '../logic/geometry.js';
 import { loadIcon } from '../ui/icons.js';
 import { T, LOGO, FONT, isJa } from '../i18n.js';
+import { isCrazyGames } from '../platform.js';
 
 // 横文字は 2つの あいだに すきま
 const LOGO_A = isJa() || /^[^A-Z]/.test(LOGO.a) ? LOGO.a : `${LOGO.a} `;
@@ -119,7 +120,8 @@ export async function makeResultImage(d) {
   const date = `${dt.getFullYear()}/${dt.getMonth() + 1}/${dt.getDate()}`;
   text(`${d.deskName ? `${T(`机：{0}`, d.deskName)}　` : ''}${d.turns ? `${T(`{0}ターン`, d.turns)}　` : ''}${date}`, S / 2, 960, 32, '#6d5d49');
   // いま 開いている ページの URL（リポジトリの 名前を かえても そのまま 合う）
-  const here = typeof location !== 'undefined' ? `${location.host}${location.pathname.replace(/\/[^/]*$/, '')}` : '';
+  // CrazyGames 版は iframe の 住所に なるので サイトの 名前を 出す
+  const here = isCrazyGames() ? 'crazygames.com' : typeof location !== 'undefined' ? `${location.host}${location.pathname.replace(/\/[^/]*$/, '')}` : '';
   text(here || 'hal-88.github.io/keshibato', S / 2, 1022, 30, '#ff6b4a');
 
   return new Promise((res) => cv.toBlob((b) => res(b), 'image/png'));

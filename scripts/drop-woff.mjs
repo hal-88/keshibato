@@ -4,7 +4,7 @@
 import { readdirSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 
-const dir = join(import.meta.dirname, '..', 'dist', 'assets');
+const dir = join(import.meta.dirname, '..', process.argv[2] || 'dist', 'assets'); // 2つめの 引数で 出力先を かえられる（CrazyGames 用は dist-crazygames）
 let n = 0;
 for (const f of readdirSync(dir)) {
   if (f.endsWith('.woff')) {

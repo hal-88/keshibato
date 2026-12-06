@@ -2,7 +2,7 @@
 // ・オフラインでも動くように、サービスワーカー（public/sw.js）を登録する
 // ・タイトル画面の「📲 アプリにする」で、端末ごとのやり方を見せる
 
-import { isApp } from '../platform.js';
+import { isApp, isCrazyGames } from '../platform.js';
 import { ic } from './icons.js';
 import { T } from '../i18n.js';
 
@@ -11,7 +11,8 @@ let deferredPrompt = null; // Chrome・Chromebook・Android の「インスト�
 export function setupPwa() {
   // 開発中（npm run dev）は登録しない（プログラムを直してもすぐ反映されるように）
   // Android アプリの 中では いらない（プログラムは アプリの 中に 入っている）
-  if (import.meta.env.PROD && 'serviceWorker' in navigator && !isApp()) {
+  // CrazyGames の 中（iframe）でも 使わない（サイトの 中では うまく 動かない ことが ある）
+  if (import.meta.env.PROD && 'serviceWorker' in navigator && !isApp() && !isCrazyGames()) {
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     });

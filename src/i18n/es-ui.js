@@ -438,6 +438,8 @@ export default {
   "相手の 名前は 出ないよ（「相手」と 出る）。スタンプだけ 送れるよ": "Los nombres de los rivales no se muestran (sale \"Rival\"). Solo se pueden enviar stickers",
   "対戦の とちゅうで やめると 負けに なるよ": "Salir a mitad de partida cuenta como derrota",
   "今は 相手が いないよ。また ためしてね": "Ahora no hay nadie. Inténtalo más tarde",
+  "{0} CPUと 対戦する": "{0} Jugar contra la CPU",
+  "ゲスト": "Visita",
   "{0} 相手が 見つかった！": "{0} ¡Rival encontrado!",
   "まもなく スタート！": "¡Empieza enseguida!",
   "相手が いなくなったよ。もう一度 さがしてね": "El rival se fue. Busca otra vez",
