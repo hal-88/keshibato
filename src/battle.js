@@ -12,7 +12,7 @@ import { planCpuShot, planCpuCard, chooseCpuPiece, cpuSteer } from './ai/cpu.js'
 import { GAME } from './config/game.js';
 import { PHYSICS } from './config/physics.js';
 import { ONLINE } from './config/online.js';
-import { CARD_TYPES } from './config/cards.js';
+import { CARD_TYPES, drawChoiceCards } from './config/cards.js';
 import { cardHTML, flipCardHTML } from './ui/cardView.js';
 import { ic } from './ui/icons.js';
 import { sfx, isMuted, setMuted } from './audio/sfx.js';
@@ -322,10 +322,50 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     if (def.place === 'seat') startSeating(i, def);
     else if (def.place) startPlacement(i, def);
     else if (def.target && opps.length > 1) startTargeting(i, def, opps);
+    else if (def.id === 'roulette') startChoice(i);
     else {
       const r = game.useCard(i, {});
       if (!r.ok) toast(r.reason, '#ffd54f'); // たとえば「相手はガードしているよ」
     }
+  }
+
+  // チョイス（id は roulette）：2枚が めくれて、タップした ほうを 持つ
+  let justChose = false; // 自分で えらんだ ときは、もう一度 カードを 見せない
+  function startChoice(i) {
+    const p = game.players[i];
+    const two = drawChoiceCards(game.players.length);
+    const fresh = two.map((c) => !collection.hasSeenCard(c.id));
+    collection.markCardsSeen(two.map((c) => c.id));
+    let chosen = false;
+    const ov = openOverlay(`
+      <div class="announce choice">
+        <div class="announce-title" style="color:${p.color}">${T(`{0} チョイス！ どっちに する？`, ic('choice'))}</div>
+        <div class="deal n2">${two.map((c, k) => flipCardHTML(c, 'pickable', { isNew: fresh[k] })).join('')}</div>
+        <div class="announce-note">${T('好きなほうを タップしてね')}</div>
+      </div>`);
+    const flips = [...ov.querySelectorAll('.flip')];
+    flips.forEach((f, k) => {
+      later(300 + k * 350, () => {
+        f.classList.add('open');
+        sfx.flip();
+        if (two[k].rarity !== 'normal') later(350, () => sfx.rare());
+      });
+      f.onclick = () => {
+        if (chosen || !f.classList.contains('open')) return;
+        chosen = true;
+        sfx.tap();
+        f.classList.add('chosen');
+        flips.forEach((g) => g !== f && g.classList.add('not-chosen'));
+        later(550, () => {
+          closeOverlay();
+          justChose = true;
+          const r = game.useCard(i, { pick: two[k].id });
+          justChose = false;
+          if (!r.ok) toast(r.reason, '#ffd54f');
+          else setHint(T(`{0}も 使えるよ！ カードを押してね`, two[k].name), '', two[k].icon);
+        });
+      };
+    });
   }
 
   // 相手が2人以上いるとき：だれに使うか、消しゴムをタップしてえらぶ
@@ -895,6 +935,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
 
   // おかわり：新しいカードが何枚かめくれる
   on('newCard', ({ playerIndex, cards, from, roulette }) => {
+    if (roulette && justChose) return; // 自分で えらんだ チョイスは もう見た
     const p = game.players[playerIndex];
     // ひとが はじめて手に入れたカードは NEW＋図鑑へ（CPU・オンラインの相手のおかわりは対象外）
     const human = p.type === 'human';
@@ -908,7 +949,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
           from != null
             ? T(`{0} {1}が {2}の カードを 奪った！`, ic('thief'), esc(p.name), esc(game.players[from].name))
             : roulette
-              ? T(`{0} ルーレット！ {1}に 出たのは…`, ic('roulette'), esc(p.name))
+              ? T(`{0} チョイス！ {1}が 選んだのは…`, ic('choice'), esc(p.name))
               : T(`{0} {1}に カード{2}枚！`, ic('okawari'), esc(p.name), cards.length)
         }</div>
         <div class="deal n${cards.length}">${cards

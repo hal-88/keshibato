@@ -210,8 +210,9 @@ export const CARDS = [
     desc: T('次の人のターンの間 画面が真っ暗になって、みんな見えにくい'),
   },
   {
-    id: 'roulette', name: T('ルーレット'), icon: 'roulette', type: 'fun', rarity: 'normal',
-    desc: T('他のカードの中から ランダムで1枚が出て、すぐに使える'),
+    // id は 前の「ルーレット」の まま（図鑑の 保存データを そのまま 使うため）
+    id: 'roulette', name: T('チョイス'), icon: 'choice', type: 'fun', rarity: 'normal',
+    desc: T('他のカードが 2枚出て、好きなほうを 1枚 選べる。すぐに使える'),
   },
   {
     id: 'shuffle', name: T('シャッフル'), icon: 'shuffle', type: 'fun', rarity: 'rare',
@@ -237,6 +238,13 @@ export const findCard = (id) => CARDS.find((c) => c.id === id);
  * レア度の重みで1枚ひく（exclude に入れた id のカードは出ない）
  * numPlayers を わたすと、その人数では 意味のない カード（minPlayers）は 出ない
  */
+/** チョイスの カードで 出る 2枚（ちがう カード。チョイス・おかわりは 出ない） */
+export function drawChoiceCards(numPlayers = 0) {
+  const no = ['roulette', 'okawari'];
+  const a = drawRandomCard(no, numPlayers);
+  return [a, drawRandomCard([...no, a.id], numPlayers)];
+}
+
 export function drawRandomCard(exclude = [], numPlayers = 0) {
   const pool = CARDS.filter((c) => !exclude.includes(c.id) && !(numPlayers && c.minPlayers > numPlayers));
   const total = pool.reduce((s, c) => s + RARITY[c.rarity].weight, 0);

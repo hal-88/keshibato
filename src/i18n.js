@@ -109,6 +109,7 @@ const TU = {
   'gana': 'ganas',
   'ganó': 'ganaste',
   'robó': 'robaste',
+  'eligió': 'elegiste',
   'es': 'eres',
   'va': 'vas',
   'tiene': 'tienes',

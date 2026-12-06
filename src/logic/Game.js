@@ -17,7 +17,7 @@
 import Matter from 'matter-js';
 import { PHYSICS } from '../config/physics.js';
 import { GAME } from '../config/game.js';
-import { drawRandomCard, findCard } from '../config/cards.js';
+import { drawRandomCard, drawChoiceCards, findCard } from '../config/cards.js';
 import { findEraser, REGULAR_ERASERS } from '../config/erasers.js';
 import {
   deskSize, isInsideDesk, distanceToEdge, eraserExtent, edgeClearance,
@@ -1507,9 +1507,15 @@ export class Game {
       this._emit('newCard', { playerIndex: i, cards: [stolen], from: target });
       return { ok: true };
     }
-    // ルーレット：ほかのカードを1枚ひいて、すぐ使える
+    // チョイス（id は roulette のまま）：2枚の 中から えらんだ 1枚を 持つ。すぐ使える
+    //   ひとは 画面で えらんだ カードを params.pick で わたす。CPU など（pick なし）は 2枚ひいて どちらか
     if (def.id === 'roulette') {
-      const c = drawRandomCard(['roulette', 'okawari'], this.players.length);
+      const no = ['roulette', 'okawari'];
+      let c = params.pick && !no.includes(params.pick) ? findCard(params.pick) : null;
+      if (!c) {
+        const two = drawChoiceCards(this.players.length);
+        c = two[Math.floor(Math.random() * two.length)];
+      }
       p.card = { def: c, used: false };
       this._emit('newCard', { playerIndex: i, cards: [c], roulette: true });
       return { ok: true };
