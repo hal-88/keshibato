@@ -12,6 +12,8 @@
 // autoCamera  … 大きい机で、カメラが消しゴムのいるあたりにズームする
 // suddenDeath … サドンデスの数値をこの机だけ変える（game.js の suddenDeath と同じ形）
 // badge       … 選ぶ画面の右上に出る文字
+// floor       … 床の 種類（classroom＝教室の フローリングブロック〈なければ これ〉/ lab＝理科室の Pタイル / kitchen＝家庭科室の Pタイル / workshop＝図工室 / carpet＝図書室。絵は render/deskArt.js）
+// look.scale  … 木目・床の もようを 何倍に かくか（巨人の机＝2。自分が 小さく なった ように 見える）
 import { T } from '../i18n.js';
 
 export const DESKS = [
@@ -76,7 +78,7 @@ export const DESKS = [
     startSpread: 0.13,
     autoCamera: true,
     suddenDeath: { shrinkPerTurn: 55 },
-    look: { style: 'wood', top: '#d7b07c', edge: '#8e6236', grain: '#c39662' },
+    look: { style: 'wood', top: '#d7b07c', edge: '#8e6236', grain: '#c39662', scale: 2 },
   },
 
   // ---- 教室シリーズ（しかけつき。features の書き方は Game.js の _setupStage） ----
@@ -105,6 +107,7 @@ export const DESKS = [
     shape: { type: 'rect', w: 720, h: 440 },
     frictionScale: 1.0,
     startSpreadY: 0.34, seatTilt: 0.6,
+    floor: 'lab',
     look: { style: 'lab', top: '#2b2f36', edge: '#15181d', grain: '#3a404a' },
     features: {
       // 置物（動かない）。kind で絵がかわる。ガス栓とバーナーは ゴムホースでつながる
@@ -128,6 +131,7 @@ export const DESKS = [
     shape: { type: 'rect', w: 660, h: 430 },
     frictionScale: 1.0,
     startSpreadY: 0.34, seatTilt: 0.6,
+    floor: 'workshop',
     look: { style: 'old', top: '#c99a62', edge: '#7d5530', grain: '#a9784a' },
     features: {
       grooves: [
@@ -150,6 +154,7 @@ export const DESKS = [
     shape: { type: 'rect', w: 680, h: 440 },
     frictionScale: 0.7,
     startSpreadY: 0.34, seatTilt: 0.6,
+    floor: 'kitchen',
     look: { style: 'steel', top: '#cfd6dc', edge: '#7c8892', grain: '#bcc5cd' },
     features: {
       zones: [
@@ -166,16 +171,17 @@ export const DESKS = [
   {
     id: 'kyushokuTime',
     name: T('給食の時間'),
-    desc: T('トレーのふちが段差。牛乳がこぼれる！'),
+    desc: T('牛乳びんに当たるとはね返る。牛乳がこぼれる！'),
     badge: T('牛乳'),
     shape: { type: 'rect', w: 660, h: 430 },
     frictionScale: 1.0,
     startSpreadY: 0.34, seatTilt: 0.6,
     look: { style: 'wood', top: '#e8cfa2', edge: '#a8835a', grain: '#d6b884' },
     features: {
-      zones: [
-        { kind: 'rim', x: -150, y: 95, w: 200, h: 140, rim: 12, scale: 3.5 },
-        { kind: 'rim', x: 150, y: -95, w: 200, h: 140, rim: 12, scale: 3.5 },
+      // 牛乳びん（当たると はね返る。席から 遠い 2つの 角。bottleOpen＝ふたを あけた のみかけ）
+      posts: [
+        { kind: 'bottle', x: -245, y: -138, r: 20, bounce: 0.6 },
+        { kind: 'bottleOpen', x: 245, y: 138, r: 20, bounce: 0.6 },
       ],
       spills: { every: 3, r: 50, scale: 0.35, max: 3 }, // 3ターンに1回 牛乳がこぼれる
     },
@@ -188,6 +194,7 @@ export const DESKS = [
     shape: { type: 'rect', w: 680, h: 440 },
     frictionScale: 1.0,
     startSpreadY: 0.34, seatTilt: 0.6,
+    floor: 'carpet',
     look: { style: 'wood', top: '#c8935c', edge: '#7a4e2a', grain: '#b07c48' },
     features: {
       // 本（動かない。四角）。ふちに ならんだ本は かべになる。まん中に ぶあつい じしょ

@@ -118,7 +118,7 @@ export default {
   "ステンレスでつるつる。まな板はすべりにくい": "Acero que resbala",
   "つるつる": "Resbala",
   "給食の時間": "Hora de comer",
-  "トレーのふちが段差。牛乳がこぼれる！": "¡Se derrama la leche!",
+  "牛乳びんに当たるとはね返る。牛乳がこぼれる！": "Rebota en las botellas. ¡Se derrama la leche!",
   "牛乳": "Leche",
   "図書室の机": "Mesa de biblioteca",
   "ならんだ本は かべ。落ちずに はね返る": "Los libros son muros",

@@ -47,7 +47,56 @@ export function shapePath(ctx, shape, ox = 0, oy = 0, blob = false) {
 }
 
 // tv … とくせいの見た目（Game の getState().erasers[i].trait）。選ぶ画面などでは なくてよい
-export function drawEraser(ctx, def, x, y, angle, { scale = 1, alpha = 1, shadow = true, tv = null } = {}) {
+// ---------- 立体感（対戦の 画面だけ）：手前に 見える 厚みと、ぼかした かげ ----------
+// 上の 面の 絵を 暗く した ものを 少しずつ ずらして 重ねると 厚みに なる（どの 消しゴムの 絵でも 同じ やり方）。
+// 絵は 消しゴムごとに 1回だけ 作って おぼえる（多くても SOLID_MAX こ）
+const SOLID = new Map();
+const SOLID_MAX = 14;
+const SOLID_RES = 3;
+function solidSprites(def) {
+  let e = SOLID.get(def);
+  if (e && e.look === def.look) return e;
+  if (typeof document === 'undefined') return null;
+  const half = eraserExtent(def) + 10;
+  const px = Math.ceil(half * 2 * SOLID_RES);
+  const mk = () => {
+    const c = document.createElement('canvas');
+    c.width = c.height = px;
+    return c;
+  };
+  const dark = mk();
+  let c = dark.getContext('2d');
+  c.setTransform(SOLID_RES, 0, 0, SOLID_RES, px / 2, px / 2);
+  drawEraser(c, def, 0, 0, 0, { shadow: false });
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.globalCompositeOperation = 'source-atop';
+  c.fillStyle = 'rgba(34,20,8,0.45)';
+  c.fillRect(0, 0, px, px);
+  // かげ：形を 画面の 外に かいて、ぼかした かげだけを 中に 落とす
+  const shade = mk();
+  c = shade.getContext('2d');
+  c.shadowColor = '#000';
+  c.shadowBlur = 2.4 * SOLID_RES;
+  c.shadowOffsetX = 30000;
+  c.drawImage(dark, -30000, 0);
+  e = { look: def.look, half, dark, shade };
+  if (SOLID.size >= SOLID_MAX) SOLID.delete(SOLID.keys().next().value);
+  SOLID.set(def, e);
+  return e;
+}
+/** 消しゴムの 厚み（世界の 長さ）。うすい 文房具は look.thick で 決める */
+function thickOf(def) {
+  if (def.look.thick != null) return def.look.thick;
+  const s = def.shape;
+  const min = s.type === 'rect' ? Math.min(s.w, s.h) : s.radius * 2;
+  return Math.max(4, Math.min(7, min * 0.3));
+}
+
+/**
+ * solid＝{ down: [x, y], light: [x, y] } を わたすと、厚みと ぼかした かげを かく。
+ * down＝画面の 下の 向き、light＝かげが のびる 向き（どちらも 消しゴムを 置く 座標での 向き）
+ */
+export function drawEraser(ctx, def, x, y, angle, { scale = 1, alpha = 1, shadow = true, tv = null, solid = null } = {}) {
   const s = def.shape;
   const look = def.look;
   const ext = eraserExtent(def);
@@ -62,8 +111,29 @@ export function drawEraser(ctx, def, x, y, angle, { scale = 1, alpha = 1, shadow
 
   const blob = !!look.blob;
 
-  // かげ
-  if (shadow) {
+  // かげ（と 厚み）
+  const sp = solid && solidSprites(def);
+  if (sp) {
+    const T = thickOf(def);
+    const ca = Math.cos(angle);
+    const sa = Math.sin(angle);
+    // 置いて ある 座標での 向きを、回った 消しゴムの 中の 向きに 直す
+    const loc = (vx, vy) => [vx * ca + vy * sa, -vx * sa + vy * ca];
+    const [dx, dy] = loc(solid.down[0] * T, solid.down[1] * T);
+    const [lx, ly] = loc(solid.light[0], solid.light[1]);
+    const d = sp.half * 2;
+    const a0 = ctx.globalAlpha;
+    if (shadow) {
+      ctx.globalAlpha = a0 * 0.36;
+      ctx.drawImage(sp.shade, dx + lx * T * 1.15 - sp.half, dy + ly * T * 1.15 - sp.half, d, d);
+      ctx.globalAlpha = a0 * 0.4;
+      ctx.drawImage(sp.shade, dx + lx * 1.6 - sp.half, dy + ly * 1.6 - sp.half, d, d);
+      ctx.globalAlpha = a0;
+    }
+    // 厚み：すけて いる ときは 重ねると こく なるので 少しだけ
+    const n = a0 < 0.95 ? 2 : Math.ceil(T / 0.7);
+    for (let i = n; i >= 1; i--) ctx.drawImage(sp.dark, (dx * i) / n - sp.half, (dy * i) / n - sp.half, d, d);
+  } else if (shadow) {
     ctx.fillStyle = look.art ? 'rgba(50, 30, 10, 0.18)' : 'rgba(50, 30, 10, 0.28)';
     shapePath(ctx, s, 3, 5, blob);
     ctx.fill();

@@ -8,6 +8,11 @@ import { drawIcon } from '../ui/icons.js';
 import { T, FONT } from '../i18n.js';
 import { getShake } from '../ui/motion.js';
 import { GAME } from '../config/game.js';
+import { DeskArt, FloorArt } from './deskArt.js';
+import { drawBoard, drawTray, drawPuddle, drawSink, drawBooks, drawDict, drawGroove, drawBurner, drawMilkBottle, drawGasTap, drawBeaker, drawFlask, drawKnife } from './stageArt.js';
+
+// 立って いる 置物の 絵（stageArt.js）
+const POST_ART = { burner: drawBurner, tap: drawGasTap, beaker: drawBeaker, flask: drawFlask, bottle: drawMilkBottle, bottleOpen: (c, res, r, dir) => drawMilkBottle(c, res, r, dir, { fill: 0.42, cap: false }) };
 
 const WORLD_MARGIN = 70; // 机のまわりに見せる床の広さ
 
@@ -48,6 +53,9 @@ export class CanvasRenderer {
     this.flip = false; // true：机を180度回して見せる（オンラインで、自分の席を画面の下にする）
     this.cam = { x: 0, y: 0, zoom: 1 }; // スロー演出のズーム
     this.effects = [];
+    this.deskArt = new DeskArt(); // 机の 絵（1回 かいて おぼえておく）
+    this.floorArt = new FloorArt(); // 床の もよう
+    this._sprites = new Map(); // 動かない ものの 絵（まな板・流し・本 など）
     this._prevLand = new Map(); // 着地の ほこりを 1回だけ 出す
     this._floatFx = new Map(); // ふわっと 浮く ときの 風の 輪を 出した 時間
     this.shakeUntil = 0;
@@ -178,6 +186,27 @@ export class CanvasRenderer {
   }
 
   /** 画面上のずれ（px）を、机の上のずれに直す */
+  /** 立体感の 向き：down＝画面の 下（厚みが 見える 向き）、light＝かげが のびる 向き（光は 左の まどから） */
+  _solid() {
+    const rot = this.view.rot || 0;
+    if (!this._solidV || this._solidV.rot !== rot) this._solidV = { rot, down: [Math.sin(rot), Math.cos(rot)], light: [0.6, 0.8] };
+    return this._solidV;
+  }
+
+  /** 机に ねて いる 四角い もの（鉛筆・定規など）の かげ。いまの 回転の 中で、世界の 右手前へ ずらして 2まい 重ねる */
+  _flatShadow(ctx, angle, x, y, w, h, r = 2, lift = 4) {
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+    const lx = 0.6 * c + 0.8 * s;
+    const ly = -0.6 * s + 0.8 * c;
+    ctx.fillStyle = 'rgba(30,18,6,0.2)';
+    for (const k of [lift, lift * 0.45]) {
+      ctx.beginPath();
+      roundRectPath(ctx, x + lx * k - 0.5, y + ly * k - 0.5, w + 1, h + 1, r);
+      ctx.fill();
+    }
+  }
+
   screenDeltaToWorld(dx, dy) {
     const { rot } = this.view;
     const z = this.zoomScale;
@@ -199,7 +228,7 @@ export class CanvasRenderer {
     const { cx, cy, rot } = this.view;
     const z = this.zoomScale;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    this._drawFloor(ctx);
+    this._drawFloor(ctx, state.desk);
 
     // 画面の ゆれ：コマごとの でたらめな 位置（ビリビリ して 見える）ではなく、速さの ちがう 波を 重ねて なめらかに ゆらす。
     // だんだん 小さく なって 必ず 止まる。設定の「画面の ゆれ」で 弱め・なし に できる
@@ -231,7 +260,7 @@ export class CanvasRenderer {
     for (const e of [...state.erasers, ...state.debris]) {
       if (e.alive || e.fallProgress >= 1) continue;
       const p = e.fallProgress;
-      drawEraser(ctx, e.def, e.x, e.y, e.angle, { scale: e.size * (1 - 0.55 * p), alpha: 1 - p, shadow: false, tv: e.trait });
+      drawEraser(ctx, e.def, e.x, e.y, e.angle, { scale: e.size * (1 - 0.55 * p), alpha: 1 - p, shadow: false, tv: e.trait, solid: this._solid() });
     }
     for (const j of state.junk || []) {
       if (j.alive || j.fallProgress >= 1) continue;
@@ -307,7 +336,7 @@ export class CanvasRenderer {
       const pl = this._prevLand.get(e.pid) || 0;
       if (land > 0.8 && pl < 0.5) this.addEffect({ type: 'ring', x: e.x, y: e.y, color: 'rgba(160,130,90,0.55)', dur: 420, r: eraserExtent(e.def) * e.size * 0.7, grow: 26 });
       this._prevLand.set(e.pid, land);
-      drawEraser(ctx, e.def, e.x + jx + lift.x, e.y + jy + lift.y, e.angle, { scale: e.size * air * this._popScale(e.pid, now), alpha, tv: e.trait, shadow: !e.trait.clear && !flying });
+      drawEraser(ctx, e.def, e.x + jx + lift.x, e.y + jy + lift.y, e.angle, { scale: e.size * air * this._popScale(e.pid, now), alpha, tv: e.trait, shadow: !e.trait.clear && !flying, solid: this._solid() });
       if (e.effects.shield) this._drawShield(ctx, e, now);
       if (e.effects.inked) this._drawInk(ctx, e); // ハゴイタンの 墨で ×
       if (e.trait.frozen && alpha > 0.5) this._drawFrozen(ctx, e); // 白の スピナーに こおらされた
@@ -334,23 +363,40 @@ export class CanvasRenderer {
     if (aim) this._drawGauge(ctx, aim, state);
   }
 
-  _drawFloor(ctx) {
-    ctx.fillStyle = '#a7b3bf';
-    ctx.fillRect(0, 0, this.w, this.h);
-    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    const t = 64 * this.cam.zoom;
+  // 床：部屋ごとに ちがう（教室＝フローリングブロック・理科室＝Pタイル・図書室＝カーペット…）。カメラに ついて 動く（もようは deskArt.js）
+  _drawFloor(ctx, desk) {
+    const fl = this.floorArt.get(ctx, desk?.floor);
     const o = this.worldToScreen(0, 0);
-    for (let x = ((o.x % t) + t) % t; x < this.w; x += t) {
-      ctx.moveTo(x + 0.5, 0);
-      ctx.lineTo(x + 0.5, this.h);
+    const k = ((this.view.scale * this.cam.zoom) / fl.res) * (desk?.look?.scale || 1); // 巨人の机は 床の もようも 大きい
+    ctx.save();
+    ctx.translate(o.x, o.y);
+    ctx.scale(k, k);
+    ctx.fillStyle = fl.pattern;
+    ctx.fillRect(-o.x / k, -o.y / k, this.w / k, this.h / k);
+    ctx.restore();
+    if (desk?.dark) {
+      // 夜の教室：床も 暗い
+      ctx.fillStyle = 'rgba(10,14,38,0.78)';
+      ctx.fillRect(0, 0, this.w, this.h);
     }
-    for (let y = ((o.y % t) + t) % t; y < this.h; y += t) {
-      ctx.moveTo(0, y + 0.5);
-      ctx.lineTo(this.w, y + 0.5);
-    }
-    ctx.stroke();
+    // まどは 左：左が 明るく、右が 少し 暗い（画面を 回して いたら 光も 回る）
+    const dx = Math.cos(this.view.rot);
+    const dy = Math.sin(this.view.rot);
+    const L = Math.max(this.w, this.h) / 2;
+    const cx = this.w / 2;
+    const cy = this.h / 2;
+    const lg = ctx.createLinearGradient(cx - dx * L, cy - dy * L, cx + dx * L, cy + dy * L);
+    lg.addColorStop(0, desk?.dark ? 'rgba(150,170,255,0.10)' : 'rgba(255,244,214,0.16)');
+    lg.addColorStop(0.5, 'rgba(255,255,255,0)');
+    lg.addColorStop(1, 'rgba(20,10,0,0.16)');
+    ctx.fillStyle = lg;
+    ctx.fillRect(0, 0, this.w, this.h);
+    // 画面の はしを 少し 暗く（机に 目が いく）
+    const vg = ctx.createRadialGradient(cx, cy, Math.min(this.w, this.h) * 0.35, cx, cy, Math.hypot(this.w, this.h) * 0.6);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, 'rgba(20,10,0,0.3)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, this.w, this.h);
   }
 
   // 机の形のパスを足す（beginPath はしない）
@@ -395,122 +441,10 @@ export class CanvasRenderer {
     ctx.restore();
   }
 
+  // 机（かげ・厚み・天板・ふち）。絵は deskArt.js が 1回 かいて おぼえている
   _drawDesk(ctx, desk) {
-    const L = desk.look;
-    const shape = desk.shape;
-    const { w, h } = deskSize(desk);
-
-    // 床に落ちるかげ
-    ctx.fillStyle = 'rgba(0,0,0,0.22)';
-    this._deskPath(ctx, shape, 12, 18);
-    ctx.fill();
-    // 机の厚み
-    ctx.fillStyle = L.edge;
-    this._deskPath(ctx, shape, 0, 9);
-    ctx.fill();
-    // 天板
-    ctx.fillStyle = L.top;
-    this._deskPath(ctx, shape);
-    ctx.fill();
-
-    ctx.save();
-    this._deskPath(ctx, shape);
-    ctx.clip();
-    if (L.style === 'steel') {
-      // 給食台：細いすじ
-      ctx.strokeStyle = L.grain;
-      ctx.lineWidth = 1;
-      ctx.globalAlpha = 0.8;
-      ctx.beginPath();
-      for (let y = -h / 2; y < h / 2; y += 6) {
-        ctx.moveTo(-w / 2, y);
-        ctx.lineTo(w / 2, y);
-      }
-      ctx.stroke();
-    } else {
-      // 木目
-      ctx.strokeStyle = L.grain;
-      ctx.lineWidth = 2;
-      ctx.globalAlpha = 0.55;
-      const n = Math.max(6, Math.round(h / 30));
-      for (let i = 0; i < n; i++) {
-        const y0 = -h / 2 + ((i + 0.5) * h) / n;
-        ctx.beginPath();
-        ctx.moveTo(-w / 2, y0 + Math.sin(i * 2.3) * 5);
-        ctx.bezierCurveTo(
-          -w / 6, y0 + Math.sin(i * 1.3) * 9,
-          w / 6, y0 + Math.cos(i * 1.9) * 9,
-          w / 2, y0 + Math.sin(i * 0.7) * 5,
-        );
-        ctx.stroke();
-      }
-    }
-    if (L.style === 'night') {
-      // よるの教室：まどからの 月あかりと、ほこりの つぶ
-      ctx.globalAlpha = 1;
-      const g = ctx.createRadialGradient(-w * 0.3, -h * 0.4, 10, -w * 0.3, -h * 0.4, w * 0.8);
-      g.addColorStop(0, 'rgba(180,200,255,0.25)');
-      g.addColorStop(1, 'rgba(0,0,20,0.25)');
-      ctx.fillStyle = g;
-      ctx.fillRect(-w / 2, -h / 2, w, h);
-      ctx.fillStyle = 'rgba(220,230,255,0.35)';
-      for (let i = 0; i < 26; i++) {
-        ctx.beginPath();
-        ctx.arc(-w / 2 + ((i * 97) % w), -h / 2 + ((i * 61) % h), 1 + (i % 3) * 0.6, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    if (L.style === 'lab') {
-      // 理科室：黒い天板の つや
-      ctx.globalAlpha = 1;
-      const g = ctx.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2);
-      g.addColorStop(0, 'rgba(255,255,255,0.10)');
-      g.addColorStop(0.5, 'rgba(255,255,255,0)');
-      g.addColorStop(1, 'rgba(255,255,255,0.06)');
-      ctx.fillStyle = g;
-      ctx.fillRect(-w / 2, -h / 2, w, h);
-    }
-    if (L.style === 'old') {
-      // 図工室：古い木の しみと きず
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = 'rgba(90,55,25,0.18)';
-      for (let i = 0; i < 9; i++) {
-        ctx.beginPath();
-        ctx.ellipse(-w / 2 + ((i * 173) % w), -h / 2 + ((i * 89) % h), 18 + (i % 4) * 8, 10 + (i % 3) * 5, i, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.strokeStyle = 'rgba(70,40,15,0.3)';
-      ctx.lineWidth = 1.5;
-      for (let i = 0; i < 14; i++) {
-        const x = -w / 2 + ((i * 131) % w);
-        const y = -h / 2 + ((i * 71) % h);
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x + 14 + (i % 5) * 4, y + ((i % 3) - 1) * 6);
-        ctx.stroke();
-      }
-    }
-    if (L.style === 'wax') {
-      // ワックス机：ななめのつや
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = 'rgba(255,255,255,0.22)';
-      for (let i = -3; i <= 3; i++) {
-        ctx.beginPath();
-        const x = i * 130;
-        ctx.moveTo(x - 40, -h / 2);
-        ctx.lineTo(x + 10, -h / 2);
-        ctx.lineTo(x + 10 - h * 0.6, h / 2);
-        ctx.lineTo(x - 40 - h * 0.6, h / 2);
-        ctx.fill();
-      }
-    }
-    ctx.restore();
-
-    // ふちのハイライト
-    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-    ctx.lineWidth = 3;
-    this._deskPath(ctx, shape, 0, 0, -3);
-    ctx.stroke();
+    const a = this.deskArt.get(desk, this.dpr, this.view.rot || 0);
+    ctx.drawImage(a.canvas, a.x, a.y, a.w, a.h);
   }
 
   // サドンデス：けずれる部分を赤く点滅
@@ -535,22 +469,7 @@ export class CanvasRenderer {
   _drawStageUnder(ctx, f) {
     if (!f) return;
     ctx.save();
-    for (const g of f.grooves || []) {
-      // 彫刻刀の みぞ：こい線と、ふちの明るい線
-      ctx.lineCap = 'round';
-      ctx.strokeStyle = 'rgba(70,40,15,0.55)';
-      ctx.lineWidth = (g.width ?? 12) * 0.9;
-      ctx.beginPath();
-      ctx.moveTo(g.x1, g.y1);
-      ctx.lineTo(g.x2, g.y2);
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,230,190,0.35)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(g.x1 + 3, g.y1 + 3);
-      ctx.lineTo(g.x2 + 3, g.y2 + 3);
-      ctx.stroke();
-    }
+    for (const g of f.grooves || []) drawGroove(ctx, g); // 彫刻刀の みぞ
     // ガス栓から ガスバーナーへの ゴムホース（机に ねているだけ。ぶつからない）
     const tap = (f.posts || []).find((p) => p.kind === 'tap');
     const burner = (f.posts || []).find((p) => p.kind === 'burner');
@@ -568,26 +487,32 @@ export class CanvasRenderer {
     }
     for (const h of f.holes || []) {
       // 流し：ステンレスの くぼみと はいすい口
-      const x = h.x - h.w / 2;
-      const y = h.y - h.h / 2;
-      ctx.fillStyle = '#9aa5ae';
-      this._roundRect(ctx, x - 5, y - 5, h.w + 10, h.h + 10, 10);
-      ctx.fill();
-      const g = ctx.createLinearGradient(x, y, x + h.w, y + h.h);
-      g.addColorStop(0, '#4b5560');
-      g.addColorStop(1, '#1d232a');
-      ctx.fillStyle = g;
-      this._roundRect(ctx, x, y, h.w, h.h, 8);
-      ctx.fill();
-      ctx.fillStyle = '#0b0e12';
-      ctx.beginPath();
-      ctx.arc(h.x, h.y, 8, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#7d8893';
-      ctx.lineWidth = 2;
-      ctx.stroke();
+      this._stamp(ctx, this._sprite(`sink|${h.w}|${h.h}`, h.w + 24, h.h + 24, (c, r) => drawSink(c, r, h.w, h.h)), h.x, h.y);
     }
     ctx.restore();
+  }
+
+  /** 動かない ものの 絵を 1回だけ 別の キャンバスに かいて おぼえておく。w・h は 余白こみの 大きさ（中心が 0,0） */
+  _sprite(key, w, h, draw) {
+    let s = this._sprites.get(key);
+    if (!s) {
+      const res = Math.min(3, Math.max(2, this.dpr * 1.5));
+      const c = document.createElement('canvas');
+      c.width = Math.ceil(w * res);
+      c.height = Math.ceil(h * res);
+      const x = c.getContext('2d');
+      x.scale(res, res);
+      x.translate(w / 2, h / 2);
+      draw(x, res);
+      if (this._sprites.size > 80) this._sprites.clear();
+      s = { c, w, h };
+      this._sprites.set(key, s);
+    }
+    return s;
+  }
+
+  _stamp(ctx, s, x = 0, y = 0) {
+    ctx.drawImage(s.c, x - s.w / 2, y - s.h / 2, s.w, s.h);
   }
 
   _roundRect(ctx, x, y, w, h, r) {
@@ -605,31 +530,30 @@ export class CanvasRenderer {
   _drawPost(ctx, p) {
     ctx.save();
     ctx.translate(p.x, p.y);
-    if (p.kind === 'knife') {
+    if (p.kind === 'knife' || p.kind === 'books' || p.kind === 'dict') {
       ctx.rotate(p.angle || 0);
-      this._drawKnife(ctx, p.w, p.h);
+      if (p.kind === 'knife') this._stamp(ctx, this._sprite(`knife|${p.w}|${p.h}`, p.w + 28, p.h + 30, (c, r) => drawKnife(c, r, p.w, p.h)));
+      // 本の 背表紙は 机の まん中の ほうを 向く
+      else if (p.kind === 'books') this._stamp(ctx, this._sprite(`books|${p.w}|${p.h}|${p.y > 0}`, p.w + 50, p.h + 64, (c, r) => drawBooks(c, r, p.w, p.h, p.y > 0 ? -1 : 1)));
+      else this._stamp(ctx, this._sprite(`dict|${p.w}|${p.h}`, p.w + 48, p.h + 60, (c, r) => drawDict(c, r, p.w, p.h)));
       ctx.restore();
       return;
     }
-    if (p.kind === 'books' || p.kind === 'dict') {
-      ctx.rotate(p.angle || 0);
-      if (p.kind === 'books') this._drawBookRow(ctx, p.w, p.h);
-      else this._drawDict(ctx, p.w, p.h);
-      ctx.restore();
-      return;
-    }
-    ctx.rotate(-(this.view.rot || 0)); // 画面が回っていても 立って見えるように
+    const rot = this.view.rot || 0;
+    ctx.rotate(-rot); // 画面が回っていても 立って見えるように
     const r = p.r;
-    // 机に落ちる かげ（ここが 当たる場所）
-    ctx.fillStyle = 'rgba(0,0,0,0.28)';
-    ctx.beginPath();
-    ctx.ellipse(3, 3, r * 1.1, r * 0.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-    if (p.kind === 'burner') this._drawBurner(ctx, r);
-    else if (p.kind === 'tap') this._drawGasTap(ctx, r);
-    else if (p.kind === 'beaker') this._drawBeaker(ctx, r);
-    else if (p.kind === 'flask') this._drawFlask(ctx, r);
-    else {
+    const art = POST_ART[p.kind];
+    if (art) {
+      // かげは 右手前へ（光は 左の まどから）。画面が 回って いたら かげの 向きも 回す
+      const dir = [0.6 * Math.cos(rot) - 0.8 * Math.sin(rot), 0.6 * Math.sin(rot) + 0.8 * Math.cos(rot)];
+      const size = (r * 3.4 + 14) * 2;
+      this._stamp(ctx, this._sprite(`${p.kind}|${r}|${Math.round(rot * 100)}`, size, size, (c, res) => art(c, res, r, dir)));
+      if (p.kind === 'burner') this._drawFlame(ctx, r);
+    } else {
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.beginPath();
+      ctx.ellipse(3, 3, r * 1.1, r * 0.5, 0, 0, Math.PI * 2);
+      ctx.fill();
       ctx.fillStyle = '#888';
       ctx.beginPath();
       ctx.arc(0, 0, r, 0, Math.PI * 2);
@@ -638,366 +562,53 @@ export class CanvasRenderer {
     ctx.restore();
   }
 
-  // ガスバーナー：台・つつ・空気調節の輪・青いほのお
-  _drawBurner(ctx, r) {
-    // 台
-    ctx.fillStyle = '#2f353d';
-    ctx.beginPath();
-    ctx.ellipse(0, 3, r * 1.05, r * 0.42, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#4b535e';
-    ctx.beginPath();
-    ctx.ellipse(0, -1, r * 1.05, r * 0.42, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // つつ
+  // ガスバーナーの ほのお（ゆらゆら。まわりが ぼんやり 青く 光る）
+  _drawFlame(ctx, r) {
     const top = -r * 2.3;
     const bw = r * 0.3;
-    const g = ctx.createLinearGradient(-bw, 0, bw, 0);
-    g.addColorStop(0, '#8d97a3');
-    g.addColorStop(0.45, '#f1f4f7');
-    g.addColorStop(1, '#6f7884');
-    ctx.fillStyle = g;
-    ctx.fillRect(-bw, top, bw * 2, -top);
-    ctx.fillStyle = '#3a4048';
-    ctx.beginPath();
-    ctx.ellipse(0, top, bw, bw * 0.35, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // ガス調節ねじ・空気調節ねじ（金色の輪）
-    ctx.fillStyle = '#c99a1e';
-    ctx.fillRect(-bw * 1.35, -r * 0.75, bw * 2.7, r * 0.3);
-    ctx.fillStyle = '#e6bd45';
-    ctx.fillRect(-bw * 1.25, -r * 1.25, bw * 2.5, r * 0.3);
-    // ゴムホースの口
-    ctx.fillStyle = '#9aa3ad';
-    ctx.fillRect(bw, -r * 0.4, r * 0.6, r * 0.22);
-    // ほのお（ゆらゆら）
     const t = performance.now() / 120;
     const fh = r * (1.25 + 0.12 * Math.sin(t) + 0.06 * Math.sin(t * 2.3));
+    const glow = ctx.createRadialGradient(0, top - fh * 0.4, 0, 0, top - fh * 0.4, fh * 1.1);
+    glow.addColorStop(0, 'rgba(90,150,255,0.30)');
+    glow.addColorStop(1, 'rgba(90,150,255,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(-fh * 1.1, top - fh * 1.5, fh * 2.2, fh * 2.2);
     const flame = (w, h, color) => {
       ctx.fillStyle = color;
       ctx.beginPath();
       ctx.moveTo(-w, top - 1);
-      ctx.quadraticCurveTo(-w * 1.1, top - h * 0.5, 0, top - h);
-      ctx.quadraticCurveTo(w * 1.1, top - h * 0.5, w, top - 1);
+      ctx.quadraticCurveTo(-w * 1.15, top - h * 0.45, 0, top - h);
+      ctx.quadraticCurveTo(w * 1.15, top - h * 0.45, w, top - 1);
       ctx.closePath();
       ctx.fill();
     };
-    flame(bw * 1.05, fh, 'rgba(120,180,255,0.75)');
-    flame(bw * 0.6, fh * 0.55, 'rgba(40,90,240,0.9)');
+    const og = ctx.createLinearGradient(0, top, 0, top - fh);
+    og.addColorStop(0, 'rgba(70,130,255,0.85)');
+    og.addColorStop(0.6, 'rgba(120,180,255,0.6)');
+    og.addColorStop(1, 'rgba(170,210,255,0.15)');
+    flame(bw * 1.05, fh, og);
+    const ig = ctx.createLinearGradient(0, top, 0, top - fh * 0.55);
+    ig.addColorStop(0, 'rgba(225,245,255,0.95)');
+    ig.addColorStop(1, 'rgba(60,120,250,0.9)');
+    flame(bw * 0.58, fh * 0.55, ig);
   }
 
-  // ガス栓：金色の 本体と 黄色い コック
-  _drawGasTap(ctx, r) {
-    ctx.fillStyle = '#6b7280';
-    ctx.fillRect(-r * 0.9, -r * 0.35, r * 1.8, r * 0.5); // 台
-    const g = ctx.createLinearGradient(-r * 0.5, 0, r * 0.5, 0);
-    g.addColorStop(0, '#a77d14');
-    g.addColorStop(0.45, '#f6d66a');
-    g.addColorStop(1, '#8a6410');
-    ctx.fillStyle = g;
-    ctx.fillRect(-r * 0.45, -r * 1.7, r * 0.9, r * 1.45); // 本体
-    ctx.beginPath();
-    ctx.ellipse(0, -r * 1.7, r * 0.45, r * 0.2, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // ホースをつなぐ口（ななめ下）
-    ctx.fillStyle = '#c9a227';
-    ctx.save();
-    ctx.translate(-r * 0.3, -r * 0.9);
-    ctx.rotate(0.5);
-    ctx.fillRect(-r * 1.1, -r * 0.14, r * 1.1, r * 0.28);
-    ctx.restore();
-    // コック（黄色いレバー）
-    ctx.fillStyle = '#facc15';
-    ctx.strokeStyle = '#a16207';
-    ctx.lineWidth = 1.5;
-    this._roundRect(ctx, -r * 0.3, -r * 2.15, r * 1.5, r * 0.4, r * 0.15);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#a16207';
-    ctx.beginPath();
-    ctx.arc(0, -r * 1.95, r * 0.13, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // ビーカー：ガラスと 水色の 水・目もり
-  _drawBeaker(ctx, r) {
-    const top = -r * 2.1;
-    const glass = () => {
-      ctx.beginPath();
-      ctx.moveTo(-r, top);
-      ctx.lineTo(-r, -r * 0.2);
-      ctx.quadraticCurveTo(-r, 0, -r * 0.8, 0);
-      ctx.lineTo(r * 0.8, 0);
-      ctx.quadraticCurveTo(r, 0, r, -r * 0.2);
-      ctx.lineTo(r, top);
-    };
-    // 水
-    const lv = top * 0.5;
-    ctx.save();
-    glass();
-    ctx.closePath();
-    ctx.clip();
-    ctx.fillStyle = 'rgba(70,170,255,0.6)';
-    ctx.fillRect(-r, lv, r * 2, -lv);
-    ctx.fillStyle = 'rgba(150,215,255,0.8)';
-    ctx.beginPath();
-    ctx.ellipse(0, lv, r, r * 0.22, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-    // ガラス
-    ctx.fillStyle = 'rgba(220,240,255,0.22)';
-    glass();
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(150,190,225,0.95)';
-    ctx.lineWidth = 2;
-    glass();
-    ctx.stroke();
-    // 口（そそぎ口つき）
-    ctx.beginPath();
-    ctx.ellipse(0, top, r, r * 0.22, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(-r, top);
-    ctx.lineTo(-r * 1.25, top - r * 0.2);
-    ctx.stroke();
-    // 目もり
-    ctx.lineWidth = 1.2;
-    for (let i = 1; i <= 4; i++) {
-      const y = top * (i / 5);
-      ctx.beginPath();
-      ctx.moveTo(r * 0.35, y);
-      ctx.lineTo(r * (i % 2 ? 0.75 : 0.6), y);
-      ctx.stroke();
-    }
-    // 光
-    ctx.fillStyle = 'rgba(255,255,255,0.6)';
-    ctx.fillRect(-r * 0.75, top * 0.85, r * 0.15, -top * 0.6);
-  }
-
-  // 三角フラスコ：細い首と 緑の 液
-  _drawFlask(ctx, r) {
-    const nw = r * 0.3;
-    const top = -r * 2.6;
-    const neckEnd = -r * 1.75;
-    const body = () => {
-      ctx.beginPath();
-      ctx.moveTo(-nw, top);
-      ctx.lineTo(-nw, neckEnd);
-      ctx.lineTo(-r, -r * 0.18);
-      ctx.quadraticCurveTo(-r * 1.02, 0, -r * 0.8, 0);
-      ctx.lineTo(r * 0.8, 0);
-      ctx.quadraticCurveTo(r * 1.02, 0, r, -r * 0.18);
-      ctx.lineTo(nw, neckEnd);
-      ctx.lineTo(nw, top);
-    };
-    // 液
-    const lv = -r * 0.85;
-    ctx.save();
-    body();
-    ctx.closePath();
-    ctx.clip();
-    ctx.fillStyle = 'rgba(60,200,120,0.65)';
-    ctx.fillRect(-r * 1.1, lv, r * 2.2, -lv);
-    ctx.fillStyle = 'rgba(150,240,180,0.85)';
-    ctx.beginPath();
-    ctx.ellipse(0, lv, r * 0.62, r * 0.14, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-    // ガラス
-    ctx.fillStyle = 'rgba(220,240,255,0.22)';
-    body();
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(150,190,225,0.95)';
-    ctx.lineWidth = 2;
-    body();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.ellipse(0, top, nw * 1.25, nw * 0.4, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    // 光
-    ctx.strokeStyle = 'rgba(255,255,255,0.65)';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.moveTo(-nw * 0.4, top * 0.9);
-    ctx.lineTo(-nw * 0.4, neckEnd);
-    ctx.lineTo(-r * 0.6, -r * 0.45);
-    ctx.stroke();
-  }
-
-  // 包丁（上から見た絵）。x の − がわが 持つところ
-  _drawKnife(ctx, w, h) {
-    const hl = w * 0.36; // 持つところの長さ
-    const x0 = -w / 2;
-    // かげ
-    ctx.fillStyle = 'rgba(0,0,0,0.25)';
-    ctx.fillRect(x0 + 3, -h / 2 + 4, w, h);
-    // 持つところ
-    ctx.fillStyle = '#5a3a22';
-    this._roundRect(ctx, x0, -h * 0.32, hl, h * 0.64, h * 0.25);
-    ctx.fill();
-    ctx.fillStyle = '#d9d9d9';
-    for (const k of [0.3, 0.7]) {
-      ctx.beginPath();
-      ctx.arc(x0 + hl * k, 0, h * 0.1, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    // つば
-    ctx.fillStyle = '#9ca3af';
-    ctx.fillRect(x0 + hl - 2, -h * 0.4, 5, h * 0.8);
-    // 刃
-    const bx = x0 + hl + 3;
-    const g = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
-    g.addColorStop(0, '#9aa4ae');
-    g.addColorStop(0.5, '#f3f6f8');
-    g.addColorStop(1, '#c4ccd3');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.moveTo(bx, -h / 2);
-    ctx.lineTo(w / 2 - h * 0.6, -h / 2);
-    ctx.quadraticCurveTo(w / 2, -h / 2, w / 2, -h * 0.35);
-    ctx.quadraticCurveTo(w / 2 - h * 0.8, h / 2, w / 2 - h * 2, h / 2);
-    ctx.lineTo(bx, h / 2);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(80,90,100,0.6)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    // 刃先の光
-    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-    ctx.beginPath();
-    ctx.moveTo(bx + 2, h / 2 - 1.5);
-    ctx.lineTo(w / 2 - h * 2, h / 2 - 1.5);
-    ctx.stroke();
-  }
-
-  // 図書室：立ててならべた本を 上から見た絵（両はしに ブックエンド）
-  _drawBookRow(ctx, w, h) {
-    const colors = ['#c0392b', '#2e86c1', '#27ae60', '#e67e22', '#8e44ad', '#f1c40f', '#16a085', '#d35485'];
-    ctx.fillStyle = 'rgba(0,0,0,0.25)';
-    ctx.fillRect(-w / 2 + 3, -h / 2 + 5, w, h);
-    const end = 6; // ブックエンドの あつさ
-    ctx.fillStyle = '#4b5563';
-    ctx.fillRect(-w / 2, -h / 2, end, h);
-    ctx.fillRect(w / 2 - end, -h / 2, end, h);
-    let x = -w / 2 + end;
-    const stop = w / 2 - end;
-    for (let i = 0; x < stop - 1; i++) {
-      const bw = Math.min(stop - x, 11 + ((i * 7) % 5) * 3); // 本の あつさは いろいろ
-      const bh = h - ((i * 5) % 3) * 3; // 本の 大きさも いろいろ
-      ctx.fillStyle = colors[(i * 3) % colors.length];
-      this._roundRect(ctx, x + 0.5, -bh / 2, bw - 1, bh, 2);
-      ctx.fill();
-      if (bw > 8) {
-        ctx.fillStyle = '#f6efdc'; // ページ
-        ctx.fillRect(x + 3, -bh / 2 + 2, bw - 6, bh - 3);
-        ctx.strokeStyle = 'rgba(120,100,70,0.35)';
-        ctx.lineWidth = 0.6;
-        ctx.beginPath();
-        ctx.moveTo(x + bw / 2, -bh / 2 + 3);
-        ctx.lineTo(x + bw / 2, bh / 2 - 2);
-        ctx.stroke();
-      }
-      x += bw;
-    }
-  }
-
-  // 図書室：ぶあつい じしょ（ねかせてある）
-  _drawDict(ctx, w, h) {
-    ctx.fillStyle = 'rgba(0,0,0,0.28)';
-    this._roundRect(ctx, -w / 2 + 4, -h / 2 + 6, w, h, 4);
-    ctx.fill();
-    ctx.fillStyle = '#f6efdc'; // ページの あつみ
-    this._roundRect(ctx, -w / 2 + 2, -h / 2 + 3, w - 1, h - 1, 3);
-    ctx.fill();
-    ctx.fillStyle = '#7b1e2b'; // 表紙
-    this._roundRect(ctx, -w / 2, -h / 2, w - 3, h - 3, 4);
-    ctx.fill();
-    ctx.fillStyle = '#5c1520'; // 背
-    ctx.fillRect(-w / 2, -h / 2 + 2, 7, h - 7);
-    ctx.strokeStyle = '#e8c56a'; // 金の わく
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(-w / 2 + 12, -h / 2 + 6, w - 22, h - 15);
-    ctx.fillStyle = '#e8c56a';
-    ctx.fillRect(-w / 2 + 19, -h * 0.16, w - 36, 4);
-    ctx.fillRect(-w / 2 + 25, h * 0.04, w - 48, 3);
-  }
-
+  // 机の しかけ（すき間・まな板・トレー・絵の具・牛乳）。絵は stageArt.js が 1回 かいて おぼえている
   _drawStageZone(ctx, z) {
-    ctx.save();
-    if (z.kind === 'gap') {
-      // 机と机の すき間
-      ctx.fillStyle = 'rgba(60,35,15,0.75)';
-      ctx.fillRect(z.x - z.w / 2, z.y - z.h / 2, z.w, z.h);
-      ctx.fillStyle = 'rgba(255,240,210,0.3)';
-      if (z.w < z.h) ctx.fillRect(z.x - z.w / 2, z.y - z.h / 2, 2, z.h);
-      else ctx.fillRect(z.x - z.w / 2, z.y - z.h / 2, z.w, 2);
-    } else if (z.kind === 'board') {
-      // まな板
-      ctx.fillStyle = 'rgba(0,0,0,0.15)';
-      this._roundRect(ctx, z.x - z.w / 2 + 3, z.y - z.h / 2 + 4, z.w, z.h, 8);
-      ctx.fill();
-      ctx.fillStyle = '#f3e3c3';
-      this._roundRect(ctx, z.x - z.w / 2, z.y - z.h / 2, z.w, z.h, 8);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(160,120,70,0.35)';
-      ctx.lineWidth = 1.5;
-      for (let i = 1; i < 5; i++) {
-        const yy = z.y - z.h / 2 + (i * z.h) / 5;
-        ctx.beginPath();
-        ctx.moveTo(z.x - z.w / 2 + 8, yy);
-        ctx.lineTo(z.x + z.w / 2 - 8, yy + 2);
-        ctx.stroke();
-      }
+    if (z.kind === 'gap') return; // 机と机の すき間は 天板の 絵（deskArt.js の surfaceHan）に かいて ある
+    if (z.kind === 'board') {
+      const seed = 1 + (Math.abs(Math.round(z.x * 3 + z.y)) % 90);
+      this._stamp(ctx, this._sprite(`board|${z.w}|${z.h}|${seed}`, z.w + 32, z.h + 36, (c, r) => drawBoard(c, r, z.w, z.h, seed)), z.x, z.y);
     } else if (z.kind === 'rim') {
-      // 給食の トレー：ふちが 段差
       const t = z.rim ?? 10;
-      ctx.fillStyle = 'rgba(0,0,0,0.15)';
-      this._roundRect(ctx, z.x - z.w / 2 + 3, z.y - z.h / 2 + 5, z.w, z.h, 14);
-      ctx.fill();
-      ctx.fillStyle = '#7fb6a6';
-      this._roundRect(ctx, z.x - z.w / 2, z.y - z.h / 2, z.w, z.h, 14);
-      ctx.fill();
-      ctx.fillStyle = '#a9d6c8';
-      this._roundRect(ctx, z.x - z.w / 2 + t, z.y - z.h / 2 + t, z.w - t * 2, z.h - t * 2, 9);
-      ctx.fill();
-      // お皿のくぼみ
-      ctx.fillStyle = 'rgba(255,255,255,0.35)';
-      ctx.beginPath();
-      ctx.ellipse(z.x - z.w * 0.22, z.y, z.w * 0.16, z.h * 0.26, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.ellipse(z.x + z.w * 0.22, z.y, z.w * 0.16, z.h * 0.26, 0, 0, Math.PI * 2);
-      ctx.fill();
+      this._stamp(ctx, this._sprite(`tray|${z.w}|${z.h}|${t}`, z.w + 36, z.h + 40, (c, r) => drawTray(c, r, z.w, z.h, t)), z.x, z.y);
     } else {
-      // 絵の具・牛乳：水たまり（ふちが でこぼこ）
-      const col = z.kind === 'milk' ? 'rgba(255,255,255,0.88)' : z.color || '#3b82f6';
-      ctx.fillStyle = col;
-      ctx.globalAlpha = z.kind === 'milk' ? 1 : 0.75;
-      ctx.beginPath();
-      const n = 36;
+      // 絵の具・牛乳：水たまり（ふちが でこぼこ。形は 場所で 決まる）
       const sd = z.x * 0.13 + z.y * 0.07;
-      for (let i = 0; i <= n; i++) {
-        const a = (i / n) * Math.PI * 2;
-        const rr = z.r * (0.88 + 0.08 * Math.sin(a * 3 + sd) + 0.05 * Math.sin(a * 5 + sd * 2));
-        const px = z.x + Math.cos(a) * rr;
-        const py = z.y + Math.sin(a) * rr;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.closePath();
-      ctx.fill();
-      ctx.globalAlpha = 1;
-      ctx.strokeStyle = z.kind === 'milk' ? 'rgba(160,190,220,0.7)' : 'rgba(0,0,0,0.2)';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      ctx.fillStyle = 'rgba(255,255,255,0.6)';
-      ctx.beginPath();
-      ctx.ellipse(z.x - z.r * 0.3, z.y - z.r * 0.3, z.r * 0.22, z.r * 0.1, -0.6, 0, Math.PI * 2);
-      ctx.fill();
+      const size = z.r * 2.7 + 16;
+      const key = `pud|${z.kind}|${z.r}|${z.color || ''}|${Math.round(z.x)}|${Math.round(z.y)}`;
+      this._stamp(ctx, this._sprite(key, size, size, (c, r) => drawPuddle(c, r, z.r, z.kind, z.color, sd)), z.x, z.y);
     }
-    ctx.restore();
   }
 
   // バンブー：竹 2本（次の 番で 閉じるときは 点めつ）
@@ -1468,8 +1079,7 @@ export class CanvasRenderer {
     ctx.translate(x, y);
     ctx.rotate(angle);
     ctx.scale(scale, scale);
-    ctx.fillStyle = 'rgba(50,30,10,0.25)';
-    ctx.fillRect(-L / 2 + 3, -W / 2 + 5, L, W);
+    this._flatShadow(ctx, angle, -L / 2, -W / 2, L, W, 2, 6);
     ctx.fillStyle = color || '#42a5f5';
     ctx.beginPath();
     roundRectPath(ctx, -L / 2, -W / 2, L, W, 3);
@@ -1565,8 +1175,7 @@ export class CanvasRenderer {
     const hl = L / 2;
     const hw = W / 2;
     // かげ
-    ctx.fillStyle = 'rgba(50,30,10,0.25)';
-    ctx.fillRect(-hl + 3, -hw + 5, L, W);
+    this._flatShadow(ctx, angle, -hl, -hw, L, W, hw * 0.6, 5);
     // 消しゴム側（ピンク＋金具）
     ctx.fillStyle = '#f48fb1';
     ctx.beginPath();
@@ -1633,8 +1242,7 @@ export class CanvasRenderer {
     ctx.scale(scale, scale);
     const hl = L / 2;
     const hw = W / 2;
-    ctx.fillStyle = 'rgba(50,30,10,0.18)';
-    ctx.fillRect(-hl + 3, -hw + 5, L, W);
+    this._flatShadow(ctx, angle, -hl, -hw, L, W, 3, 2.5);
     ctx.fillStyle = 'rgba(190, 230, 255, 0.85)';
     ctx.beginPath();
     roundRectPath(ctx, -hl, -hw, L, W, 3);

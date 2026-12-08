@@ -483,13 +483,13 @@ function deskMarks(d) {
     out.push(`<line x1="${g.x1}" y1="${g.y1}" x2="${g.x2}" y2="${g.y2}" stroke="rgba(60,30,10,.7)" stroke-width="16" stroke-linecap="round"/>`);
   for (const o of f.holes || []) out.push(rect(o, 'fill="#0b0d10" stroke="#9aa3ad" stroke-width="10" rx="14"'));
   if (f.spills) out.push('<circle cx="40" cy="20" r="46" fill="#fff"/><circle cx="85" cy="50" r="24" fill="#fff"/>');
-  const postColor = { burner: '#f59e0b', tap: '#9ca3af', beaker: '#bfe3f2', flask: '#bfe3f2', knife: '#eef1f4', books: '#2e86c1', dict: '#a3293a' };
+  const postColor = { burner: '#f59e0b', tap: '#9ca3af', beaker: '#bfe3f2', flask: '#bfe3f2', knife: '#eef1f4', books: '#2e86c1', dict: '#a3293a', bottle: '#fbfaf5', bottleOpen: '#fbfaf5' };
   for (const p of f.posts || []) {
     const c = postColor[p.kind] || '#999';
     if (p.w != null) {
       const deg = ((p.angle || 0) * 180) / Math.PI;
       out.push(`<g transform="rotate(${deg} ${p.x} ${p.y})">${rect({ ...p, h: Math.max(p.h, 30) }, `fill="${c}" rx="6"`)}</g>`);
-    } else out.push(`<circle cx="${p.x}" cy="${p.y}" r="${p.r * 1.5}" fill="${c}"/>`);
+    } else out.push(`<circle cx="${p.x}" cy="${p.y}" r="${p.r * 1.5}" fill="${c}"${p.kind.startsWith('bottle') ? ' stroke="#7a62c9" stroke-width="12"' : ''}/>`);
   }
   return `<svg viewBox="${-w / 2} ${-h / 2} ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">${out.join('')}</svg>`;
 }

@@ -118,7 +118,7 @@ export default {
   "ステンレスでつるつる。まな板はすべりにくい": "Slick steel, grippy boards",
   "つるつる": "Slick",
   "給食の時間": "Lunchtime",
-  "トレーのふちが段差。牛乳がこぼれる！": "Tray bumps. Milk spills!",
+  "牛乳びんに当たるとはね返る。牛乳がこぼれる！": "Bounce off the milk bottles. Milk spills!",
   "牛乳": "Milk",
   "図書室の机": "Library Desk",
   "ならんだ本は かべ。落ちずに はね返る": "Rows of books are walls",
