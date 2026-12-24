@@ -1,6 +1,6 @@
 // 落書き風：ボタン・まど・タイルなどに「ペンで なぞった ふち」と「ペンの しゃせんの 影」を 描く。
 // 絵は その部品の 背景（background-image）に する。中身を かきかえても 消えない・スクロールしても ずれない。
-// 色は CSS の --dd-fill（色 か url(#dd-rainbow) など）、角の まるさは --dd-r、
+// 色は CSS の --dd-fill（色 か dd-rainbow などの 名前）、角の まるさは --dd-r、
 // --dd-sh: none で 影なし、--dd-shape: underline で 下に 線だけ（上の 帯など）。
 // --dd-grid: 1 で 方眼の 紙、--dd-dash: 1 で ふちを 点線に、--dd-ink で ふちの 色。
 import { ic } from './icons.js';
@@ -44,11 +44,11 @@ const rr = (x, y, w, h, r) => {
   return `M${x + tl} ${y} H${x + w - tr} ${a(tr, x + w, y + tr)} V${y + h - br} ${a(br, x + w - br, y + h)} H${x + bl} ${a(bl, x, y + h - bl)} V${y + tl} ${a(tl, x + tl, y)} Z`;
 };
 
-// 色（url(#dd-…) の ときは 蛍光ペンを 重ねた グラデーション）
+// 色（dd-… の 名前の ときは 蛍光ペンを 重ねた グラデーション）
+// CSS に url(#dd-…) と 書かない こと：読み出した 形が ブラウザで ちがい（Safari は url(\#dd-…) に なる ことが ある）、色が 見つからないと 背景が まっ黒に なる（2026-12-24）
 function paint(fill, id, defs) {
-  const g = /^url\(#(dd-[a-z]+)\)$/.exec(fill);
-  if (g && GRADS[g[1]]) {
-    const cs = GRADS[g[1]];
+  const cs = GRADS[fill];
+  if (cs) {
     defs.push(`<linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1">${cs.map((c, i) => `<stop offset="${i / (cs.length - 1)}" stop-color="${c}"/>`).join('')}</linearGradient>`);
     return `url(#${id})`;
   }
@@ -109,7 +109,7 @@ function svgFor(w, h, { fill, fill2, r, shadow, shape, lw, shine, grid, dash, in
 // 色の 文字（color-mix など）を 「rgb(…)」に して SVG で 使えるように する
 let probe = null;
 function resolveColor(c, el) {
-  if (/^(#|rgb|url\()/.test(c)) return c;
+  if (/^(#|rgb)/.test(c) || GRADS[c]) return c;
   probe ||= Object.assign(document.createElement('i'), { hidden: true });
   el.appendChild(probe);
   probe.style.color = '';

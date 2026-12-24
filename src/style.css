@@ -4953,9 +4953,9 @@ canvas.board {
   --dd-fill: color-mix(in srgb, var(--type) 14%, #fffdf7);
 }
 .card.rare { --dd-fill: #fff1c2; }
-.card.superrare { --dd-fill: url(#dd-rainbow); }
-.card.ultra { --dd-fill: url(#dd-galaxy); }
-.card.legend { --dd-fill: url(#dd-legend); }
+.card.superrare { --dd-fill: dd-rainbow; }
+.card.ultra { --dd-fill: dd-galaxy; }
+.card.legend { --dd-fill: dd-legend; }
 .slot {
   --dd-fill: color-mix(in srgb, var(--c) 16%, #fffdf7);
 }
@@ -4967,10 +4967,10 @@ canvas.board {
   --dd-sh: none;
 }
 .r-rare { --dd-fill: #fff1c2; }
-.r-superrare { --dd-fill: url(#dd-rainbow); }
-.r-ultra { --dd-fill: url(#dd-galaxy); }
-.r-legend { --dd-fill: url(#dd-legend); }
-.r-champion { --dd-fill: url(#dd-gold); }
+.r-superrare { --dd-fill: dd-rainbow; }
+.r-ultra { --dd-fill: dd-galaxy; }
+.r-legend { --dd-fill: dd-legend; }
+.r-champion { --dd-fill: dd-gold; }
 .ttl-trophy {
   --dd-fill: #fff3c4;
   border: none;
@@ -5105,8 +5105,8 @@ canvas.board {
   --dd-shine: 1;
 }
 .capsule.big.r-rare { --dd-fill: #ffc94d; filter: drop-shadow(0 0 10px #ffc107); }
-.capsule.big.r-superrare { --dd-fill: url(#dd-vivid); filter: drop-shadow(0 0 12px #fff); }
-.capsule.big.r-ultra { --dd-fill: url(#dd-space); filter: drop-shadow(0 0 12px #7c4dff); }
+.capsule.big.r-superrare { --dd-fill: dd-vivid; filter: drop-shadow(0 0 12px #fff); }
+.capsule.big.r-ultra { --dd-fill: dd-space; filter: drop-shadow(0 0 12px #7c4dff); }
 .capsule.big.r-legend { --dd-fill: #3a3026; --dd-fill2: #ffd54f; filter: drop-shadow(0 0 14px #ffc107); }
 /* 開ける 大きな カプセル（上と 下で 2つの 部品） */
 .cap-top {
@@ -5119,8 +5119,8 @@ canvas.board {
   --dd-sh: none;
 }
 .cap-big.r-rare .cap-top { --dd-fill: #ffc94d; }
-.cap-big.r-superrare .cap-top { --dd-fill: url(#dd-vivid); }
-.cap-big.r-ultra .cap-top { --dd-fill: url(#dd-space); }
+.cap-big.r-superrare .cap-top { --dd-fill: dd-vivid; }
+.cap-big.r-ultra .cap-top { --dd-fill: dd-space; }
 .cap-big.r-legend .cap-top { --dd-fill: #3a3026; }
 .cap-big.r-legend .cap-bot { --dd-fill: #ffd54f; }
 
