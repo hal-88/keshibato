@@ -160,6 +160,19 @@ export function createLocalDb() {
     onDisconnectSet(path, value) {
       disconnectOps.push({ path, value });
     },
+    presence(path, on, off) {
+      write((t) => setAt(t, path, on));
+      disconnectOps.push({ path, value: off });
+    },
+    isConnected: () => true,
+    /** 番が 終わった 状態を 書く。もう だれかが 先へ 進めていたら 書かない */
+    async writeIfNewer(path, value) {
+      const cur = getAt(readTree(), path);
+      if (!cur) return { ok: false, cur: null };
+      if (cur.gid !== value.gid || cur.seq >= value.seq) return { ok: false, cur };
+      write((t) => setAt(t, path, { ...getAt(t, path), ...value }));
+      return { ok: true, cur: value };
+    },
     cancelOnDisconnect() {
       disconnectOps.length = 0;
     },

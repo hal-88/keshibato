@@ -12,6 +12,7 @@ import { planCpuShot, planCpuCard, chooseCpuPiece, cpuSteer } from './ai/cpu.js'
 import { GAME } from './config/game.js';
 import { PHYSICS } from './config/physics.js';
 import { ONLINE } from './config/online.js';
+import { RAID } from './config/raid.js';
 import { CARD_TYPES, drawChoiceCards } from './config/cards.js';
 import { cardHTML, flipCardHTML } from './ui/cardView.js';
 import { ic } from './ui/icons.js';
@@ -38,14 +39,17 @@ const PLACE_HINT = {
 const STREAM_EVENTS = new Set([
   'flick', 'hit', 'fall', 'hold', 'card', 'split', 'pieceFall', 'trait', 'cardFx',
   'again', 'resume', 'skipped', 'shrinkWarn', 'shrink', 'newCard', 'nextCard', 'stageFx',
+  'wear', 'bossAct', 'raidRest',
 ]);
 
 /**
  * @param online オンラインのとき { session, myIndex, order, seq, state, cpuOwner, spectator }
  *               cpuOwner … この端末が CPU の番も 計算して 送る（トーナメントの 人と CPU の試合）
  *               spectator … 観戦（myIndex は -1。見ているだけ）
+ *               gid, members … レイドだけ（試合の 番号・はじめの 参加者の 一覧）
+ * @param raid   レイド（みんなで ボスを たおす）。players の いちばん 最後が ボス（config/raid.js の withBoss）
  */
-export function createBattle(root, { desk, players, onEnd, onQuit, label = '', hideCpuCards = false, online = null, firstTurn = 0 }) {
+export function createBattle(root, { desk, players, onEnd, onQuit, label = '', hideCpuCards = false, online = null, firstTurn = 0, raid = false }) {
   root.innerHTML = `
     <div class="hud">
       <div class="turn-badge" data-el="turn"></div>
@@ -59,6 +63,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
         <button class="btn small ghost" data-el="quit">${T(`やめる`)}</button>
       </div>
     </div>
+    ${raid ? '<div class="raid-bar" data-el="raidBar"></div>' : ''}
     <div class="stage">
       <canvas class="board"></canvas>
       <div class="eraser-bar" data-el="ebar"></div>
@@ -77,7 +82,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
   const canvas = root.querySelector('canvas.board');
   const stageEl = root.querySelector('.stage');
 
-  const game = new Game({ desk, players, firstTurn });
+  const game = new Game({ desk, players, firstTurn, raid });
   if (online?.state) game.importState(online.state);
   const renderer = new CanvasRenderer(canvas);
   // 名場面リプレイ：画面の様子と 演出を 記録しておく（落ちた場面を あとで 動画に できる）
@@ -115,9 +120,23 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     }, ms);
     timers.add(id);
   };
+  // 番が 変わったり、ほかの 端末に 引きついだり したら 動かさない 予約
+  let turnToken = 0;
+  const laterTurn = (ms, fn) => {
+    const k = turnToken;
+    later(ms, () => {
+      if (k === turnToken) fn();
+    });
+  };
 
   // ---- オンラインの準備 ----
+  // オンラインの レイド：ボスの番や、いない 人の 番も だれかの 端末が 計算する。
+  // drive … この番を 動かす 係。by＝係の 番号・try＝引きついだ 回数・mine＝自分が 係・auto＝人の 代わりに CPU が 弾く・
+  //         seen＝いま 見せている 動きを 送った 係（2台が 同時に 動かした とき、強い ほうだけ 見せる）
+  const raidOnline = !!online && raid;
+  let drive = { by: -1, try: 0, mine: false, auto: false, seen: null };
   const isMyTurn = () =>
+    raidOnline ? drive.mine :
     !online || game.turnIndex === online.myIndex || (!!online.cpuOwner && game.players[game.turnIndex]?.type === 'cpu');
   const spectator = !!online?.spectator;
   // この画面を見ている人（オンラインは自分。ひとが1人だけなら その人。みんなで1台なら -1）
@@ -131,6 +150,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
   let pendingState = null; // コマを 見せ終わってから 入れる「番が 終わった 状態」
   let playT = null; // 見せている 時間（送った人の 時計で）
   let playReal = 0;
+  let raidSeen = null; // レイド：とどいた 動きから わかった ボスの 体力・次の技（番の 終わりの 状態が 来るまで 重ねて 見せる）
   // 画面に出す状態（ほかの人の番は、とどいた動き）
   const currentState = () => (online && !isMyTurn() && remoteView ? remoteView : game.getState());
   const posOf = (i) => currentState().erasers[i];
@@ -145,6 +165,11 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     });
     (remoteHandlers[name] ||= []).push(fn);
   }
+  /** ゲームの 外の できごとを、自分と みんなの 画面に 出す */
+  function announce(name, data) {
+    remoteHandlers[name].forEach((fn) => fn(data));
+    evQueue.push(packEvent(name, data));
+  }
 
   // ---- 画面サイズ ----
   const ro = new ResizeObserver(() => renderer.resize(desk));
@@ -156,21 +181,68 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     const p = game.players[game.turnIndex];
     $('turn').textContent = text || T(`{0}の番`, p.name);
     $('turn').style.background = p.color;
-    $('count').innerHTML = T(`{0}ターン {1}`, label ? label + ' ' : '', game.turnCount); // label は アイコン入りの HTML
-    $('sd').classList.toggle('show', game.turnCount >= GAME.suddenDeath.startTurn);
+    $('count').innerHTML = game.raid ? T('{0}周目', game.raid.lap) : T(`{0}ターン {1}`, label ? label + ' ' : '', game.turnCount); // label は アイコン入りの HTML
+    $('sd').classList.toggle('show', game.turnCount >= (game.raid ? game.raid.suddenDeath : GAME.suddenDeath).startTurn);
     updateEbar();
+    updateRaidBar();
+  }
+
+  // レイド：ボスの 体力と、次の 技の 予告（上の 帯の すぐ 下）
+  function updateRaidBar() {
+    if (!game.raid) return;
+    const v = { ...game.raid.view(), ...raidSeen };
+    const M = RAID.moves[v.next];
+    const bar = $('raidBar');
+    if (!bar.firstChild) {
+      bar.innerHTML = `
+        <span class="rb-name">${ic('crown')}<b>${esc(RAID.eraser.name)}</b></span>
+        <span class="rb-hp"><i></i><em></em></span>
+        <span class="rb-next"></span>
+        <span class="rb-lives"></span>`;
+    }
+    const hp = Math.ceil(v.hp);
+    bar.querySelector('.rb-hp i').style.width = `${(v.hp / v.max) * 100}%`;
+    bar.querySelector('.rb-hp em').textContent = hp > 0 ? `${hp} / ${v.max}` : T('今だ！ 机から 落とせ！');
+    bar.classList.toggle('broken', hp <= 0);
+    const next = bar.querySelector('.rb-next');
+    next.innerHTML = M ? `${ic('warn')}<b>${T('次は {0}', M.name)}</b><small>${M.warn}</small>` : '';
+    next.classList.toggle('hidden', !M);
+    // ひとりの ときは、落ちても もどれる 回数
+    const lives = bar.querySelector('.rb-lives');
+    const solo = game.raid.humans === 1;
+    lives.classList.toggle('hidden', !solo);
+    if (solo) lives.innerHTML = `${ic('heart')}${T('あと{0}回 もどれる', v.retries)}`;
+  }
+
+  // レイド：ボスの 番。技の 名前を 見せてから 動く
+  function runBoss() {
+    setHint('');
+    const M = RAID.moves[game.raid.next?.type];
+    laterTurn(350, () => {
+      sfx.warn();
+      openOverlay(`
+        <div class="announce raid-act">
+          <div class="announce-title">${ic('crown')}${M ? M.name : esc(RAID.eraser.name)}</div>
+        </div>`);
+    });
+    laterTurn(1350, () => {
+      closeOverlay();
+      // オンラインでは 技の 名前は みんなの 画面に 出して、動かすのは 係の 端末だけ
+      if (isMyTurn() && game.phase === 'aim' && game.raid.isBoss(game.turnIndex)) game.bossAct();
+    });
   }
 
   // 上の 帯：みんなの 消しゴムと 能力（タップで くわしく）
   function updateEbar() {
     $('ebar').innerHTML = game.players
       .map((p, i) => {
+        if (game.raid?.isBoss(i)) return ''; // ボスは 体力の 帯に 出る
         const e = game.erasers[i];
         const def = e?.def || p.eraser;
         const t = def.trait;
         return `<button class="ebar-chip ${i === game.turnIndex ? 'now' : ''} ${e && !e.alive ? 'out' : ''}" data-i="${i}" style="--c:${p.color}">
             <canvas class="ebar-pic" width="76" height="56"></canvas>
-            <b>${esc(p.name)}</b><span>${esc(def.name)}</span><small>${t ? `${ic('sparkle')}${esc(t.name)}` : T('とくせい なし')}</small>
+            <b>${esc(p.name)}</b><span>${esc(def.name)}</span><small>${game.raid && e && !e.alive ? T('お休み中') : t ? `${ic('sparkle')}${esc(t.name)}` : T('とくせい なし')}</small>
           </button>`;
       })
       .join('');
@@ -248,6 +320,17 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
   // ---- ターンの始まり ----
   function onTurnStart({ again = false } = {}) {
     const p = game.players[game.turnIndex];
+    if (game.raid?.isBoss(game.turnIndex)) {
+      runBoss();
+      return;
+    }
+    if (raidOnline && isMyTurn() && drive.auto) {
+      // いない 人・弾かない 人の 代わり（カードは 使わない。もどってきた ときに 使えるように）
+      if (!again) announce('takeover', { playerIndex: game.turnIndex });
+      setHint('');
+      runCpu(game.turnIndex, p, false);
+      return;
+    }
     if (p.type === 'cpu') {
       // カードが使えるかどうかは Game が判断する（じしんのあとも、おかわりの残りが使える）
       runCpu(game.turnIndex, p, true);
@@ -280,7 +363,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     const i = game.turnIndex;
     const p = game.players[i];
     const show =
-      p.type === 'human' && game.canUseCard(i) && !input.placement && !input.targeting &&
+      p.type === 'human' && !input.locked && game.canUseCard(i) && !input.placement && !input.targeting &&
       !overlayOpen && !input.drag;
     const btn = $('cardBtn');
     const key = show ? `${i}:${p.card.def.id}` : '';
@@ -443,7 +526,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
   // ---- CPU ----
   function runCpu(idx, p, allowCard) {
     const cfg = GAME.cpu[p.level || 'normal'];
-    later(cfg.thinkMs, () => {
+    laterTurn(cfg.thinkMs, () => {
       if (allowCard) {
         const params = planCpuCard(game, idx, cfg);
         if (params) {
@@ -452,8 +535,8 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
             // じしん・せんぷうき・ぐるぐるは止まってから（resume で続き）
             if (game.phase !== 'aim' || game.turnIndex !== idx) return;
             // おかわりで新しいカードが来たら、もう一度考える（新しいカードを見せてから）
-            if (game.canUseCard(idx)) later(params && game.players[idx].cardQueue?.length ? 2500 : 1200, () => runCpu(idx, p, true));
-            else later(500, () => cpuShoot(idx, cfg));
+            if (game.canUseCard(idx)) laterTurn(params && game.players[idx].cardQueue?.length ? 2500 : 1200, () => runCpu(idx, p, true));
+            else laterTurn(500, () => cpuShoot(idx, cfg));
           });
           return;
         }
@@ -468,16 +551,17 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     const plan = planCpuShot(game, idx, cfg);
     cpuSteerTarget = plan.target ?? -1;
     const start = performance.now();
+    const token = turnToken;
     cpuAim = { playerIndex: idx, dirX: plan.dirX, dirY: plan.dirY, strength: 0, spin: plan.spin || 0 };
     const tick = () => {
-      if (destroyed) return;
+      if (destroyed || token !== turnToken) return;
       const t = Math.min(1, (performance.now() - start) / cfg.aimShowMs);
       cpuAim.strength = plan.strength * (1 - (1 - t) * (1 - t));
       cpuAim.power = game.aimPower(idx, cpuAim.strength, plan.spin || 0);
       if (t < 1) {
         requestAnimationFrame(tick);
       } else {
-        later(150, () => {
+        laterTurn(150, () => {
           cpuAim = null;
           game.flick(idx, plan.dirX, plan.dirY, plan.strength, plan.spin || 0);
         });
@@ -548,6 +632,47 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
       renderer.addEffect({ type: 'ring', x, y, color: '#ffd54f', dur: 380, r: 12, grow: 46 });
       renderer.addEffect({ type: 'text', x, y, text: T('ジャスト！'), color: '#ffd54f', stroke: true, size: 18, dur: 800 });
     }
+  });
+
+  // ---- レイド ----
+  on('wear', ({ x, y, amount, broken }) => {
+    sfx.crumble();
+    renderer.addEffect({ type: 'text', x, y: y - 26, text: `-${Math.max(1, Math.round(amount))}`, color: '#ff5252', stroke: true, size: 26, dur: 900 });
+    renderer.addEffect({ type: 'ring', x, y, color: '#f4efe2', dur: 420, r: 16, grow: 50 });
+    updateRaidBar();
+    if (broken) {
+      sfx.rare();
+      renderer.shake(420, 6);
+      later(500, () => toast(T('ボロボロだ！ 机から 落とせ！'), '#ffd54f', 'crown'));
+    }
+  });
+  on('bossAct', ({ type, x, y, r }) => {
+    updateRaidBar();
+    if (type === 'charge') {
+      sfx.whoosh();
+      renderer.shake(260, 5);
+    } else if (type === 'quake') {
+      sfx.crumble();
+      renderer.shake(700, 11);
+      renderer.addEffect({ type: 'ring', x: 0, y: 0, color: '#c08a3e', dur: 700, r: 60, grow: 420 });
+    } else {
+      sfx.crumble();
+      sfx.whoosh();
+      renderer.shake(380, 8);
+      renderer.addEffect({ type: 'ring', x, y, color: '#e8dfca', dur: 520, r: r * 0.3, grow: r * 0.7 });
+      renderer.addEffect({ type: 'ring', x, y, color: '#ffffff', dur: 380, r: r * 0.2, grow: r * 0.6 });
+    }
+  });
+  on('raidNext', () => updateRaidBar());
+  // いない 人・弾かない 人の 番を、CPU が 代わりに 弾く（announce で みんなの 画面に 出す）
+  on('takeover', ({ playerIndex }) => {
+    const p = game.players[playerIndex];
+    const me = playerIndex === viewerIndex;
+    toast(me ? T('あなたの 代わりに CPUが 弾くよ') : T('{0}の 代わりに CPUが 弾くよ', p.name), p.color, 'robot');
+  });
+  on('raidRest', ({ playerIndex }) => {
+    const p = game.players[playerIndex];
+    toast(T(`{0}は お休み…`, p.name), p.color, 'skip');
   });
 
   on('fall', ({ playerIndex, gone }) => {
@@ -807,7 +932,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     } else if (type === 'revive') {
       sfx.rare();
       renderer.addEffect({ type: 'ring', x, y, color: '#ffd54f', dur: 700, r: 20, grow: 60 });
-      say(T(`{0} もう一回！`, p.name), '#f59e0b', 24, 1600, 'extralife');
+      say(game.raid ? T('{0} 復活！', p.name) : T(`{0} もう一回！`, p.name), '#f59e0b', 24, 1600, 'extralife');
     } else if (type === 'holeClose') {
       toast(T('ブラックホールが 閉じた'), '#b39ddb');
     }
@@ -1014,6 +1139,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
   // 番が終わった（ここは自分の端末で計算したときだけ来る）
   game.on('turn', () => {
     if (online) commitState();
+    if (raidOnline) beginDrive();
     updateHud();
     onTurnStart();
   });
@@ -1029,12 +1155,13 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     $('turn').style.background = '#444';
     setHint('');
     const w = result.winner;
-    later(500, () => {
-      if (w == null) sfx.draw();
+    laterTurn(500, () => {
+      if (result.raid) result.raid.win ? sfx.win() : sfx.lose();
+      else if (w == null) sfx.draw();
       else if (game.players[w].type === 'human') sfx.win();
       else sfx.lose();
     });
-    later(GAME.resultDelayMs, () => {
+    laterTurn(GAME.resultDelayMs, () => {
       result.replay = replay.finish(); // 試合の ふりかえり（結果画面から 見られる）
       result.turns = game.turnCount;
       result.deskName = desk.name;
@@ -1052,6 +1179,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     if (!online) return;
     const ev = evQueue.splice(0);
     const frame = { seq: online.seq, k: frameNo++, view: packView(game.getState()), ev, at: Date.now() };
+    if (raidOnline) Object.assign(frame, { by: online.myIndex, try: drive.try });
     if (!streamCleared) {
       // 自分の番のはじめに、前の人の動きを消してから送る
       streamCleared = true;
@@ -1067,15 +1195,23 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     online.seq += 1;
     frameNo = 0;
     streamCleared = false;
-    online.session.writeState(online.seq, game.exportState());
     lastActivity = performance.now();
+    if (!raidOnline) {
+      online.session.writeState(online.seq, game.exportState());
+      return;
+    }
+    // レイド：2台が 同じ番を 動かした ときは、先に 書いた ほうに そろえる
+    online.session.commitState(online.gid, online.seq, game.exportState()).then(({ ok, cur }) => {
+      if (!ok && !destroyed && cur?.gid === online.gid) applyRemoteState(cur, true);
+    }, () => {}); // 書けなかった（電波が 切れた など）：ほかの 端末が 引きつぐ
   }
 
   // とどいた状態（ほかの人の番が終わった）
-  function applyRemoteState(g) {
-    if (!g || !g.state || g.seq <= online.seq) return;
+  // force … 自分の 計算を すてて、サーバーの 状態に そろえる（レイドだけ）
+  function applyRemoteState(g, force = false) {
+    if (!g || !g.state || (force ? g.seq < online.seq : g.seq <= online.seq)) return;
     // まだ 見せていない コマが あれば、見せ終わってから 入れる（最後に 落ちる ところが 切れないように）
-    if (frameBuf.length && !document.hidden) {
+    if (!force && frameBuf.length && !document.hidden) {
       pendingState = g;
       return;
     }
@@ -1091,28 +1227,37 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     streamCleared = false;
     lastActivity = performance.now();
     endPlacement();
+    if (raidOnline) stopTurn();
     if (game.phase === 'over') {
       showOver(game.result);
       return;
     }
+    if (raidOnline) beginDrive();
     updateHud();
     onTurnStart();
   }
 
   // とどいた動き（ほかの人の番）
   function applyFrame(f) {
-    if (!f || isMyTurn()) return;
+    if (!f) return;
+    if (raidOnline) {
+      if (typeof f.hi === 'number') asleep.delete(f.hi); // 画面に もどってきた 知らせ
+      if (!f.view || (f.seq === online.seq && !acceptDriver(f))) return;
+    }
+    if (isMyTurn()) return;
     // 前の 番の 状態を まだ 入れていない うちに 次の 番の コマが 来たら、先に 入れる
     if (pendingState && f.seq === pendingState.seq) {
       frameBuf = [];
       applyRemoteState(pendingState);
+      if (raidOnline && !acceptDriver(f)) return;
       if (isMyTurn()) return;
     }
     if (f.seq !== online.seq) return;
     lastActivity = performance.now();
     const at = f.at ?? Date.now();
     const off = Date.now() - at;
-    if (clockOff === null || off < clockOff) clockOff = off;    frameBuf.push({ at, view: unpackView(f.view, game.getState()), ev: f.ev || [] });
+    if (clockOff === null || off < clockOff) clockOff = off;
+    frameBuf.push({ at, view: unpackView(f.view, game.getState()), ev: f.ev || [] });
   }
 
   // コマの できごと（音・演出）を 出す
@@ -1121,6 +1266,8 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     remoteAt = fr.at;
     for (const e of fr.ev) {
       const [name, data] = unpackEvent(e);
+      if (name === 'wear') raidSeen = { ...raidSeen, hp: data.hp };
+      if (name === 'bossAct') raidSeen = { ...raidSeen, next: null };
       if (name === 'flick' || name === 'again') cpuAim = null;
       (remoteHandlers[name] || []).forEach((fn) => fn(data));
     }
@@ -1219,7 +1366,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
   }
 
   // ---- オンライン：通信が切れた人・なにもしない人 ----
-  let members = {};
+  let members = online?.members || {};
   let offlineSince = 0;
   function checkTimeouts() {
     if (!online || game.phase === 'over' || overShown || isMyTurn()) return;
@@ -1242,22 +1389,183 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     game.eliminate(cur); // → 'turn' か 'over' が来て、状態がみんなに送られる
   }
 
+  // ---- オンラインの レイド：番を 動かす 係 ----
+  // ・人の番は 本人の 端末。ボスの番と いない 人の番は、つながっている 人の うち いちばん 前（部屋を 作った 人が 先頭）。
+  // ・係は 番の はじめに 決めて、とちゅうで 変えない。動きが 来なくなったら、ほかの 端末が 番の はじめから やり直す（引きつぎ）。
+  // ・2台が 同じ番を 動かして しまったら、引きついだ 回数が 多い ほう（同じなら 前の 人）が 勝ち、もう1台は 見る側に まわる。
+  const goneSince = []; // その人の 通信が 切れた 時間（つながっている 間は 0）。15秒 待つのは 切れた さいしょの 1回だけ
+  const asleep = new Set(); // つながっているのに 端末が 動いていない 人（画面を 閉じて いる など）
+  let turnState = null; // 番の はじめの 状態（引きつぐ とき ここから やり直す）
+  let idleWarned = false;
+
+  // 自分は いつも「いる」
+  const isGone = (i) => {
+    const m = members[online.order[i]];
+    return i !== online.myIndex && (!m || !!m.left || m.online === false);
+  };
+  const isAbsent = (i) =>
+    i !== online.myIndex &&
+    (asleep.has(i) || (isGone(i) && (!!members[online.order[i]]?.left || performance.now() - (goneSince[i] || Infinity) > ONLINE.disconnectSec * 1000)));
+  function noteGone() {
+    online.order.forEach((_, i) => {
+      if (!isGone(i)) goneSince[i] = 0;
+      else goneSince[i] ||= performance.now();
+    });
+  }
+  // 代わりに 動かせる 人（前から。自分は かならず 入る）
+  const helpers = () => online.order.map((_, i) => i).filter((i) => !isGone(i) && (i === online.myIndex || !asleep.has(i)));
+
+  function setDrive(d) {
+    drive = { try: 0, mine: false, auto: false, seen: null, ...d };
+    lockInput();
+  }
+  function lockInput() {
+    input.locked = !drive.mine || drive.auto || game.turnIndex !== online.myIndex;
+  }
+
+  /** 番の はじめ：だれの 端末が 動かすかを 決める */
+  function beginDrive() {
+    turnToken++;
+    raidSeen = null;
+    idleWarned = false;
+    noteGone();
+    const t = game.turnIndex;
+    const human = !game.raid.isBoss(t);
+    const by = human && !isAbsent(t) ? t : helpers()[0];
+    // 動いていない 人を 飛ばして 係に なる ときは、その人が 急に もどってきても 勝てる ように 1回目の 引きつぎ と 同じ 強さに
+    const first = human ? t : online.order.findIndex((_, i) => !isGone(i));
+    setDrive({ by, mine: by === online.myIndex, auto: human && by !== t, try: by !== first && asleep.has(first) ? 1 : 0 });
+    turnState = JSON.stringify(game.exportState());
+    lastActivity = performance.now();
+  }
+
+  /** とちゅうの 動きを ぜんぶ 止める（引っぱり・まど・CPU の ねらい・まだ 送っていない できごと） */
+  function stopTurn() {
+    turnToken++;
+    input.steerDrag = null;
+    endPlacement();
+    closeOverlay();
+    cpuAim = null;
+    cpuSteerTarget = -1;
+    slow = null;
+    prevSnap = null;
+    raidSeen = null;
+    overShown = false;
+    evQueue.length = 0;
+  }
+  /** 番の はじめの 状態に もどす */
+  function rewindTurn() {
+    stopTurn();
+    game.importState(JSON.parse(turnState));
+    clearRemote();
+  }
+  function clearRemote() {
+    remoteView = null;
+    frameBuf = [];
+    clockOff = null;
+    playT = null;
+    remoteAt = 0;
+    raidSeen = null;
+    frameNo = 0;
+    streamCleared = false;
+  }
+
+  /** 引きつぐ：番の はじめから、この端末が 動かす */
+  function takeOver() {
+    const n = Math.max(drive.try, drive.seen?.try ?? 0) + 1;
+    markAsleep(drive.seen?.by ?? drive.by);
+    rewindTurn();
+    const t = game.turnIndex;
+    setDrive({ by: online.myIndex, try: n, mine: true, auto: !game.raid.isBoss(t) });
+    lastActivity = performance.now();
+    updateHud();
+    onTurnStart();
+    sendFrame(); // すぐに 知らせる（ほかの 端末が 重ねて 引きつがない ように）
+  }
+  function markAsleep(i) {
+    if (i >= 0 && !isGone(i)) asleep.add(i);
+  }
+
+  /** とどいた 動きを 見せるか。強い 係の 動きなら 乗りかえる */
+  function acceptDriver(f) {
+    const mine = { try: drive.try, by: online.myIndex };
+    const cur = drive.mine ? mine : drive.seen;
+    const power = (d) => d.try * 10 - d.by;
+    if (f.by === online.myIndex) return false; // 自分が 送った もの
+    if (cur && power(f) < power(cur)) return false;
+    if (cur && f.by === cur.by && f.try === cur.try) return true; // いま 見ている 係の つづき
+    if (f.try > 0 && !drive.seen) markAsleep(drive.by); // 引きつがれた ＝ もとの 係は 動いていない
+    if (drive.mine) {
+      // ほかの 端末が 引きついでいた：自分の 分は すてて 見る側に
+      rewindTurn();
+      setDrive({ by: f.by, seen: { try: f.try, by: f.by } });
+      setHint('');
+      updateHud();
+    } else {
+      if (cur) clearRemote(); // 見ていた 動きを すてて、番の はじめから 見せ直す
+      cpuAim = null;
+      drive.seen = { try: f.try, by: f.by };
+    }
+    asleep.delete(f.by);
+    return true;
+  }
+
+  let wasHidden = online?.seq > 1; // 途中から 入った・画面を 閉じて いた → 「もどってきたよ」を 送る
+
+  function checkRaid() {
+    noteGone();
+    const now = performance.now();
+    const me = online.myIndex;
+    if (!online.session.connected) lastActivity = now; // 自分の 電波が 切れている 間は、ほかの 人の 番を 引きつがない
+    if (document.hidden) {
+      wasHidden = true;
+      return;
+    }
+    if (game.phase === 'over' || overShown || pendingState) return;
+    if (asleep.delete(me) || wasHidden) {
+      wasHidden = false;
+      online.session.pushFrame({ seq: online.seq, hi: me }); // 「もどってきたよ」
+    }
+    const quiet = now - lastActivity;
+    if (drive.mine) {
+      // 自分の 番で 弾かない まま：CPU が 1回だけ 代わりに 弾く
+      if (drive.auto || game.turnIndex !== me || game.phase !== 'aim' || input.drag) return;
+      if (quiet > ONLINE.raidIdleSec * 1000) {
+        stopTurn();
+        drive.auto = true;
+        lockInput();
+        onTurnStart();
+      } else if (quiet > (ONLINE.raidIdleSec - ONLINE.raidIdleWarnSec) * 1000 && !idleWarned) {
+        idleWarned = true;
+        toast(T('あと{0}秒で CPUが 代わりに 弾くよ', ONLINE.raidIdleWarnSec), '#ffd54f', 'warn');
+      }
+      return;
+    }
+    const by = drive.seen?.by ?? drive.by;
+    const own = by === game.turnIndex; // 本人が 弾く 番
+    const wait = own ? (isAbsent(by) ? 0 : ONLINE.raidIdleTakeoverSec) : isGone(by) ? ONLINE.raidStallGoneSec : ONLINE.raidStallSec;
+    const rank = helpers().filter((i) => i !== by).indexOf(me);
+    if (quiet > (wait + rank * ONLINE.raidStallStepSec) * 1000) takeOver();
+  }
+
+  if (raidOnline && game.phase !== 'over') beginDrive();
+
   if (online) {
-    online.session.watchGame(applyRemoteState);
+    online.session.watchGame((g) => applyRemoteState(g));
     online.session.watchFrames(applyFrame);
     online.session.watchStamps(showStamp);
     // 参加者だけ見る（部屋ぜんぶを見ると、トーナメントでは ほかの試合の動きまで とどいてしまう）
     online.session.watchMembers((m) => {
       members = m || {};
     });
-    const iv = setInterval(checkTimeouts, 1000);
+    const iv = setInterval(raidOnline ? checkRaid : checkTimeouts, 1000);
     timers.add(iv);
   }
 
   // ---- ？＝遊び方（試合は 止めない） ----
   $('help').addEventListener('click', () => {
     sfx.tap();
-    openHowTo(root);
+    openHowTo(root, { raid: game.raid?.humans || 0 });
   });
 
   // ---- やめるボタン（まちがえて押さないように2回押し） ----
@@ -1363,7 +1671,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
 
     // CPU のカーブ：ねらった相手のほうへ曲げる
     const cur = game.players[game.turnIndex];
-    if (cur.type === 'cpu' && game.canSteer(game.turnIndex) && cpuSteerTarget >= 0) cpuSteer(game, game.turnIndex, cpuSteerTarget);
+    if ((cur.type === 'cpu' || (raidOnline && isMyTurn() && drive.auto)) && game.canSteer(game.turnIndex) && cpuSteerTarget >= 0) cpuSteer(game, game.turnIndex, cpuSteerTarget);
 
     if (isMyTurn()) {
       // 自分で計算する（オンラインでは、自分の番のときだけ）
@@ -1530,8 +1838,61 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     };
   }
 
+  // ---- レイドの はじめ：1回目は ルールを 3つだけ 読む。2回目からは 名前だけ ----
+  const RAID_KEY = 'keshigomu-guide-raid';
+  function showRaidIntro(done) {
+    let first = true;
+    let closed = false;
+    try {
+      first = !localStorage.getItem(RAID_KEY);
+    } catch {}
+    const steps = [
+      ['fullpower', T('当てると けずれて、小さく 軽くなる')],
+      ['warn', T('みんなの あとは ケシキングの番。赤い ところから にげよう')],
+      ['crown', T('最後は 机から 落とせば 勝ち！')],
+    ];
+    const ov = openOverlay(`
+      <div class="announce raid-intro">
+        <canvas class="raid-boss-pic" width="360" height="250"></canvas>
+        <div class="announce-title">${T('ケシキングが 現れた！')}</div>
+        ${
+          first
+            ? `<ol class="raid-steps">${steps.map(([i, t]) => `<li>${ic(i)}<span>${t}</span></li>`).join('')}</ol>
+               <button class="btn big primary" data-act="ok">${T('たおしに 行く！')}</button>`
+            : ''
+        }
+      </div>`);
+    const cv = ov.querySelector('canvas');
+    drawEraser(cv.getContext('2d'), RAID.eraser, cv.width / 2, cv.height / 2 + 12, -0.08, { scale: 2.9, shadow: false });
+    sfx.warn();
+    // オンラインでは、読みおわるのを みんなが 待たない ように 自動で 閉じる
+    if (!first || raidOnline) {
+      laterTurn(first ? ONLINE.raidIntroMs : 1500, () => {
+        if (closed) return; // もう ボタンで 閉じた
+        closed = true;
+        closeOverlay();
+        done();
+      });
+      if (!first) return;
+    }
+    ov.querySelector('[data-act=ok]').onclick = () => {
+      try {
+        localStorage.setItem(RAID_KEY, '1');
+      } catch {}
+      sfx.tap();
+      closed = true;
+      closeOverlay();
+      done();
+    };
+  }
+
   updateHud();
   const begin = () => {
+    if (game.raid) {
+      if (raidOnline && online.seq > 1) return onTurnStart(); // とちゅうから もどってきた
+      showRaidIntro(() => onTurnStart());
+      return;
+    }
     if (game.turnCount === 1 && game.time === 0 && game.players.length > 1) {
       // ルーレットが止まるまで、左上の「○○のばん」で答えがわからないようにする
       $('turn').textContent = T('だれが 先？');
@@ -1544,8 +1905,10 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
   };
   if (game.phase === 'over') showOver(game.result);
   else if (game.turnCount === 1 && game.time === 0 && needGuide()) {
-    $('turn').textContent = T('だれが 先？');
-    $('turn').style.background = '#888';
+    if (!game.raid) {
+      $('turn').textContent = T('だれが 先？');
+      $('turn').style.background = '#888';
+    }
     showGuide(begin);
   } else begin();
 

@@ -34,6 +34,13 @@ export async function createFirebaseDb(config) {
   });
 
   const disconnectRefs = [];
+  // つながっているか（.info/connected は Firebase が 自分で 書く 値）
+  let connected = false;
+  const presences = new Map(); // path → つながるたびに やること
+  onValue(ref(db, '.info/connected'), (snap) => {
+    connected = snap.val() === true;
+    if (connected) for (const p of presences.values()) p();
+  });
   // Firebase は「undefined（からっぽ）」の値を受けつけないので、送る前に取りのぞく
   const clean = (v) => (v === undefined ? null : JSON.parse(JSON.stringify(v)));
 
@@ -80,7 +87,40 @@ export async function createFirebaseDb(config) {
       od.set(value);
       disconnectRefs.push(od);
     },
+    /**
+     * 「いる・いない」を 書いておく。電波が 切れて つながり直した ときも、もう一度 on を 書く
+     * （切れたときの 予約は 1回 使うと 消えるので、つながるたびに 予約し直す）
+     */
+    presence(path, on, off) {
+      const r = ref(db, path);
+      const od = onDisconnect(r);
+      disconnectRefs.push(od);
+      const mark = () => {
+        od.set(off);
+        set(r, on).catch(() => {});
+      };
+      presences.set(path, mark);
+      if (connected) mark();
+    },
+    isConnected: () => connected,
+    /**
+     * 番が 終わった 状態を 書く。もう だれかが 先へ 進めていたら 書かない（オンラインの レイドで 使う）。
+     * もどり値：{ ok, cur（いま サーバーに ある もの）}
+     */
+    async writeIfNewer(path, value) {
+      const next = clean(value);
+      const res = await runTransaction(
+        ref(db, path),
+        (cur) => {
+          if (cur == null) return null; // まだ 手元に ない か、部屋が もう 待合室に もどった
+          return cur.gid !== next.gid || cur.seq >= next.seq ? undefined : { ...cur, ...next };
+        },
+        { applyLocally: false },
+      );
+      return { ok: res.committed && res.snapshot.exists(), cur: res.snapshot.val() };
+    },
     cancelOnDisconnect() {
+      presences.clear();
       for (const od of disconnectRefs) od.cancel();
       disconnectRefs.length = 0;
     },

@@ -46,6 +46,7 @@ async function openShareImage(root, result, players, info) {
       winner: result.winner,
       deskName: result.deskName,
       turns: result.turns,
+      ...info.image, // レイド：絵と 順位の 見せ方を かえる
     });
   } catch {
     blob = null;

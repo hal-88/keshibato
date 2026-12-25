@@ -19,6 +19,7 @@ const S = 1080;
  *   players  … [{ name, color, eraser }]
  *   ranking  … 順位の じゅんの プレイヤー番号（なければ そのまま）
  *   winner   … 勝った プレイヤー番号（引き分けは null）
+ *   hero / heroAngle / color / notes … レイド用：まん中の 絵・かたむき・見出しの 色・「1位」の かわりに 出す 文字（人ごと）
  *   deskName・turns
  * @returns {Promise<Blob>}
  */
@@ -47,8 +48,11 @@ export async function makeResultImage(d) {
     ctx.stroke();
   }
 
-  const text = (str, x, y, size, color, { align = 'center', weight = 800, stroke = 0 } = {}) => {
+  const text = (str, x, y, size, color, { align = 'center', weight = 800, stroke = 0, max = 0 } = {}) => {
     ctx.font = `${weight} ${size}px ${FONT}`;
+    // はみ出す ときだけ 小さく する
+    const wide = max ? ctx.measureText(str).width : 0;
+    if (wide > max) ctx.font = `${weight} ${Math.floor((size * max) / wide)}px ${FONT}`;
     ctx.textAlign = align;
     ctx.textBaseline = 'middle';
     if (stroke) {
@@ -74,9 +78,9 @@ export async function makeResultImage(d) {
   text(LOGO_B, lx + w1, 78, 66, '#ff6b4a', { align: 'left', stroke: 10 });
 
   // 結果
-  const winColor = d.winner != null ? d.players[d.winner]?.color || '#3b2f22' : '#3b2f22';
-  text(d.headline || '', S / 2, 190, 92, winColor, { stroke: 14 });
-  if (d.winner != null) {
+  const winColor = d.winner != null ? d.players[d.winner]?.color || '#3b2f22' : d.color || '#3b2f22';
+  text(d.headline || '', S / 2, 190, 92, winColor, { stroke: 14, max: S - 120 });
+  if (d.winner != null || d.hero) {
     // 光の 輪
     const g = ctx.createRadialGradient(S / 2, 400, 30, S / 2, 400, 230);
     g.addColorStop(0, 'rgba(255,230,120,0.85)');
@@ -85,8 +89,9 @@ export async function makeResultImage(d) {
     ctx.beginPath();
     ctx.arc(S / 2, 400, 230, 0, Math.PI * 2);
     ctx.fill();
-    eraser(d.players[d.winner].eraser, S / 2, 405, 300);
-    const crown = await loadIcon('crown');
+    if (d.hero) eraser(d.hero, S / 2, 425, 270, d.heroAngle);
+    else eraser(d.players[d.winner].eraser, S / 2, 405, 300);
+    const crown = d.hero ? null : await loadIcon('crown');
     if (crown) ctx.drawImage(crown, S / 2 - 40, 215, 80, 80);
   }
   if (d.sub) text(d.sub, S / 2, 600, 40, '#6d5d49', { stroke: 8 });
@@ -108,11 +113,12 @@ export async function makeResultImage(d) {
     ctx.roundRect?.(x, y, cw, 250, 26);
     ctx.fill();
     ctx.stroke();
-    text(T(`{0}位`, r + 1), x + cw / 2, y + 34, 34, r === 0 && d.winner != null ? '#e0a800' : '#8a7a66');
+    if (d.notes) text(d.notes[pi], x + cw / 2, y + 34, 30, '#7b3fa8', { max: cw - 20 });
+    else text(T(`{0}位`, r + 1), x + cw / 2, y + 34, 34, r === 0 && d.winner != null ? '#e0a800' : '#8a7a66');
     eraser(p.eraser, x + cw / 2, y + 112, Math.min(110, cw * 0.55));
-    text(p.name, x + cw / 2, y + 182, 34, p.color, { stroke: 0 });
+    text(p.name, x + cw / 2, y + 182, 34, p.color, { max: cw - 20 });
     ctx.font = `700 24px ${FONT}`;
-    text(p.eraser.name, x + cw / 2, y + 222, 24, '#6d5d49', { weight: 700 });
+    text(p.eraser.name, x + cw / 2, y + 222, 24, '#6d5d49', { weight: 700, max: cw - 20 });
   });
 
   // 机・ターン・日付・URL

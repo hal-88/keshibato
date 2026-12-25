@@ -19,6 +19,7 @@ export class FlickInput {
     this.placement = null; // { kind, def, playerIndex, onPlace(params) }
     this.preview = null; // 描画用：置く場所のプレビュー
     this.steerDrag = null;
+    this.locked = false; // 操作できない（オンラインの レイドで、CPU が 代わりに 弾いている とき）
 
     this._down = this._down.bind(this);
     this._move = this._move.bind(this);
@@ -67,7 +68,7 @@ export class FlickInput {
 
   _isHumanTurn() {
     const g = this.game;
-    return g.players[g.turnIndex].type === 'human';
+    return !this.locked && g.players[g.turnIndex].type === 'human';
   }
 
   _down(ev) {

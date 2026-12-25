@@ -31,6 +31,13 @@ export function getDb() {
   return dbPromise;
 }
 
+/**
+ * レイドの 部屋か。meta の deskId に 'raid' と 書いて 見分ける
+ * （meta に 新しい 項目を 足すと database.rules.json を 貼り直さないと いけないので、机の 名前の 所を 使う）
+ */
+export const RAID_ROOM = 'raid';
+export const isRaidRoom = (meta) => meta?.deskId === RAID_ROOM;
+
 export const isTestMode = () => !FIREBASE_CONFIG || forceLocal;
 
 /** その部屋に 入れる人数（ランダムマッチは 1対1） */
@@ -52,6 +59,21 @@ export function sortedMembers(room) {
     .map(([uid, m]) => ({ uid, ...m }))
     .filter((m) => !m.left)
     .sort((a, b) => a.joinedAt - b.joinedAt || (a.uid < b.uid ? -1 : 1));
+}
+
+/**
+ * スタートを 押す人（王かんの人）。ふつうは いちばん はじめに 入った人。
+ * レイドは 通信が 切れても 部屋に 残れるので、つながっている 人の 中で いちばん はじめの人
+ */
+export function hostOf(room) {
+  const members = sortedMembers(room);
+  return (isRaidRoom(room?.meta) && members.find((m) => m.online !== false)) || members[0];
+}
+
+/** 試合に 出る人。レイドは 通信が 切れている人を ぬかして はじめる（CPUで うめると ボスだけ 強くなるので） */
+export function playersIn(room) {
+  const members = sortedMembers(room);
+  return isRaidRoom(room?.meta) ? members.filter((m) => m.online !== false) : members;
 }
 
 /** 部屋をつくる。あいことばを返す */
@@ -115,11 +137,14 @@ export class RoomSession {
     return s;
   }
 
-  // 通信が切れたら online: false になるようにしておく
+  // 通信が切れたら online: false に、つながり直したら また true に なるようにしておく
   keepPresence() {
-    const path = P(this.code, `members/${this.uid}/online`);
-    this.db.set(path, true);
-    this.db.onDisconnectSet(path, false);
+    this.db.presence(P(this.code, `members/${this.uid}/online`), true, false);
+  }
+
+  /** この端末が いま つながっているか */
+  get connected() {
+    return this.db.isConnected();
   }
 
   watchRoom(cb) {
@@ -159,6 +184,11 @@ export class RoomSession {
   /** 番が終わったときの状態を書く */
   async writeState(seq, state) {
     await this.db.update(P(this.code, this.prefix + 'game'), { seq, state, at: this.db.now() });
+  }
+
+  /** 番が終わったときの状態を書く（レイド用：先に だれかが 進めていたら 書かない）。{ ok, cur } */
+  commitState(gid, seq, state) {
+    return this.db.writeIfNewer(P(this.code, this.prefix + 'game'), { gid, seq, state, at: this.db.now() });
   }
 
   watchGame(cb) {

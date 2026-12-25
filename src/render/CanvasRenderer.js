@@ -3,7 +3,7 @@
 // 3D にするときは、このファイルの代わりを作れば差し替えられる。
 
 import { drawEraser, roundRectPath, shapePath, drawKira } from './drawEraser.js';
-import { deskSize, eraserExtent } from '../logic/geometry.js';
+import { deskSize, distanceToEdge, eraserExtent } from '../logic/geometry.js';
 import { drawIcon } from '../ui/icons.js';
 import { T, FONT } from '../i18n.js';
 import { getShake } from '../ui/motion.js';
@@ -15,6 +15,11 @@ import { drawBoard, drawTray, drawPuddle, drawSink, drawBooks, drawDict, drawGro
 const POST_ART = { burner: drawBurner, tap: drawGasTap, beaker: drawBeaker, flask: drawFlask, bottle: drawMilkBottle, bottleOpen: (c, res, r, dir) => drawMilkBottle(c, res, r, dir, { fill: 0.42, cap: false }) };
 
 const WORLD_MARGIN = 70; // 机のまわりに見せる床の広さ
+
+/** 絵に わたす ようす。レイドの ボスは「けずれぐあい」も */
+// 机を 180度 回して 見ている人にも、ボスの 顔が 上を 向いて 始まるように（形は 180度 回しても 同じ）
+const artAngle = (e, flip) => (e.boss && flip ? e.angle + Math.PI : e.angle);
+const artState = (e) => (e.boss ? { ...e.trait, worn: e.boss.worn } : e.trait);
 
 /**
  * 空中の 高さ（0〜1）。t は とびはじめ 0 → 着地 1。
@@ -260,7 +265,7 @@ export class CanvasRenderer {
     for (const e of [...state.erasers, ...state.debris]) {
       if (e.alive || e.fallProgress >= 1) continue;
       const p = e.fallProgress;
-      drawEraser(ctx, e.def, e.x, e.y, e.angle, { scale: e.size * (1 - 0.55 * p), alpha: 1 - p, shadow: false, tv: e.trait, solid: this._solid() });
+      drawEraser(ctx, e.def, e.x, e.y, artAngle(e, this.flip), { scale: e.size * (1 - 0.55 * p), alpha: 1 - p, shadow: false, tv: artState(e), solid: this._solid() });
     }
     for (const j of state.junk || []) {
       if (j.alive || j.fallProgress >= 1) continue;
@@ -281,6 +286,7 @@ export class CanvasRenderer {
     if (state.tilt) this._drawTilt(ctx, state, now);
     if (state.blackHole) this._drawBlackHole(ctx, state.blackHole, now);
     if (state.pendingShrink) this._drawShrinkWarning(ctx, state.desk, state.pendingShrink, now);
+    if (state.raid?.warning) this._drawRaidWarning(ctx, state.desk, state.raid.warning, now);
 
     // 自分のばんの消しゴムの下に光る輪（分かれたパカッターは、どっちも弾けるので両方）
     const cur = state.erasers[state.turnIndex];
@@ -336,7 +342,7 @@ export class CanvasRenderer {
       const pl = this._prevLand.get(e.pid) || 0;
       if (land > 0.8 && pl < 0.5) this.addEffect({ type: 'ring', x: e.x, y: e.y, color: 'rgba(160,130,90,0.55)', dur: 420, r: eraserExtent(e.def) * e.size * 0.7, grow: 26 });
       this._prevLand.set(e.pid, land);
-      drawEraser(ctx, e.def, e.x + jx + lift.x, e.y + jy + lift.y, e.angle, { scale: e.size * air * this._popScale(e.pid, now), alpha, tv: e.trait, shadow: !e.trait.clear && !flying, solid: this._solid() });
+      drawEraser(ctx, e.def, e.x + jx + lift.x, e.y + jy + lift.y, artAngle(e, this.flip), { scale: e.size * air * this._popScale(e.pid, now), alpha, tv: artState(e), shadow: !e.trait.clear && !flying, solid: this._solid() });
       if (e.effects.shield) this._drawShield(ctx, e, now);
       if (e.effects.inked) this._drawInk(ctx, e); // ハゴイタンの 墨で ×
       if (e.trait.frozen && alpha > 0.5) this._drawFrozen(ctx, e); // 白の スピナーに こおらされた
@@ -461,6 +467,79 @@ export class CanvasRenderer {
     ctx.strokeStyle = `rgba(200, 20, 20, ${0.5 + 0.5 * blink})`;
     this._deskPath(ctx, next);
     ctx.stroke();
+    ctx.restore();
+  }
+
+  /** レイド：ボスの 次の 技が とどく ところ（赤い しるし） */
+  _drawRaidWarning(ctx, desk, w, now) {
+    const blink = 0.5 + 0.5 * Math.sin(now / 200);
+    const fillColor = `rgba(230, 40, 40, ${0.12 + 0.16 * blink})`;
+    const lineColor = `rgba(200, 20, 20, ${0.45 + 0.4 * blink})`;
+    ctx.save();
+    // 机の 外には かかない
+    this._deskPath(ctx, desk.shape);
+    ctx.clip();
+    ctx.lineWidth = 4;
+    ctx.setLineDash([16, 12]);
+    ctx.strokeStyle = lineColor;
+    ctx.fillStyle = fillColor;
+    if (w.type === 'charge') {
+      if (w.len > 40) {
+        const reach = w.len + w.front;
+        ctx.translate(w.x, w.y);
+        ctx.rotate(Math.atan2(w.uy, w.ux));
+        ctx.beginPath();
+        ctx.rect(0, -w.half, reach, w.half * 2);
+        ctx.fill();
+        ctx.stroke();
+        // すすむ 向きの 矢じり（先へ ながれる）
+        ctx.setLineDash([]);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 12;
+        const step = 90;
+        const a = Math.min(46, w.half * 0.55);
+        for (let x = w.front + ((now / 9) % step); x < reach - 8; x += step) {
+          ctx.globalAlpha = 0.75 * Math.min(1, (x - w.front) / 40, (reach - x) / 40);
+          ctx.beginPath();
+          ctx.moveTo(x - a * 0.6, -a);
+          ctx.lineTo(x, 0);
+          ctx.lineTo(x - a * 0.6, a);
+          ctx.stroke();
+        }
+      }
+    } else if (w.type === 'crumbs') {
+      ctx.beginPath();
+      ctx.arc(w.x, w.y, w.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // 外へ ひろがる 輪
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 0.6 * (1 - ((now / 1100) % 1));
+      ctx.beginPath();
+      ctx.arc(w.x, w.y, w.r * ((now / 1100) % 1), 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (w.type === 'quake') {
+      // ふちから push の 広さの 帯（ルールの _quakeFalls と 同じ はかり方）
+      const safe = [];
+      for (let i = 0; i < 180; i++) {
+        const a = (i / 180) * Math.PI * 2;
+        const u = [Math.cos(a), Math.sin(a)];
+        const d = Math.max(0, distanceToEdge(desk, 0, 0, u[0], u[1]) - w.push);
+        safe.push([u[0] * d, u[1] * d]);
+      }
+      const ring = () => {
+        safe.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+        ctx.closePath();
+      };
+      ctx.beginPath();
+      this._addDeskPath(ctx, desk.shape);
+      ring();
+      ctx.fill('evenodd');
+      ctx.beginPath();
+      ring();
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -1105,6 +1184,31 @@ export class CanvasRenderer {
   }
 
   // 外れたパーツ（ガッタイン）・カバー（ガードン）・ネタ（スシケシ）・から（タマゴン）
+  /** 大きな 消しカス（レイドの ボスが ばらまく）：よじれて まるまった 棒 */
+  _drawCrumb(ctx, { w, h, color }) {
+    const g = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
+    g.addColorStop(0, '#efe9dc');
+    g.addColorStop(0.5, color);
+    g.addColorStop(1, '#8d8578');
+    ctx.beginPath();
+    roundRectPath(ctx, -w / 2, -h / 2, w, h, h / 2);
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.lineWidth = 1.3;
+    ctx.strokeStyle = 'rgba(70,60,50,0.6)';
+    ctx.stroke();
+    ctx.clip();
+    // よじれた すじ（えんぴつの 黒）
+    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = 'rgba(60,56,54,0.42)';
+    ctx.beginPath();
+    for (let x = -w / 2 + 3; x < w / 2 + h; x += 7) {
+      ctx.moveTo(x, -h / 2);
+      ctx.quadraticCurveTo(x - 1, 0, x - h * 0.6, h / 2);
+    }
+    ctx.stroke();
+  }
+
   _drawJunk(ctx, j, scale, alpha) {
     const { w, h } = j;
     ctx.save();
@@ -1115,8 +1219,13 @@ export class CanvasRenderer {
     if (alpha >= 1) {
       ctx.fillStyle = 'rgba(50,30,10,0.22)';
       ctx.beginPath();
-      roundRectPath(ctx, -w / 2 + 2, -h / 2 + 3, w, h, 3);
+      roundRectPath(ctx, -w / 2 + 2, -h / 2 + 3, w, h, j.kind === 'crumb' ? h / 2 : 3);
       ctx.fill();
+    }
+    if (j.kind === 'crumb') {
+      this._drawCrumb(ctx, j);
+      ctx.restore();
+      return;
     }
     ctx.fillStyle = j.color;
     ctx.beginPath();
@@ -1639,6 +1748,7 @@ export class CanvasRenderer {
       const y = p.y - eraserExtent(e.def) * e.size * z * (1 + 0.85 * fh) - 18 + bob - 52 * fh;
       // しるし（アイコン と 短い 文字）
       const marks = [];
+      if (state.raid?.danger.includes(e.playerIndex)) marks.push(['warn']); // ボスの 次の 技が とどく
       if (e.effects.big) marks.push(['big']);
       if (e.effects.mini) marks.push(['mini']);
       if (e.effects.grip) marks.push(['grip']);

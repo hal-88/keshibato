@@ -24,6 +24,7 @@ import {
   clampInside, shrinkShape, pointSegDist,
 } from './geometry.js';
 import { T } from '../i18n.js';
+import { Raid } from './raid.js';
 
 const { Engine, Bodies, Body, Composite, Events, Query, Detector } = Matter;
 const BASE_DT = 1000 / 60;
@@ -43,8 +44,9 @@ export class Game {
    * @param {object} opts
    * @param {object} opts.desk    desks.js の1項目
    * @param {Array}  opts.players [{ name, type: 'human'|'cpu', eraser, color, card }]
+   * @param {boolean} opts.raid  レイド（みんな 対 ボス）。players の いちばん 最後が ボス（raid.js）
    */
-  constructor({ desk, players, firstTurn = 0 }) {
+  constructor({ desk, players, firstTurn = 0, raid = false }) {
     this.desk = { ...desk, shape: { ...desk.shape } }; // サドンデスで形が変わるのでコピー
     this.players = players.map((p, i) => ({
       ...p,
@@ -57,6 +59,7 @@ export class Game {
       positionIterations: 10,
       velocityIterations: 8,
     });
+    this.raid = raid ? new Raid(this) : null;
     this._nextPid = 1; // 消しゴム1つずつの番号（オンラインで同じものを指すため）
     this.erasers = this.players.map((p, i) => {
       const pos = this._startPosition(i, this.players.length);
@@ -95,6 +98,7 @@ export class Game {
     this._stillFrames = 0;
     this._movingMs = 0;
     Events.on(this.engine, 'collisionStart', (ev) => this._onCollision(ev));
+    this.raid?.setup();
   }
 
   // ---- イベント ----
@@ -207,6 +211,7 @@ export class Game {
 
   /** はじめの席。1人目は画面の下（手前）で、そこから時計回り（2人なら 手前と むこう） */
   _startPosition(i, n) {
+    if (this.raid) return this.raid.seat(i);
     const { w, h } = deskSize(this.desk);
     const two = n === 2; // ななめの席・たての広がりは 2人のときだけ（3〜4人だと つまってしまう）
     const a = Math.PI / 2 + (i / n) * Math.PI * 2 + (two ? this.desk.seatTilt ?? 0 : 0) + (this.desk.seatTiltAll ?? 0);
@@ -993,12 +998,17 @@ export class Game {
     return true;
   }
 
+  /** a から 見て b が 相手か（レイドの 味方どうしは 相手では ない） */
+  isFoe(a, b) {
+    return a !== b && !this.raid?.sameTeam(a, b);
+  }
+
   /** i 番目の人が弾くとき、まぶしさ（キラリン）でブレる角度。なければ 0 */
   glareFor(i) {
     let g = 0;
     for (const o of this._allPieces()) {
       const t = traitOf(o);
-      if (o.alive && o.playerIndex !== i && t.id === 'glare') g = Math.max(g, t.spread ?? 0.09);
+      if (o.alive && this.isFoe(o.playerIndex, i) && t.id === 'glare') g = Math.max(g, t.spread ?? 0.09);
     }
     const me = this.erasers[i];
     if (me?.wobbly) g = Math.max(g, traitOf(me).wobble ?? 0.14); // プリン：ゆれて ねらいが ブレる
@@ -1146,7 +1156,7 @@ export class Game {
   /** 相手を1人えらぶカードの、えらべる相手（クロケシのガードは えらべない） */
   opponentsOf(i, cardId = null) {
     return this.erasers
-      .filter((e) => e.alive && e.playerIndex !== i)
+      .filter((e) => e.alive && this.isFoe(e.playerIndex, i))
       .filter((e) => !(cardId && GUARDED_CARDS.includes(cardId) && this._guarded(e, i)))
       .filter((e) => cardId !== 'thief' || (this.players[e.playerIndex].card && !this.players[e.playerIndex].card.used))
       .map((e) => e.playerIndex);
@@ -1574,6 +1584,7 @@ export class Game {
 
   /** とくせいで 決まる 大きさ（ユキダマンの 雪・マトリョの 人形）。ふつうは null */
   _traitSize(e) {
+    if (this.raid?.isBoss(e.playerIndex)) return this.raid.sizeOf(); // レイドの ボス：けずれるほど 小さく 軽く
     const t = traitOf(e);
     if (t.id === 'snowball' && Math.abs(e.snow - 1) >= 0.005) return { sizeScale: e.snow, massScale: e.snow * e.snow };
     if (t.id === 'matryoshka' && e.dolls > 0) {
@@ -1806,6 +1817,7 @@ export class Game {
       this._iceTrail();
       this._updateGhosts();
       this._updateAir();
+      this.raid?.afterStep();
       this._checkFalls();
     }
     this._updateFalls(dt);
@@ -2158,8 +2170,9 @@ export class Game {
       // 当たり方（まん中・はし・回転）で 押す 力と 回り方が きまる（ランダムでは ない）
       const how = this._hitTransfer(a, b, x, y, power);
       if (pa && pb && this.phase === 'moving') this._cardHit(pair, pa, pb);
+      if (pa && pb) this.raid?.onHit(pa, pb, power, how.just, x, y);
       // 弾いた人の 消しゴムが 相手に 当たった（CPU の カーブが「当たった あと」を 知る ため）
-      if (pa && pb && this.phase === 'moving' && pa.playerIndex !== pb.playerIndex && (pa.playerIndex === this.turnIndex || pb.playerIndex === this.turnIndex)) this.turn.hitFoe = true;
+      if (pa && pb && this.phase === 'moving' && this.isFoe(pa.playerIndex, pb.playerIndex) && (pa.playerIndex === this.turnIndex || pb.playerIndex === this.turnIndex)) this.turn.hitFoe = true;
       if (pa) this._traitHit(pa, pb, power, x, y);
       if (pb) this._traitHit(pb, pa, power, x, y);
       this._emit('hit', { x, y, power, pencil: a.label === 'pencil' || b.label === 'pencil', just: how.just, spun: how.spun });
@@ -2581,7 +2594,7 @@ export class Game {
           e.traitMass *= t.afterMass ?? 0.8;
           this._applyMass(e);
           for (const d of t.drops || []) this._junkQueue.push({ from: e, other: o, x, y, ...d, kind: 'part' });
-          const c = drawRandomCard(['okawari', 'roulette', 'thief', 'tameuchi'], this.players.length);
+          const c = drawRandomCard(['okawari', 'roulette', 'thief', 'tameuchi', ...(this.raid ? this.raid.bannedCards : [])], this.players.length);
           const pl = this.players[e.playerIndex];
           if (!pl.card || pl.card.used) pl.card = { def: c, used: false };
           else pl.cardQueue = [...(pl.cardQueue || []), c];
@@ -3016,6 +3029,7 @@ export class Game {
         continue;
       }
       this.fallOrder.push(i);
+      this.raid?.onFall(i);
       this._emit('fall', { playerIndex: i, x: p.x, y: p.y });
     }
     // 外れたパーツ・カバーが机から落ちた（勝ち負けには関係ない）
@@ -3206,6 +3220,7 @@ export class Game {
   }
 
   _checkOver() {
+    if (this.raid) return this._checkRaidOver();
     const alive = this.erasers.filter((e) => e.alive);
     if (alive.length > 1) return false;
     this.phase = 'over';
@@ -3216,6 +3231,27 @@ export class Game {
     this.result = { winner, ranking };
     this._emit('over', this.result);
     return true;
+  }
+
+  /** レイドの 決着：ボスを 落としたら みんなの 勝ち・みんなが 同時に 落ちていたら 負け */
+  _checkRaidOver() {
+    const v = this.raid.verdict();
+    if (!v) return false;
+    this.phase = 'over';
+    this.pendingShrink = null;
+    const { boss, lap, hp, max, damage, falls } = this.raid;
+    // winner … 勝ったら ボスを 落とした 番の 人（ボスが 自分で 落ちた ときは いちばん けずった 人）
+    const best = damage.indexOf(Math.max(...damage.slice(0, boss)));
+    const winner = !v.win ? boss : this.turnIndex === boss ? best : this.turnIndex;
+    const ranking = v.win ? [...damage.keys()].filter((i) => i !== boss).sort((a, b) => damage[b] - damage[a]) : [boss];
+    this.result = { winner, ranking, raid: { win: v.win, lap, hp, max, damage, falls, mvp: best } };
+    this._emit('over', this.result);
+    return true;
+  }
+
+  /** レイドの ボスの 番：予告した 技を 出す（battle.js・sim から 呼ぶ） */
+  bossAct() {
+    return this.raid?.act() ?? false;
   }
 
   // 1回弾き終わったとき
@@ -3322,9 +3358,18 @@ export class Game {
   _advance() {
     const n = this.erasers.length;
     let next = this.turnIndex;
+    if (this.raid?.isBoss(next) && this.turn.flicked) this.raid.endBossTurn();
     for (let guard = 0; guard < n * 3; guard++) {
       next = (next + 1) % n;
-      if (!this.erasers[next].alive) continue;
+      if (!this.erasers[next].alive) {
+        if (!this.raid) continue;
+        // レイド：落ちた人は 1周 休んで もどってくる
+        if (this.raid.comeBack(next) === 'rest') {
+          this.turnCount++;
+          this._emit('raidRest', { playerIndex: next });
+          continue;
+        }
+      }
       // ダイオウケシ：弾いたあとの番は「ためる」お休み
       const nm = this.erasers[next];
       if (traitOf(nm).id === 'charge' && !nm.charged) {
@@ -3358,7 +3403,7 @@ export class Game {
     }
     this._startTurnFor(next);
 
-    const sd = { ...GAME.suddenDeath, ...this.desk.suddenDeath };
+    const sd = { ...GAME.suddenDeath, ...this.desk.suddenDeath, ...this.raid?.suddenDeath };
     if (this.turnCount >= sd.startTurn) {
       this.pendingShrink = shrinkShape(this.desk.shape, sd);
       if (this.pendingShrink) this._emit('shrinkWarn', { first: this.turnCount === sd.startTurn });
@@ -3536,6 +3581,7 @@ export class Game {
       wind: this.wind,
       bamboo: this.bamboo,
       waxZones: this.waxZones,
+      raid: this.raid?.export() ?? null,
     };
   }
 
@@ -3568,11 +3614,12 @@ export class Game {
       p.skipNext = !!sp.skipNext;
     });
 
+    this.raid?.import(st.raid); // ボスの 大きさは 体力で きまるので 駒より 先に
     const erasers = [];
     this.extras = [];
     this.debris = [];
     for (const pk of st.pieces || []) {
-      let def = findEraser(pk.defId);
+      let def = this.raid?.isBoss(pk.pi) ? this.players[pk.pi].eraser : findEraser(pk.defId);
       if (pk.half) def = { ...def, shape: pk.shape, look: { ...def.look, half: true } };
       const e = this._makePiece(def, pk.pi, pk.x, pk.y, pk.angle);
       e.pid = pk.pid;
@@ -3708,11 +3755,12 @@ export class Game {
       alive: e.alive,
       size: e.size,
       isExtra: e.isExtra,
+      ...(this.raid?.isBoss(e.playerIndex) ? { boss: { worn: this.raid.worn } } : null),
       ...src,
       fallProgress: e.fall ? Math.min(1, e.fall.t / GAME.fallAnimMs) : 0,
       effects: {
-        big: e.size > 1,
-        mini: e.size < 1,
+        big: e.size > 1 && !this.raid?.isBoss(e.playerIndex),
+        mini: e.size < 1 && !this.raid?.isBoss(e.playerIndex),
         anchor: e.anchored || e.anchorPending,
         hold: e.hold,
         grip: !!e.grip || e.gripPending,
@@ -3779,6 +3827,7 @@ export class Game {
       turnCount: this.turnCount,
       players: this.players,
       result: this.result,
+      raid: this.raid?.view() ?? null,
       pendingShrink: this.pendingShrink,
       waxZones: this.waxZones,
       curveActive: this.canSteer(this.turnIndex),

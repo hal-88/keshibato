@@ -108,6 +108,7 @@ export const GAME = {
 
   cpu: {
     normal: {
+      dodge: 0.6, // レイド：ボスの 技の 予告に 気づいて 逃げる 確率
       angleErrorDeg: 4, // ねらいのずれ（±度）
       powerError: 0.1, // 強さのずれ（±割合）
       pushMargin: 40, // 相手を机のふちからどれだけ余分に押し出すつもりで弾くか
@@ -119,6 +120,7 @@ export const GAME = {
     },
     // よわい（2026-12-05）：ねらいも 強さも 大きく ずれる・押し出しが 足りない ことも ある・カードを あまり 使わない
     easy: {
+      dodge: 0.25, // レイド：ボスの 技の 予告に 気づいて 逃げる 確率
       angleErrorDeg: 10,
       powerError: 0.25,
       pushMargin: 0,
@@ -130,6 +132,7 @@ export const GAME = {
     },
     // つよい（2026-12-05）：ねらいが ほぼ ずれない＋自分が 落ちにくい 手を えらぶ（safe）
     hard: {
+      dodge: 0.9, // レイド：ボスの 技の 予告に 気づいて 逃げる 確率
       angleErrorDeg: 1.5,
       powerError: 0.04,
       pushMargin: 40,

@@ -1,0 +1,401 @@
+// レイド（みんな 対 ボス1体）の ルール。Game.js から 呼ばれる。描画の ことは 知らない。
+// ふつうの 対戦では game.raid は null。
+//
+// ボスは players の いちばん 最後。erasers[boss] が ボスの 体。
+import Matter from 'matter-js';
+import { PHYSICS } from '../config/physics.js';
+import { RAID } from '../config/raid.js';
+import { deskSize, distanceToEdge, edgeClearance } from './geometry.js';
+
+const { Body } = Matter;
+const lerp = (a, b, t) => a + (b - a) * t;
+
+/** 速さ v で すべりだした ときに 進む きょり */
+function slideDist(v, fa, decel) {
+  let d = 0;
+  while (v > 0.01) {
+    v = Math.max(0, v - decel) * (1 - fa);
+    d += v;
+  }
+  return d;
+}
+/** dist だけ すべって 止まる ための 速さ */
+function speedFor(dist, fa, decel) {
+  let lo = 0;
+  let hi = 80;
+  for (let i = 0; i < 26; i++) {
+    const m = (lo + hi) / 2;
+    if (slideDist(m, fa, decel) >= dist) hi = m;
+    else lo = m;
+  }
+  return hi;
+}
+
+export class Raid {
+  constructor(game) {
+    this.game = game;
+    this.boss = game.players.length - 1; // ボスの 番号
+    this.humans = this.boss; // 人（と CPU の 仲間）の 数
+    this.max = RAID.hp[this.humans] ?? RAID.hp[4];
+    this.hp = this.max;
+    this.lap = 1; // 何周目か（ボスが 動いたら 次の 周）
+    this.next = null; // 予告中の 技 { type, x, y }（体当たりは 向き）
+    this.last = null; // 1つ前の 技
+    this.down = game.players.map(() => 0); // 落ちた人が あと何回 休むか
+    this.retries = this.humans === 1 ? RAID.soloRetries : 0;
+    this.damage = game.players.map(() => 0); // けずった 量（だれの 番に けずれたか）
+    this.falls = game.players.map(() => 0);
+    this._pending = 0; // このコマで けずれる 量（物理の あとで 体に 反映する）
+    this._pendingAt = null;
+    this._hitAt = new Map(); // 同じ 消しゴムが つづけて 当たった ときの まびき
+  }
+
+  /** 体が できた あと：ボスを 大きくして、はじめの 予告を 決める */
+  setup() {
+    this.body();
+    this.next = this._pick(['charge']);
+  }
+
+  /** ぜんぶ けずれたら 1、元気なら 0 */
+  get worn() {
+    return 1 - this.hp / this.max;
+  }
+  isBoss(i) {
+    return i === this.boss;
+  }
+  sameTeam(a, b) {
+    return this.isBoss(a) === this.isBoss(b);
+  }
+  get bossPiece() {
+    return this.game.erasers[this.boss];
+  }
+
+  // ---- 席 ----
+  seat(i) {
+    if (this.isBoss(i)) return { x: 0, y: 0, a: -Math.PI / 2 };
+    const S = RAID.seat;
+    const { w, h } = deskSize(this.game.desk);
+    const a = ((S.angles[this.humans]?.[i] ?? 90) * Math.PI) / 180;
+    return { x: Math.cos(a) * w * S.w, y: Math.sin(a) * h * S.h, a };
+  }
+
+  // ---- けずれる ----
+  /** ボスの 大きさと 重さ（Game._traitSize から） */
+  sizeOf() {
+    const t = this.worn;
+    // 大きさは まっすぐ、重さは はじめに ぐっと へる（けずるほど 動くのが すぐ わかる）
+    return { sizeScale: lerp(RAID.size.full, RAID.size.worn, t), massScale: RAID.mass.full * Math.pow(RAID.mass.worn / RAID.mass.full, t) };
+  }
+  body() {
+    this.game._refreshSize(this.bossPiece);
+  }
+
+  /** ぶつかった（Game._onCollision から）。人の番に、だれかの 消しゴムが ボスに 強く 当たったら けずれる */
+  onHit(pa, pb, power, just, x, y) {
+    const g = this.game;
+    if (!pa || !pb || (g.phase !== 'moving' && g.phase !== 'settling') || this.isBoss(g.turnIndex)) return;
+    const boss = this.isBoss(pa.playerIndex) ? pa : this.isBoss(pb.playerIndex) ? pb : null;
+    const o = boss === pa ? pb : pa;
+    if (!boss || !boss.alive || this.isBoss(o.playerIndex)) return;
+    const W = RAID.wear;
+    if (power < W.minPower || this.hp <= 0) return;
+    if (g.time - (this._hitAt.get(o.pid) ?? -1e9) < W.sameHitMs) return;
+    this._hitAt.set(o.pid, g.time);
+    const heavy = o.body.isStatic ? 1 : Math.sqrt(o.body.mass / 4.6); // 重い 消しゴムほど よく けずれる
+    this._pending += Math.min(W.maxPerHit, power * heavy * (just ? W.justMul : 1));
+    this._pendingAt = { x, y, just };
+  }
+
+  /** 物理の 1コマの あと：けずれた 分を 体に 反映・押されすぎを おさえる */
+  afterStep() {
+    // 机ゆらし・ばくはつの とちゅうは ふんばる（とばした 消しゴムに 押されて 自分が 落ちない ように）
+    if (this.isBoss(this.game.turnIndex) && this.last !== 'charge' && this.game.phase === 'moving' && this.bossPiece.alive) {
+      Body.setVelocity(this.bossPiece.body, { x: 0, y: 0 });
+      Body.setAngularVelocity(this.bossPiece.body, 0);
+    }
+    const g = this.game;
+    const b = this.bossPiece;
+    if (!b.alive) return;
+    if (this._pending > 0) {
+      const amount = Math.min(this.hp, this._pending);
+      const before = this.hp;
+      this._pending = 0;
+      this.hp = Math.max(0, this.hp - amount);
+      if (this.hp < 0.5) this.hp = 0;
+      this.damage[g.turnIndex] += amount;
+      this.body();
+      g._emit('wear', { ...this._pendingAt, amount, hp: this.hp, max: this.max, broken: before > 0 && this.hp === 0, playerIndex: g.turnIndex });
+    }
+    if (!this.isBoss(g.turnIndex) && this.hp > 0 && !b.body.isStatic) {
+      const cap = lerp(RAID.pushCap.full, RAID.pushCap.worn, this.worn * this.worn);
+      const s = b.body.speed;
+      if (s > cap) Body.setVelocity(b.body, { x: (b.body.velocity.x / s) * cap, y: (b.body.velocity.y / s) * cap });
+    }
+  }
+
+  // ---- 落ちる・もどる・勝ち負け ----
+  onFall(i) {
+    if (this.isBoss(i)) return;
+    this.falls[i]++;
+    this.down[i] = this.humans === 1 ? 0 : RAID.restTurns;
+  }
+
+  aliveHumans() {
+    return this.game.erasers.filter((e) => e.alive && !this.isBoss(e.playerIndex));
+  }
+
+  /** 決着が ついたら { win }、まだなら null */
+  verdict() {
+    if (!this.bossPiece.alive) return { win: true }; // 同時に 落ちても ボスが 落ちたら 勝ち
+    if (this.aliveHumans().length) return null;
+    if (this.retries > 0) return null; // ひとりの とき：あと 何回か もどれる
+    return { win: false };
+  }
+
+  /** 番が 回ってきた i が 落ちている とき。'rest' … 休み／'back' … もどってきた */
+  comeBack(i) {
+    const g = this.game;
+    if (this.down[i] > 0) {
+      this.down[i]--;
+      return 'rest';
+    }
+    if (this.humans === 1) this.retries = Math.max(0, this.retries - 1);
+    const old = g.erasers[i];
+    const s = this.seat(i);
+    const e = g._makePiece(g.players[i].eraser, i, s.x, s.y, s.a + Math.PI / 2);
+    g.erasers[i] = e;
+    // 自分の 席の 近く（あいていなければ ボスから 遠い 席）
+    const seats = Array.from({ length: this.humans }, (_, k) => this.seat(k));
+    const far = (q) => Math.hypot(q.x - this.bossPiece.body.position.x, q.y - this.bossPiece.body.position.y);
+    const need = g.pieceExtent(this.bossPiece) + g.pieceExtent(e) + 60;
+    const base = far(s) >= need ? s : [...seats, { x: -s.x, y: -s.y }].sort((a, b) => far(b) - far(a))[0];
+    const spot = g._freeSpotNear(base.x, base.y, e) || g._randomFreeSpot(e) || base;
+    Body.setPosition(e.body, spot);
+    g.fallOrder = g.fallOrder.filter((k) => k !== i);
+    g._emit('cardFx', { type: 'revive', playerIndex: i, x: spot.x, y: spot.y, fx: old.fall?.x ?? spot.x, fy: old.fall?.y ?? spot.y });
+    return 'back';
+  }
+
+  // ---- ボスの 技 ----
+  /** 次の 技を 決める（only を わたすと その中から） */
+  _pick(only = null) {
+    let list = Object.keys(RAID.moves).filter((k) => !only || only.includes(k));
+    if (!only && this.last && this.last !== 'charge') list = list.filter((k) => k !== this.last); // 机ゆらし・消しカスは つづけない
+    // ふちに 近い ときは、かならず 体当たりで 中へ もどる
+    const at = this.bossPiece.body.position;
+    if (!only && edgeClearance(this.game.desk, at.x, at.y) < RAID.moves.charge.edgeRoom + 10) list = ['charge'];
+    let r = Math.random() * list.reduce((s, k) => s + RAID.moves[k].weight, 0);
+    let type = list[list.length - 1];
+    for (const k of list) {
+      r -= RAID.moves[k].weight;
+      if (r < 0) {
+        type = k;
+        break;
+      }
+    }
+    if (type !== 'charge') return { type };
+    // 体当たり：だれか1人の いる ほうへ。向きは ここで 決めて、もう 変えない
+    const b = this.bossPiece.body.position;
+    const cand = this.aliveHumans().map((e) => e.body.position);
+    if (!cand.length) cand.push(this.seat(0));
+    let best = null;
+    for (const p of cand) {
+      const d = Math.hypot(p.x - b.x, p.y - b.y) || 1;
+      const u = { x: (p.x - b.x) / d, y: (p.y - b.y) / d };
+      const hits = cand.filter((q) => this._inLane(this._lane(u), q.x, q.y, 25)).length;
+      const score = hits + Math.random() * 1.2;
+      if (!best || score > best.score) best = { ...u, score };
+    }
+    return { type, x: best.x, y: best.y };
+  }
+
+  /** 体当たりの 通り道（ボスの 今の 場所から）{ x, y, ux, uy, len, half } */
+  _lane(u) {
+    const M = RAID.moves.charge;
+    const body = this.bossPiece.body;
+    const { x, y } = body.position;
+    const edge = distanceToEdge(this.game.desk, x, y, u.x, u.y);
+    // ふちの 手前で 止まる。ふちに 近すぎて 走れない ときは 行ける ところまで
+    const len = Math.max(0, Math.min(M.maxDist, edge - M.edgeRoom));
+    let half = 0;
+    let front = 0;
+    for (const v of body.vertices) {
+      half = Math.max(half, Math.abs((v.x - x) * -u.y + (v.y - y) * u.x));
+      front = Math.max(front, (v.x - x) * u.x + (v.y - y) * u.y);
+    }
+    return { x, y, ux: u.x, uy: u.y, len, half, front };
+  }
+  _inLane(l, px, py, ext) {
+    const dx = px - l.x;
+    const dy = py - l.y;
+    const along = dx * l.ux + dy * l.uy;
+    return along > -ext && along < l.len + l.front + ext && Math.abs(dx * -l.uy + dy * l.ux) < l.half + ext;
+  }
+
+  /** 机ゆらし・消しカスばくはつの 強さ（人数で かわる） */
+  get force() {
+    return RAID.force[this.humans] ?? 1;
+  }
+
+  /** ばくはつの とどく 半径（ボスの 体の 大きさ ＋ range） */
+  _blastR() {
+    return this.game.pieceExtent(this.bossPiece) + RAID.moves.crumbs.range * this.force;
+  }
+
+  /** 机ゆらしで (x, y) の ものが 落ちるか */
+  _quakeFalls(x, y, push) {
+    const d = Math.hypot(x, y);
+    if (d < 1) return false;
+    return distanceToEdge(this.game.desk, x, y, x / d, y / d) < push;
+  }
+
+  /** 予告の 絵の ための 形（描画・CPU が 使う） */
+  warning() {
+    const n = this.next;
+    if (!n || !this.bossPiece.alive) return null;
+    const M = RAID.moves[n.type];
+    if (n.type === 'charge') return { type: 'charge', ...this._lane(n) };
+    if (n.type === 'crumbs') {
+      const { x, y } = this.bossPiece.body.position;
+      return { type: 'crumbs', x, y, r: this._blastR() };
+    }
+    return { type: 'quake', push: M.push * this.force };
+  }
+
+  /** (x, y) に いると 次の 技に まきこまれるか */
+  inDanger(x, y, ext = 25) {
+    const w = this.warning();
+    if (!w) return false;
+    if (w.type === 'charge') return w.len > 40 && this._inLane(w, x, y, ext);
+    if (w.type === 'crumbs') return Math.hypot(x - w.x, y - w.y) < w.r;
+    return this._quakeFalls(x, y, w.push);
+  }
+
+  /** いま 技の とどく ところに いる 人の 番号 */
+  danger() {
+    if (!this.next || !this.bossPiece.alive) return [];
+    return this.aliveHumans()
+      .filter((e) => this.inDanger(e.body.position.x, e.body.position.y, this.game.pieceExtent(e) * 0.8))
+      .map((e) => e.playerIndex);
+  }
+
+  /** ボスの 番：予告して いた 技を 出す */
+  act() {
+    const g = this.game;
+    if (g.phase !== 'aim' || !this.isBoss(g.turnIndex) || !this.bossPiece.alive) return false;
+    const move = this.next || this._pick();
+    const M = RAID.moves[move.type];
+    const b = this.bossPiece;
+    const at = { ...b.body.position };
+    g.turn.flicked = true;
+    g.turn.flickAt = g.time;
+    const decel = (e) => PHYSICS.kineticDecel * g.desk.frictionScale * (e.grip || 1) * (e.frictionMul || 1);
+    const shove = (e, ux, uy, dist) => {
+      if (e.body.isStatic || dist <= 0) return;
+      const v = speedFor(dist, e.baseFrictionAir, decel(e));
+      Body.setVelocity(e.body, { x: ux * v, y: uy * v });
+    };
+    const targets = g._allPieces().filter((e) => e.alive && !this.isBoss(e.playerIndex));
+    if (move.type === 'charge') {
+      const l = this._lane(move);
+      shove(b, move.x, move.y, l.len);
+    } else if (move.type === 'quake') {
+      for (const e of targets) {
+        const p = e.body.position;
+        const d = Math.hypot(p.x, p.y) || 1;
+        shove(e, p.x / d, p.y / d, M.push * this.force);
+        Body.setAngularVelocity(e.body, (Math.random() - 0.5) * 0.2);
+      }
+    } else {
+      const R = this._blastR();
+      const r0 = g.pieceExtent(b);
+      for (const e of targets) {
+        const p = e.body.position;
+        const d = Math.hypot(p.x - at.x, p.y - at.y) || 1;
+        if (d >= R) continue;
+        const near = 1 - Math.max(0, d - r0) / (R - r0); // 1 … ボスに くっついている
+        shove(e, (p.x - at.x) / d, (p.y - at.y) / d, lerp(M.minPush, M.push, near) * this.force);
+      }
+      this._dropCrumbs(at, M);
+    }
+    this.last = move.type;
+    this.next = null;
+    g._startMotion('moving');
+    g._emit('bossAct', { type: move.type, x: at.x, y: at.y, ux: move.x ?? 0, uy: move.y ?? 0, r: move.type === 'crumbs' ? this._blastR() : 0 });
+    return true;
+  }
+
+  _dropCrumbs(at, M) {
+    const g = this.game;
+    const b = this.bossPiece;
+    const off = Math.random() * Math.PI;
+    for (let k = 0; k < M.count; k++) {
+      const a = off + (k / M.count) * Math.PI * 2;
+      const c = Math.cos(a);
+      const s = Math.sin(a);
+      // 体の すぐ 外から 出す（ボスや 人に めりこまない）
+      const r = g.pieceExtent(b) + 16;
+      const x = at.x + c * r;
+      const y = at.y + s * r;
+      if (edgeClearance(g.desk, x, y) < 12) continue;
+      if (g._allPieces().some((e) => e.alive && e !== b && Math.hypot(e.body.position.x - x, e.body.position.y - y) < g.pieceExtent(e) + 14)) continue;
+      const v = 5 + Math.random() * 5;
+      g._addJunk({ x, y, angle: Math.random() * 3, w: 26 + Math.random() * 12, h: 12 + Math.random() * 5, color: '#cfc6b4', kind: 'crumb', vx: c * v, vy: s * v, av: (Math.random() - 0.5) * 0.3 });
+    }
+    // ふえすぎたら 古い ものから けす
+    const live = g.junk.filter((j) => j.alive && j.kind === 'crumb');
+    for (const j of live.slice(0, Math.max(0, live.length - M.maxJunk))) {
+      Matter.Composite.remove(g.engine.world, j.body);
+      g.junk = g.junk.filter((x) => x !== j);
+    }
+  }
+
+  /** ボスの 番が おわった：次の 周へ。次の 技を 予告する */
+  endBossTurn() {
+    this.lap++;
+    this.next = this._pick();
+    this.game._emit('raidNext', { type: this.next.type });
+  }
+
+  /** レイドでは 出さない カード（試合の とちゅうで カードが ふえる とき） */
+  get bannedCards() {
+    return RAID.bannedCards;
+  }
+
+  /** 長引いた ときに 机が けずれはじめる（Game._advance が 使う） */
+  get suddenDeath() {
+    const { startLap, shrinkPerLap } = RAID.suddenDeath;
+    return { startTurn: (startLap - 1) * (this.humans + 1) + 1, shrinkPerTurn: shrinkPerLap / (this.humans + 1) };
+  }
+
+  // ---- オンライン：みんなの 端末で そろえる ----
+  /** 番の おわりに 送る 分（Game.exportState から）。max・人数・ボスの 番号は players から きまる */
+  export() {
+    return {
+      hp: this.hp, lap: this.lap, next: this.next ? { ...this.next } : null, last: this.last, retries: this.retries,
+      down: [...this.down], damage: [...this.damage], falls: [...this.falls],
+    };
+  }
+  /** とどいた 分を 入れる（Game.importState から。駒を 作る 前に）。null は 送る とちゅうで 消えるので おぎなう */
+  import(st) {
+    const list = (a) => this.game.players.map((_, i) => a?.[i] ?? 0);
+    this.hp = st?.hp ?? this.max;
+    this.lap = st?.lap ?? 1;
+    this.next = st?.next ? { ...st.next } : null;
+    this.last = st?.last ?? null;
+    this.retries = st?.retries ?? 0;
+    this.down = list(st?.down);
+    this.damage = list(st?.damage);
+    this.falls = list(st?.falls);
+    this._pending = 0;
+    this._pendingAt = null;
+    this._hitAt.clear();
+  }
+
+  view() {
+    return {
+      boss: this.boss, hp: this.hp, max: this.max, worn: this.worn, lap: this.lap, next: this.next?.type ?? null,
+      warning: this.warning(), danger: this.danger(), down: this.down, retries: this.retries, damage: this.damage, falls: this.falls,
+    };
+  }
+}

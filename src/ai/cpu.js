@@ -45,7 +45,7 @@ function targetList(game, me, from = null) {
   const my = from || st.erasers[me];
   const list = [];
   for (const t of [...st.erasers, ...st.extras]) {
-    if (!t.alive || t.playerIndex === me) continue;
+    if (!t.alive || !game.isFoe(t.playerIndex, me)) continue;
     const dx = t.x - my.x;
     const dy = t.y - my.y;
     const D = Math.hypot(dx, dy) || 1;
@@ -141,6 +141,40 @@ function pickSafeShot(game, me, cfg) {
 }
 
 /**
+ * レイド：予告された 技に まきこまれる 場所に いたら、安全な 場所へ 逃げる 弾き方（逃げない ときは null）。
+ * 気づくか どうかは cfg.dodge の 確率
+ */
+function raidDodge(game, me, cfg) {
+  const raid = game.raid;
+  if (!raid || raid.isBoss(me)) return null;
+  const my = game.erasers[me].body.position;
+  const ph = game.getEraserPhysics(me);
+  if (!raid.inDanger(my.x, my.y, ph.extent) || Math.random() > (cfg.dodge ?? 0.6)) return null;
+  const decel = PHYSICS.kineticDecel * game.desk.frictionScale * (ph.brake ?? 1);
+  const walls = game.getState().erasers.filter((e) => e.alive && e.playerIndex !== me);
+  let pick = null;
+  for (let k = 0; k < 24; k++) {
+    const a = (k / 24) * Math.PI * 2;
+    const ux = Math.cos(a);
+    const uy = Math.sin(a);
+    for (const st of [0.3, 0.4, 0.5, 0.65, 0.8, 1]) {
+      const d = slide(st * ph.maxSpeed, ph.frictionAir, decel, Infinity).dist;
+      const x = my.x + ux * d;
+      const y = my.y + uy * d;
+      if (game.distanceToEdge(my.x, my.y, ux, uy) < d + 50 || raid.inDanger(x, y, ph.extent + 12)) continue;
+      // とちゅうで だれかに ぶつかる 道は だめ
+      if (walls.some((o) => pointSegDist(o.x, o.y, my.x, my.y, x, y) < ph.extent + eraserExtent(o.def) * o.size)) continue;
+      const cost = d - Math.min(140, game.edgeClearance(x, y)); // 近くて、ふちから はなれた 所
+      if (!pick || cost < pick.cost) pick = { ux, uy, st, cost };
+    }
+  }
+  if (!pick) return null;
+  const ang = Math.atan2(pick.uy, pick.ux) + (rand(cfg.angleErrorDeg) * Math.PI) / 180;
+  const rev = game.isReversed(me) ? -1 : 1;
+  return { dirX: Math.cos(ang) * rev, dirY: Math.sin(ang) * rev, strength: pick.st, spin: 0, target: -1 };
+}
+
+/**
  * カーブ（動いている あいだに 曲げる）の CPU の 曲げ方。動いている あいだ 毎コマ 呼ぶ
  *   カードの カーブ：当たるまでは 向きだけ 相手へ 合わせる（加速は しない）。
  *                    当たった あと・通りすぎた あとは、落ちそうなら ブレーキ（前は 追いかけ続けて 自分が 落ちていた）
@@ -178,6 +212,8 @@ export function cpuSteer(game, me, targetIndex = -1) {
 }
 
 export function planCpuShot(game, me, cfg) {
+  const away = raidDodge(game, me, cfg);
+  if (away) return away;
   let best;
   let strength;
   if (cfg.safe) {
@@ -339,6 +375,8 @@ export function planCpuCard(game, me, cfg) {
   const chance = () => Math.random() < cfg.cardChance;
   const ok = (params) => (game.validatePlacement(def.place, params, me, def).ok ? params : null);
 
+  if (game.raid && def.id === 'quake') return null; // レイド：味方まで ゆらして しまう
+
   switch (def.id) {
     case 'hold':
       return {}; // 使うまで ずっと 残るので、すぐ 使う
@@ -352,7 +390,7 @@ export function planCpuCard(game, me, cfg) {
       // 近くに、ふちぎわの相手がいるときに ふきとばす
       const range = def.params?.range ?? 380;
       const hit = st.erasers.some(
-        (t) => t.alive && t.playerIndex !== me &&
+        (t) => t.alive && game.isFoe(t.playerIndex, me) &&
           Math.hypot(t.x - my.x, t.y - my.y) < range * 0.7 && game.edgeClearance(t.x, t.y) < 130,
       );
       return hit ? {} : null;
@@ -423,7 +461,7 @@ export function planCpuCard(game, me, cfg) {
       // 相手が まんなかの近くにいて、自分は はなれているとき
       const R = def.params?.range ?? 190;
       const meFar = Math.hypot(my.x, my.y) > R + 40;
-      const oppNear = st.erasers.some((t) => t.alive && t.playerIndex !== me && Math.hypot(t.x, t.y) < R * 0.8);
+      const oppNear = st.erasers.some((t) => t.alive && game.isFoe(t.playerIndex, me) && Math.hypot(t.x, t.y) < R * 0.8);
       return meFar && oppNear ? {} : null;
     }
     case 'seating':

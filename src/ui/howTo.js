@@ -2,6 +2,7 @@
 import { T } from '../i18n.js';
 import { ic } from './icons.js';
 import { GAME } from '../config/game.js';
+import { RAID } from '../config/raid.js';
 import { STAT_LABELS } from '../config/erasers.js';
 import { sfx } from '../audio/sfx.js';
 
@@ -38,9 +39,27 @@ export function pullPicsHTML() {
 
 /**
  * 遊び方の まどを 開く（parent＝今の 画面の 上に かさねる）
+ * raid … レイドの 人数（わたすと ボスと たたかう ルールに かえる）
  * onCards … わたすと「カードの 説明を 見る」ボタンを 出す（図鑑の カードへ）
  */
-export function openHowTo(parent, { onCards } = {}) {
+export function openHowTo(parent, { onCards, raid = 0 } = {}) {
+  const goal = raid
+    ? [
+        T(`当てると けずれて、小さく 軽くなる`),
+        T(`みんなの あとは ケシキングの番。赤い ところから にげよう`),
+        T(`最後は 机から 落とせば 勝ち！`),
+        raid === 1
+          ? T(`落ちても {0}回まで もどれる。そのあと 落ちたら 負け`, RAID.soloRetries)
+          : T(`落ちたら 1周 お休みして もどる。全員 落ちたら 負け`),
+      ]
+    : [
+        T(`消しゴムを はじいて、相手を 机から 落とそう`),
+        T(`消しゴムの まん中が 机の 外に 出たら 落ちる。自分で 落ちても 負け`),
+        T(`最後まで 机に 残った 人の 勝ち`),
+      ];
+  const shrink = raid
+    ? T(`{0}周目から 机の ふちが 少しずつ けずれる`, RAID.suddenDeath.startLap)
+    : T(`{0}ターン目から 机の ふちが 少しずつ けずれる`, GAME.suddenDeath.startTurn);
   const ov = document.createElement('div');
   ov.className = 'overlay fixed show';
   ov.innerHTML = `
@@ -48,11 +67,9 @@ export function openHowTo(parent, { onCards } = {}) {
       <div class="pg-title">${T(`{0} 遊び方`, ic('help'))}</div>
       <div class="ht-pics">${pullPicsHTML()}</div>
       <ul class="ht-rules">
-        <li>${T(`消しゴムを はじいて、相手を 机から 落とそう`)}</li>
-        <li>${T(`消しゴムの まん中が 机の 外に 出たら 落ちる。自分で 落ちても 負け`)}</li>
-        <li>${T(`最後まで 机に 残った 人の 勝ち`)}</li>
+        ${goal.map((t) => `<li>${t}</li>`).join('')}
         <li>${T(`強く ひっぱりすぎると 自分も 落ちやすい。強さは ％で 見えるよ`)}</li>
-        <li>${T(`{0}ターン目から 机の ふちが 少しずつ けずれる`, GAME.suddenDeath.startTurn)}</li>
+        <li>${shrink}</li>
         <li>${T(`カードは 1人 1枚。自分の 番に カードを 押すと 説明が 出て、使うか 選べる`)}</li>
         <li>${T(`{0}＝遠くまで とばせる／{1}＝押されにくい／{2}＝よく すべる（止まりにくい）`, `<b>${STAT_LABELS.power}</b>`, `<b>${STAT_LABELS.balance}</b>`, `<b>${STAT_LABELS.speed}</b>`)}</li>
       </ul>

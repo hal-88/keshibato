@@ -22,6 +22,8 @@ import { plain } from './ui/text.js';
 import { countryLine } from './ui/flags.js';
 import { cardHTML } from './ui/cardView.js';
 import { GAME } from './config/game.js';
+import { RAID, withBoss } from './config/raid.js';
+import { raidResultView } from './ui/raidResult.js';
 import { createBattle } from './battle.js';
 import { drawEraser, drawEraserPreview } from './render/drawEraser.js';
 import { flipCardHTML } from './ui/cardView.js';
@@ -48,6 +50,7 @@ const MODES = [
   { id: 'tournament', icon: 'trophy', name: T('トーナメント'), desc: T('CPUと 16人で<br>勝ち抜き戦'), cls: 'om-tour', enabled: true },
   { id: 'local', icon: 'friends', name: T('1台でみんなで'), desc: T('2〜4人で<br>交代で 遊ぶ'), cls: 'om-join', enabled: true },
   { id: 'online', icon: 'globe', name: T('オンライン'), desc: T('友だちや<br>だれかと 対戦'), cls: 'om-random', enabled: true },
+  { id: 'raid', icon: 'crown', name: T('レイドバトル'), desc: T('1〜4人で 力を合わせて 巨大ボスに いどむ'), cls: 'om-raid', enabled: true },
 ];
 
 const app = document.getElementById('app');
@@ -55,6 +58,11 @@ const setup = {
   mode: 'cpu',
   deskId: DESKS[0].id,
   eraserIds: [], // 何番目の人がどの消しゴムを選んだか（次に選ぶときのはじめの選択）
+  // レイド（みんなで ボスを たおす）の 参加者。1台でみんなで とは べつに おぼえる
+  raid: {
+    count: 2,
+    slots: GAME.playerNames.map((name, i) => ({ name, type: i < 2 ? 'human' : 'cpu', level: 'normal' })),
+  },
   local: {
     count: 2,
     slots: GAME.playerNames.map((name, i) => ({ name, type: i < 2 ? 'human' : 'cpu', level: 'normal' })),
@@ -376,7 +384,7 @@ function showModeSelect() {
   el.querySelectorAll('.om-tile:not(.disabled)').forEach((b) => {
     b.onclick = () => {
       setup.mode = b.dataset.id;
-      if (setup.mode === 'local') showPlayerSetup();
+      if (setup.mode === 'local' || setup.mode === 'raid') showPlayerSetup();
       else if (setup.mode === 'online') online.showMenu();
       else if (setup.mode === 'tournament') pickTournamentEraser();
       else showDeskSelect();
@@ -385,13 +393,18 @@ function showModeSelect() {
   el.querySelector('[data-act=back]').onclick = showTitle;
 }
 
-// ---------- 2.5 だれが遊ぶ？（1台でみんなで） ----------
+// ---------- 2.5 だれが遊ぶ？（1台でみんなで・レイド） ----------
 function showPlayerSetup() {
-  const L = setup.local;
+  const isRaid = setup.mode === 'raid';
+  const L = isRaid ? setup.raid : setup.local;
   const counts = [];
-  for (let n = GAME.minPlayers; n <= GAME.maxPlayers; n++) counts.push(n);
+  const [minP, maxP] = isRaid ? [RAID.minPlayers, RAID.maxPlayers] : [GAME.minPlayers, GAME.maxPlayers];
+  for (let n = minP; n <= maxP; n++) counts.push(n);
+  // レイドは 1人でも 遊べる。だれも「人」が いないと 消しゴムを 選ぶ人が いなく なるので 1番目を 人に する
+  if (isRaid && !L.slots.slice(0, L.count).some((s) => s.type === 'human')) L.slots[0].type = 'human';
   const el = screen(
-    `<h2 class="head">${T(`だれが 遊ぶ？`)}</h2>
+    `<h2 class="head">${isRaid ? T(`だれが いどむ？`) : T(`だれが 遊ぶ？`)}</h2>
+     ${isRaid ? `<p class="note">${T('みんなは 味方。力を 合わせて ケシキングを たおそう')}</p>` : ''}
      <div class="count-row">
        <span>${T(`人数`)}</span>
        ${counts.map((n) => `<button class="count-btn ${n === L.count ? 'on' : ''}" data-n="${n}">${T(`{0}人`, n)}</button>`).join('')}
@@ -450,7 +463,11 @@ function showPlayerSetup() {
     };
   });
   el.querySelector('[data-act=back]').onclick = showModeSelect;
-  el.querySelector('[data-act=next]').onclick = showDeskSelect;
+  el.querySelector('[data-act=next]').onclick = () => {
+    if (!isRaid) return showDeskSelect(); // レイドの 机は いつも「巨人の机」
+    if (!L.slots.slice(0, L.count).some((s) => s.type === 'human')) return showPlayerSetup();
+    pickErasers(makePlayers());
+  };
 }
 
 // ---------- 3. 机 ----------
@@ -527,7 +544,8 @@ function makePlayers() {
       { name: 'CPU', type: 'cpu', level: 'normal', color: GAME.playerColors[1] },
     ];
   }
-  return setup.local.slots.slice(0, setup.local.count).map((s, i) => {
+  const L = setup.mode === 'raid' ? setup.raid : setup.local;
+  return L.slots.slice(0, L.count).map((s, i) => {
     const name = s.name.trim().slice(0, GAME.nameMaxLength) || GAME.playerNames[i];
     return {
       name: s.type === 'cpu' ? `${name}(CPU)` : name,
@@ -600,7 +618,7 @@ function pickErasers(players, k = 0) {
   const p = players[i];
   const last = k === humans.length - 1;
   showEraserSelect({
-    title: setup.mode === 'local' ? `<span style="color:${p.color}">${esc(p.name)}</span>${T(`の 消しゴムを 選ぼう`)}` : T('消しゴムを 選ぼう'),
+    title: setup.mode === 'local' || setup.mode === 'raid' ? `<span style="color:${p.color}">${esc(p.name)}</span>${T(`の 消しゴムを 選ぼう`)}` : T('消しゴムを 選ぼう'),
     selectedId: collection.owns(setup.eraserIds[i]) ? setup.eraserIds[i] : collection.ownedErasers()[0].id,
     goLabel: last ? T('これで戦う！') : T('次の人へ →'),
     onPick: (id) => {
@@ -608,7 +626,7 @@ function pickErasers(players, k = 0) {
       p.eraser = findEraser(id);
       pickErasers(players, k + 1);
     },
-    onBack: () => (k === 0 ? showDeskSelect() : pickErasers(players, k - 1)),
+    onBack: () => (k === 0 ? (setup.mode === 'raid' ? showPlayerSetup() : showDeskSelect()) : pickErasers(players, k - 1)),
   });
 }
 
@@ -823,7 +841,7 @@ function miniToast(el, text) {
 
 // ---------- 5. カード配布 ----------
 function showCardDeal(basePlayers) {
-  const players = basePlayers.map((p) => ({ ...p, card: drawRandomCard([], basePlayers.length) }));
+  const players = basePlayers.map((p) => ({ ...p, card: drawRandomCard(setup.mode === 'raid' ? RAID.bannedCards : [], basePlayers.length) }));
   // ひとが はじめて手に入れたカードには NEW をつける（図鑑に入れる前に調べる）
   // CPU のカードは NEW にならず、図鑑にも入らない
   const isNew = players.map((p) => p.type === 'human' && !collection.hasSeenCard(p.card.id));
@@ -920,6 +938,16 @@ function startBattle(players) {
   lastPlayers = players;
   collection.markSeen(players.map((p) => p.eraser.id)); // 図鑑：出会った消しゴム
   const el = screen('', 'battle-screen');
+  if (setup.mode === 'raid') {
+    battle = createBattle(el, {
+      desk: findDesk(RAID.deskId),
+      players: withBoss(players),
+      raid: true,
+      onEnd: showRaidResult,
+      onQuit: showTitle,
+    });
+    return;
+  }
   battle = createBattle(el, {
     desk: findDesk(setup.deskId),
     players,
@@ -1010,7 +1038,7 @@ function showResult(result, players) {
   // CPU 連勝チャレンジ：勝ったら つぎの相手へ、負けたら記録が止まる
   let streakHTML = '';
   let buttons = `
-       <button class="btn big primary" data-act="again">${T(`もう一回`)}</button>
+       <button class="btn big primary" data-act="again">${T(`もう一度`)}</button>
        <button class="btn ghost" data-act="title">${T(`タイトルへ`)}</button>`;
   if (inTour) {
     if (w == null) {
@@ -1085,6 +1113,23 @@ function showResult(result, players) {
   on('change', () => pickErasers(makePlayers()));
   on('title', showTitle);
   on('bracket', () => (tour && champion(tour.br) != null ? showChampion() : showBracket()));
+}
+
+// ---------- レイドの 結果（みんなで 勝つか、みんなで 負けるか） ----------
+function showRaidResult(result, players) {
+  const R = result.raid;
+  const view = raidResultView(result, players, {
+    buttons: `
+         <button class="btn big primary" data-act="again">${R.win ? T('もう一度') : T('もう一度 いどむ')}</button>
+         <button class="btn" data-act="change">${T('消しゴムを変える')}</button>
+         <button class="btn ghost" data-act="title">${T('タイトルへ')}</button>`,
+  });
+  const el = screen(view.html);
+  view.bind(el, whenFonts);
+  if (R.win) confetti(el);
+  el.querySelector('[data-act=again]').onclick = () => showCardDeal(lastPlayers);
+  el.querySelector('[data-act=change]').onclick = () => pickErasers(makePlayers());
+  el.querySelector('[data-act=title]').onclick = showTitle;
 }
 
 // ---------- 🏆 トーナメント（1人で 16人制。CPU 15人と 勝ち抜き戦） ----------
@@ -1794,6 +1839,7 @@ const online = setupOnline({
   showTitle,
   showModeSelect,
   showEraserSelect,
+  confetti,
   // 相手が 来ない ときの CPU戦（CPUと 1対1 と 同じ 入口）
   startCpu: () => {
     setup.mode = 'cpu';

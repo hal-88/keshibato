@@ -6,6 +6,8 @@ import { findEraser, REGULAR_ERASERS } from './config/erasers.js';
 import { drawRandomCard, findCard } from './config/cards.js';
 import { GAME } from './config/game.js';
 import { ONLINE } from './config/online.js';
+import { RAID, withBoss } from './config/raid.js';
+import { raidResultView } from './ui/raidResult.js';
 import { Game } from './logic/Game.js';
 import { createBattle } from './battle.js';
 import { drawEraserPreview } from './render/drawEraser.js';
@@ -16,7 +18,7 @@ import { sfx } from './audio/sfx.js';
 import { resultActionsHTML, bindResultActions } from './replay/replayUI.js';
 import { plain } from './ui/text.js';
 import { rewardsHTML } from './ui/rewardView.js';
-import { RoomSession, createRoom, joinRoom, getDb, isTestMode, sortedMembers, roomCapacity } from './online/room.js';
+import { RoomSession, createRoom, joinRoom, getDb, isTestMode, sortedMembers, roomCapacity, hostOf, playersIn, RAID_ROOM, isRaidRoom } from './online/room.js';
 import { startRandomMatch } from './online/matchQueue.js';
 import { rating, tierOf, ratingLabel } from './progress/rating.js';
 import { makeBracket, bracketSize } from './tournament/bracket.js';
@@ -28,7 +30,7 @@ const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 /**
- * @param ui main.js の部品 { screen, whenFonts, showTitle, showModeSelect, showEraserSelect, setBattle }
+ * @param ui main.js の部品 { screen, whenFonts, showTitle, showModeSelect, showEraserSelect, confetti, setBattle }
  */
 // オンラインの 名前に 入れられない 文字：数字・@・URL の 記号（電話番号・SNS・サイトを 名前に 書いて 連絡先を 知らせない ため）
 const NAME_BLOCK = /[0-9０-９@＠:：/／.．。#＃]/g;
@@ -141,6 +143,7 @@ export function setupOnline(ui) {
                 <button class="om-tile om-create" data-act="create"><span class="om-icon">${ic('house')}</span><b>${T(`部屋を 作る`)}</b><small>${T(`友だちと 2〜4人`)}</small></button>
                 <button class="om-tile om-join" data-act="join"><span class="om-icon">${ic('keys')}</span><b>${T(`合言葉で 入る`)}</b><small>${T(`数字を 入れる`)}</small></button>
                 <button class="om-tile om-tour" data-act="createTour"><span class="om-icon">${ic('trophy')}</span><b>${T(`トーナメント`)}</b><small>${T(`16人まで（CPUも）`)}</small></button>
+                <button class="om-tile om-raid" data-act="createRaid"><span class="om-icon">${ic('crown')}</span><span class="om-text"><b>${T(`レイドの 部屋を 作る`)}</b><small>${T(`2〜4人で 力を合わせて 巨大ボスに いどむ`)}</small></span></button>
               </div>
               <button class="btn ghost" data-act="back">${T(`戻る`)}</button>`}`,
     );
@@ -199,16 +202,18 @@ export function setupOnline(ui) {
       showMenu();
     });
     if (invite) return;
-    el.querySelector('[data-act=create]').onclick = async () => {
+    const makeRoom = async (deskId) => {
       if (!needName()) return;
       try {
         loading(T('部屋を 作っているよ…'));
-        const code = await createRoom({ name: st.name, eraserId: st.eraserId, deskId: st.deskId, wins: collection.tournamentWins() });
+        const code = await createRoom({ name: st.name, eraserId: st.eraserId, deskId, wins: collection.tournamentWins() });
         await openLobby(code);
       } catch (err) {
         showMenu(errorText(err));
       }
     };
+    el.querySelector('[data-act=create]').onclick = () => makeRoom(st.deskId);
+    el.querySelector('[data-act=createRaid]').onclick = () => makeRoom(RAID_ROOM);
     el.querySelector('[data-act=createTour]').onclick = async () => {
       if (!needName()) return;
       try {
@@ -344,18 +349,19 @@ export function setupOnline(ui) {
 
     function renderLobby() {
       const members = sortedMembers(room);
-      const hostUid = members[0]?.uid;
+      const hostUid = hostOf(room)?.uid;
       const amHost = hostUid === session.uid;
       const isTour = room.meta.mode === 'tournament';
+      const isRaid = isRaidRoom(room.meta);
       const cap = roomCapacity(room.meta);
       el.classList.toggle('tour-lobby', isTour);
-      $('title').textContent = isTour ? T('トーナメントの 待合室') : T('待合室');
+      $('title').textContent = isTour ? T('トーナメントの 待合室') : isRaid ? T('レイドの 待合室') : T('待合室');
       $('members').innerHTML = members
         .map(
           (m, i) => `
           <div class="lobby-member ${m.online === false ? 'offline' : ''}" style="--c:${GAME.playerColors[i] || '#999'}">
             <canvas data-id="${esc(m.eraserId)}"></canvas>
-            <div class="lm-name">${i === 0 ? `${ic('crown')} ` : ''}${esc(m.name)}${m.wins ? ` <span class="name-trophy">${ic('trophy')}${m.wins}</span>` : ''}${m.uid === session.uid ? T(' <small>（あなた）</small>') : ''}</div>
+            <div class="lm-name">${m.uid === hostUid ? `${ic('crown')} ` : ''}${esc(m.name)}${m.wins ? ` <span class="name-trophy">${ic('trophy')}${m.wins}</span>` : ''}${m.uid === session.uid ? T(' <small>（あなた）</small>') : ''}</div>
             <div class="lm-eraser">${esc(findEraser(m.eraserId)?.name || '')}</div>
           </div>`,
         )
@@ -370,6 +376,11 @@ export function setupOnline(ui) {
       if (isTour) {
         const size = bracketSize(members.length);
         $('desk').innerHTML = `<b>${T(`{0}人`, members.length)}</b> → <b>${T(`{0}人制`, size)}</b> ${T(`トーナメント（CPU {0}人）`, size - members.length)}<br><small>${T(`机は 試合ごとに ランダム。9人から 16人制になるよ`)}</small>`;
+      } else if (isRaid) {
+        // 机は えらべない（巨人の机）。だれと 戦うかと、人数で かわる 体力を 見せる
+        const n = Math.max(playersIn(room).length, ONLINE.minPlayers);
+        $('desk').innerHTML = `<div class="lobby-boss"><canvas></canvas><div><small>${T(`みんなで いどむ 相手`)}</small><b>${RAID.eraser.name}</b><span>${T(`体力 {0}（{1}人の とき）`, RAID.hp[n], n)}</span></div></div>`;
+        whenFonts(() => drawEraserPreview($('desk').querySelector('canvas'), RAID.eraser, -0.06));
       } else $('desk').innerHTML = amHost
         ? `<small>${T(`机（タップで 変えられる）`)}</small><div class="desk-pick">${DESKS.map(
             (d) => `<button class="desk-pick-btn ${d.id === deskId ? 'on' : ''}" data-id="${d.id}">${d.name}</button>`,
@@ -378,14 +389,17 @@ export function setupOnline(ui) {
       $('desk').querySelectorAll('.desk-pick-btn').forEach((b) => {
         b.onclick = () => session.setDesk(b.dataset.id);
       });
-      const enough = members.length >= ONLINE.minPlayers;
+      const ready = playersIn(room).length;
+      const enough = ready >= ONLINE.minPlayers;
       void cap;
       const startBtn = el.querySelector('[data-act=start]');
       startBtn.classList.toggle('hidden', !amHost);
       startBtn.disabled = !enough || starting;
       $('status').textContent = amHost
         ? enough
-          ? T('みんな そろったら スタートを 押してね')
+          ? ready < members.length
+            ? T('通信が 切れている人は 入らずに 始まるよ')
+            : T('みんな そろったら スタートを 押してね')
           : T('友だちが 入ってくるのを 待ってね')
         : T('王かんの人が スタートを 押すのを 待ってね');
     }
@@ -452,18 +466,22 @@ export function setupOnline(ui) {
 
   /** 対戦を はじめる（部屋を 作った人）：ならび順・カード・最初の状態を 部屋に 書く */
   async function startMatch(session, room) {
-    const members = sortedMembers(room).slice(0, ONLINE.maxPlayers);
+    const raid = isRaidRoom(room.meta);
+    const members = playersIn(room).slice(0, ONLINE.maxPlayers);
     const order = members.map((m) => m.uid);
     const players = members.map((m, i) => ({
       name: m.name,
       type: 'remote',
       eraser: findEraser(m.eraserId) || findEraser('white-standard'),
       color: GAME.playerColors[i],
-      card: drawRandomCard([], members.length),
+      card: drawRandomCard(raid ? RAID.bannedCards : [], members.length),
     }));
     // 先攻は へやを作った人の端末で決めて、みんなに送る（ルーレットは みんな同じ結果になる）
-    const firstTurn = Math.floor(Math.random() * players.length);
-    const game = new Game({ desk: findDesk(room.meta.deskId), players, firstTurn });
+    // レイドは 部屋に 入った 順で、最後に ボス（order に ボスは 入れない。番号は order.length）
+    const firstTurn = raid ? 0 : Math.floor(Math.random() * players.length);
+    const game = raid
+      ? new Game({ desk: findDesk(RAID.deskId), players: withBoss(players), firstTurn, raid })
+      : new Game({ desk: findDesk(room.meta.deskId), players, firstTurn });
     await session.start(order, game.exportState());
   }
 
@@ -616,7 +634,7 @@ export function setupOnline(ui) {
   // ---------- カードをくばる（自分のカードだけ見える） ----------
   function playersFrom(session, room, g) {
     const members = room.members || {};
-    return g.order.map((uid, i) => {
+    const players = g.order.map((uid, i) => {
       const piece = g.state.pieces.find((p) => p.pi === i && !p.extra);
       return {
         // ランダムマッチでは 相手の 名前は 出さない（知らない人なので）
@@ -627,6 +645,7 @@ export function setupOnline(ui) {
         card: findCard(g.state.players[i]?.cardId) || null,
       };
     });
+    return isRaidRoom(room.meta) ? withBoss(players) : players;
   }
 
   /** ランダムマッチの レート：先に「負け」で 計算（rating.begin は 同じ 試合なら 何もしない） */
@@ -646,29 +665,30 @@ export function setupOnline(ui) {
     const players = playersFrom(session, room, g);
     // ランダムマッチ：カードの 画面に 来た ときから「負け」で 計算しておく（ここで やめても 負け。レートから にげられない ように）
     if (session.random) beginRating(session, room, g);
-    collection.markSeen(players.map((p) => p.eraser.id));
+    const raid = isRaidRoom(room.meta);
+    collection.markSeen(players.filter((p) => !p.boss).map((p) => p.eraser.id));
     const mine = players[myIndex];
     const isNew = mine.card && !collection.hasSeenCard(mine.card.id);
     if (mine.card) collection.markCardsSeen([mine.card.id]);
 
     const el = screen(
       `<div class="streak-head">
-         <span class="streak-round">${T(`{0} オンライン 対戦`, ic('globe'))}</span>
+         <span class="streak-round">${raid ? `${ic('crown')} ${T('レイドバトル')}` : T(`{0} オンライン 対戦`, ic('globe'))}</span>
          <div class="vs online-vs">
            ${players
              .map(
                (p, i) => `
-             ${i ? '<div class="vs-mark">VS</div>' : ''}
+             ${raid ? (p.boss ? '<div class="vs-mark">VS</div>' : '') : i ? '<div class="vs-mark">VS</div>' : ''}
              <div class="vs-side">
                <canvas class="vs-eraser small" data-id="${p.eraser.id}"></canvas>
-               <div class="vs-name" style="color:${p.color}"><b style="color:${p.color}">${esc(p.name)}</b><br>${p.eraser.name}</div>
+               <div class="vs-name" style="color:${p.color}"><b style="color:${p.color}">${esc(p.name)}</b>${p.boss ? '' : `<br>${p.eraser.name}`}</div>
              </div>`,
              )
              .join('')}
          </div>
        </div>
        <h2 class="head">${T(`能力カード`)}</h2>
-       <p class="deal-note">${T(`相手のカードは 内緒。使うまで 分からないよ`)}</p>
+       <p class="deal-note">${raid ? T('ボスを けずったり、仲間を 助けたり できるよ') : T(`相手のカードは 内緒。使うまで 分からないよ`)}</p>
        <div class="deal n2">
          <div class="deal-slot">
            <div class="deal-name" style="background:${mine.color}">${T(`あなた`)}</div>
@@ -678,7 +698,7 @@ export function setupOnline(ui) {
        <button class="btn big primary hidden" data-act="go">${T(`戦う！`)}</button>`,
       'deal-screen',
     );
-    whenFonts(() => el.querySelectorAll('.vs-eraser').forEach((c) => drawEraserPreview(c, findEraser(c.dataset.id))));
+    whenFonts(() => el.querySelectorAll('.vs-eraser').forEach((c) => drawEraserPreview(c, c.dataset.id === RAID.eraser.id ? RAID.eraser : findEraser(c.dataset.id))));
     const flip = el.querySelector('.flip');
     const go = el.querySelector('[data-act=go]');
     const open = () => {
@@ -705,13 +725,15 @@ export function setupOnline(ui) {
   function startBattle(session, room, g, myIndex) {
     const players = playersFrom(session, room, g);
     if (session.random) beginRating(session, room, g); // カードの 画面で もう 始めている（同じ 試合は 2回 数えない）
+    const raid = isRaidRoom(room.meta);
     const el = screen('', 'battle-screen');
     ui.setBattle(
       createBattle(el, {
-        desk: findDesk(room.meta.deskId),
+        desk: findDesk(raid ? RAID.deskId : room.meta.deskId),
         players,
+        raid,
         label: `${ic('globe')}`,
-        online: { session, myIndex, order: g.order, seq: g.seq, state: g.state },
+        online: { session, myIndex, order: g.order, seq: g.seq, state: g.state, gid: g.gid, members: room.members },
         onEnd: (result, ps) => showResult(session, result, ps, myIndex),
         onQuit: async () => {
           await session.leave();
@@ -722,7 +744,26 @@ export function setupOnline(ui) {
   }
 
   // ---------- 結果 ----------
+  function showRaidResult(session, result, players, myIndex) {
+    const R = result.raid;
+    const reward = collection.finishMatch({ won: R.win }); // ふつうの オンラインと 同じ：5戦ごとの チケットに 数える
+    const view = raidResultView(result, players, {
+      myIndex,
+      extra: rewardsHTML(reward),
+      buttons: `${T('<button class="btn big primary" data-act="lobby">部屋に 戻る</button>')}
+           <button class="btn ghost" data-act="leave">${T(`出る`)}</button>`,
+    });
+    const el = screen(view.html);
+    view.bind(el, whenFonts);
+    if (R.win) ui.confetti(el);
+    bindRoomButtons(session, el);
+  }
+
   function showResult(session, result, players, myIndex) {
+    if (result.raid) {
+      showRaidResult(session, result, players, myIndex);
+      return;
+    }
     const w = result.winner;
     let headline;
     let cls;
@@ -780,11 +821,15 @@ export function setupOnline(ui) {
       await session.leave();
       showRandomSearch();
     });
+    bindRoomButtons(session, el);
+  }
+
+  /** 結果の 画面の「部屋に 戻る」「出る」 */
+  function bindRoomButtons(session, el) {
     el.querySelector('[data-act=lobby]')?.addEventListener('click', async () => {
       // 👑 の人がもどったら、へやを まちあい室にもどす
       const room = await session.db.get(`rooms/${session.code}`);
-      const members = sortedMembers(room);
-      if (members[0]?.uid === session.uid && room?.meta?.status === 'playing') await session.backToLobby();
+      if (hostOf(room)?.uid === session.uid && room?.meta?.status === 'playing') await session.backToLobby();
       session.keepPresence();
       showLobby(session);
     });

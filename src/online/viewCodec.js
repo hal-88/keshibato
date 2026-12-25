@@ -3,6 +3,7 @@
 
 import { findEraser } from '../config/erasers.js';
 import { findCard } from '../config/cards.js';
+import { RAID } from '../config/raid.js';
 
 const r1 = (v) => Math.round(v * 10) / 10;
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -22,11 +23,12 @@ function packPiece(e) {
     ex: e.isExtra ? 1 : 0,
     ef: e.effects,
     tr: e.trait,
+    ...(e.boss ? { b: r3(e.boss.worn) } : {}), // レイドの ボス：けずれぐあい
   };
 }
 
 function unpackPiece(p) {
-  let def = findEraser(p.d);
+  let def = p.d === RAID.eraser.id ? RAID.eraser : findEraser(p.d);
   if (p.h) def = { ...def, shape: p.h, look: { ...def.look, half: true } };
   return {
     pid: p.pid,
@@ -41,6 +43,7 @@ function unpackPiece(p) {
     isExtra: !!p.ex,
     effects: p.ef || {},
     trait: p.tr || {},
+    boss: p.b == null ? null : { worn: p.b },
   };
 }
 
@@ -59,6 +62,8 @@ export function packView(st) {
     blackout: !!st.blackout,
     blackHole: st.blackHole || null,
     junk: (st.junk || []).map((j) => ({ ...j, x: r1(j.x), y: r1(j.y), angle: r3(j.angle), fallProgress: r3(j.fallProgress) })),
+    // レイド：ボスの 技の 予告（ふりかえりで その時の しるしを 出す）
+    ...(st.raid ? { raid: { warning: st.raid.warning, danger: st.raid.danger } } : {}),
   };
 }
 
@@ -80,6 +85,7 @@ export function unpackView(v, base) {
     blackout: !!v.blackout,
     blackHole: v.blackHole || null,
     curveActive: false,
+    raid: v.raid ? { ...base.raid, danger: [], ...v.raid } : null,
   };
 }
 
