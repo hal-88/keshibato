@@ -3,7 +3,7 @@ import { T } from '../i18n.js';
 import { ic } from './icons.js';
 import { plain } from './text.js';
 import { resultActionsHTML, bindResultActions } from '../replay/replayUI.js';
-import { drawEraserPreview } from '../render/drawEraser.js';
+import { drawEraserPreview } from '../render/eraserPic.js';
 
 const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);

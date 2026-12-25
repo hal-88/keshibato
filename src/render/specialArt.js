@@ -62,6 +62,35 @@ const text = (ctx, str, x, y, size, color, maxW) => {
 };
 const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
 
+/** くるくる 回る もの（ハンドスピナー・こま）の、いまの 角度。止まって いれば null */
+export function whirlAngle(look, tv) {
+  if (!tv) return null;
+  if (look.art === 'koma') return tv.topTired ? null : now() / 60;
+  if (look.art === 'spinner') return tv.spinning === false ? null : now() / (look.spinColor === 'white' ? 160 : 45); // 白は ゆっくり
+  return null;
+}
+/** 回っている しるしの 線（立体の ときは、上の 面に かさねて かく） */
+export function drawWhirl(ctx, def, a) {
+  const r = def.shape.radius;
+  const c = def.look.spinColor;
+  ctx.lineWidth = 2;
+  if (def.look.art === 'koma') {
+    ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.arc(0, 0, r * (0.45 + i * 0.18), a + i, a + i + 0.9);
+      ctx.stroke();
+    }
+    return;
+  }
+  ctx.strokeStyle = c === 'white' ? 'rgba(179,229,252,0.9)' : c === 'gold' ? 'rgba(255,236,130,0.95)' : 'rgba(255,255,255,0.75)';
+  for (let i = 0; i < 2; i++) {
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.08, a * 1.3 + i * Math.PI, a * 1.3 + i * Math.PI + 1.1);
+    ctx.stroke();
+  }
+}
+
 export const SPECIAL_ART = {
   // キラリン：ラメ入り。キラキラが またたく
   glitter(ctx, s, look) {
@@ -1506,16 +1535,7 @@ export const SPECIAL_ART = {
     // 心棒
     circle(ctx, 0, 0, r * 0.12);
     fill(ctx, '#5d4037');
-    if (!(tv && tv.topTired)) {
-      const a = now() / 60;
-      ctx.strokeStyle = 'rgba(255,255,255,0.7)';
-      ctx.lineWidth = 2;
-      for (let i = 0; i < 3; i++) {
-        ctx.beginPath();
-        ctx.arc(0, 0, r * (0.45 + i * 0.18), a + i, a + i + 0.9);
-        ctx.stroke();
-      }
-    }
+    if (!(tv && tv.topTired)) drawWhirl(ctx, { shape: s, look }, tv ? whirlAngle(look, tv) : 0.4);
   },
 
   // ハンドスピナー：3つの 羽根と まん中の 軸。回っている 間は くるくる 回って 見える（色で 能力が ちがう）
@@ -1523,10 +1543,8 @@ export const SPECIAL_ART = {
     const r = s.radius;
     const c = look.spinColor;
     const metal = c === 'silver' || c === 'gold';
-    const spinning = !tv || tv.spinning !== false;
-    // 回っている 見た目（白は ゆっくり）
-    const speed = c === 'white' ? 160 : 45;
-    const a = spinning && tv ? now() / speed : 0;
+    const whirl = whirlAngle(look, tv); // 回っている 見た目
+    const a = whirl || 0;
     ctx.save();
     ctx.rotate(a);
     const lobeR = r * 0.4;
@@ -1573,15 +1591,7 @@ export const SPECIAL_ART = {
     circle(ctx, 0, 0, r * 0.12);
     fill(ctx, look.body);
     // 回っている しるし（まわりの 線）
-    if (spinning && tv) {
-      ctx.strokeStyle = c === 'white' ? 'rgba(179,229,252,0.9)' : c === 'gold' ? 'rgba(255,236,130,0.95)' : 'rgba(255,255,255,0.75)';
-      ctx.lineWidth = 2;
-      for (let i = 0; i < 2; i++) {
-        ctx.beginPath();
-        ctx.arc(0, 0, r * 1.08, a * 1.3 + i * Math.PI, a * 1.3 + i * Math.PI + 1.1);
-        ctx.stroke();
-      }
-    }
+    if (whirl !== null) drawWhirl(ctx, { shape: s, look }, a);
   },
 
   // メンコン：丸めんこ。「武」の字

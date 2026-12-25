@@ -25,7 +25,7 @@ import { GAME } from './config/game.js';
 import { RAID, BOSSES, findBoss, withBoss } from './config/raid.js';
 import { raidResultView, raidPrizeHTML } from './ui/raidResult.js';
 import { createBattle } from './battle.js';
-import { drawEraser, drawEraserPreview } from './render/drawEraser.js';
+import { drawEraserPic, drawEraserPreview } from './render/eraserPic.js';
 import { flipCardHTML } from './ui/cardView.js';
 import { sfx, unlockAudio, isMuted, setMuted, setVolume, resetSound } from './audio/sfx.js';
 import { setupOnline } from './onlineScreens.js';
@@ -349,7 +349,7 @@ function showLoginBonus(el) {
       ov.querySelector('[data-el=trait]').classList.remove('hidden');
       cv.classList.add('pop');
     }
-    drawEraser(ctx, reveal ? def : mystery, w / 2, h / 2, 0, { scale: Math.min(w, h) / 70, tv: { spinning: true } });
+    drawEraserPic(ctx, reveal ? def : mystery, w / 2, h / 2, 0, { scale: Math.min(w, h) / 70, tv: { spinning: true } });
     if (performance.now() - t0 < 30000) requestAnimationFrame(draw);
   };
   whenFonts(() => requestAnimationFrame(draw));
@@ -693,7 +693,7 @@ function statMeters(stats) {
 
 // 図鑑で「まだ持っていない」ものは、黒いシルエットにする
 function drawSilhouette(canvas, def, angle, opt) {
-  drawEraserPreview(canvas, def, angle, opt);
+  drawEraserPreview(canvas, def, angle, { ...opt, flat: true });
   const ctx = canvas.getContext('2d');
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);

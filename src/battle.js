@@ -7,6 +7,7 @@
 
 import { Game } from './logic/Game.js';
 import { CanvasRenderer } from './render/CanvasRenderer.js';
+import { pace } from './render/gl/pace.js';
 import { FlickInput } from './input/FlickInput.js';
 import { planCpuShot, planCpuCard, chooseCpuPiece, cpuSteer } from './ai/cpu.js';
 import { GAME } from './config/game.js';
@@ -19,7 +20,7 @@ import { sfx, isMuted, setMuted } from './audio/sfx.js';
 import { collection } from './progress/collection.js';
 import { packView, unpackView, packEvent, unpackEvent } from './online/viewCodec.js';
 import { createReplayRecorder } from './replay/replay.js';
-import { drawEraser } from './render/drawEraser.js';
+import { drawEraserPic } from './render/eraserPic.js';
 import { eraserExtent } from './logic/geometry.js';
 import { T } from './i18n.js';
 import { openHowTo, pullPicsHTML } from './ui/howTo.js';
@@ -255,7 +256,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
       const ctx = cv.getContext('2d');
       const k = Math.min(1.4, 24 / (eraserExtent(def) || 20));
       ctx.clearRect(0, 0, cv.width, cv.height);
-      drawEraser(ctx, def, cv.width / 2, cv.height / 2, -0.15, { scale: k, shadow: false });
+      drawEraserPic(ctx, def, cv.width / 2, cv.height / 2, -0.15, { scale: k, shadow: false });
     });
   }
   $('ebar').addEventListener('click', (ev) => {
@@ -1771,6 +1772,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
       };
     }
     if (seat) st.seatMoved = seat.chosen.map((c) => c.pid); // 元の場所は うすくする
+    pace.tick(now); // コマが おそい 端末では 消しゴムの 立体を 軽く する
     renderer.draw(st, input.aim || cpuAim, now, preview, input.targeting?.candidates);
     replay.frame(now, st, input.aim || cpuAim, renderer.cam, renderer.flip);
     raf = requestAnimationFrame(frame);
@@ -1911,7 +1913,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     ];
     const ov = openOverlay(`
       <div class="announce raid-intro" style="--boss:${boss.color}">
-        <canvas class="raid-boss-pic" width="360" height="250"></canvas>
+        <canvas class="raid-boss-pic" width="540" height="375"></canvas>
         <div class="announce-title">${T('{0}が 現れた！', boss.eraser.name)}</div>
         <p class="raid-intro-note">${boss.intro}</p>
         ${
@@ -1922,7 +1924,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
         }
       </div>`);
     const cv = ov.querySelector('canvas');
-    drawEraser(cv.getContext('2d'), boss.eraser, cv.width / 2, cv.height / 2 + 12, -0.08, { scale: 2.9, shadow: false });
+    drawEraserPic(cv.getContext('2d'), boss.eraser, cv.width / 2, cv.height / 2 + 18, -0.08, { scale: 4.35, shadow: false });
     sfx.warn();
     // オンラインでは、読みおわるのを みんなが 待たない ように 自動で 閉じる
     if (!first || raidOnline) {

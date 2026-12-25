@@ -7,7 +7,7 @@ import { drawRandomCard, findCard } from './config/cards.js';
 import { GAME } from './config/game.js';
 import { Game } from './logic/Game.js';
 import { createBattle } from './battle.js';
-import { drawEraserPreview } from './render/drawEraser.js';
+import { drawEraserPreview } from './render/eraserPic.js';
 import { flipCardHTML } from './ui/cardView.js';
 import { collection } from './progress/collection.js';
 import { sfx } from './audio/sfx.js';

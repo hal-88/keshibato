@@ -10,7 +10,7 @@ import { RAID, BOSSES, findBoss, withBoss } from './config/raid.js';
 import { raidResultView, raidPrizeHTML } from './ui/raidResult.js';
 import { Game } from './logic/Game.js';
 import { createBattle } from './battle.js';
-import { drawEraserPreview } from './render/drawEraser.js';
+import { drawEraserPreview } from './render/eraserPic.js';
 import { ic } from './ui/icons.js';
 import { flipCardHTML } from './ui/cardView.js';
 import { collection } from './progress/collection.js';

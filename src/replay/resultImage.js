@@ -1,7 +1,7 @@
 // 対戦結果の シェア画像（1080×1080。SNS で 見やすい 正方形）。
 // 勝った 消しゴムを 大きく、みんなの 順位と 消しゴム、机・ターン数・日付、ロゴを のせる。
 
-import { drawEraser } from '../render/drawEraser.js';
+import { drawEraserPic } from '../render/eraserPic.js';
 import { eraserExtent } from '../logic/geometry.js';
 import { loadIcon } from '../ui/icons.js';
 import { T, LOGO, FONT, isJa } from '../i18n.js';
@@ -66,7 +66,7 @@ export async function makeResultImage(d) {
   };
   const eraser = (def, x, y, size, angle = -0.15) => {
     const k = size / (eraserExtent(def) * 2 || 40);
-    drawEraser(ctx, def, x, y, angle, { scale: k, shadow: true });
+    drawEraserPic(ctx, def, x, y, angle, { scale: k, shadow: true });
   };
 
   // ロゴ
@@ -90,7 +90,7 @@ export async function makeResultImage(d) {
     ctx.arc(S / 2, 400, 230, 0, Math.PI * 2);
     ctx.fill();
     if (d.hero) eraser(d.hero, S / 2, 425, 270, d.heroAngle);
-    else eraser(d.players[d.winner].eraser, S / 2, 405, 300);
+    else eraser(d.players[d.winner].eraser, S / 2, 420, 262);
     const crown = d.hero ? null : await loadIcon('crown');
     if (crown) ctx.drawImage(crown, S / 2 - 40, 215, 80, 80);
   }
@@ -115,7 +115,7 @@ export async function makeResultImage(d) {
     ctx.stroke();
     if (d.notes) text(d.notes[pi], x + cw / 2, y + 34, 30, '#7b3fa8', { max: cw - 20 });
     else text(T(`{0}位`, r + 1), x + cw / 2, y + 34, 34, r === 0 && d.winner != null ? '#e0a800' : '#8a7a66');
-    eraser(p.eraser, x + cw / 2, y + 112, Math.min(110, cw * 0.55));
+    eraser(p.eraser, x + cw / 2, y + 107, Math.min(82, cw * 0.43));
     text(p.name, x + cw / 2, y + 182, 34, p.color, { max: cw - 20 });
     ctx.font = `700 24px ${FONT}`;
     text(p.eraser.name, x + cw / 2, y + 222, 24, '#6d5d49', { weight: 700, max: cw - 20 });

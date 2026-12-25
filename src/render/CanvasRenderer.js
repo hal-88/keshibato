@@ -9,6 +9,8 @@ import { T, FONT } from '../i18n.js';
 import { getShake } from '../ui/motion.js';
 import { GAME } from '../config/game.js';
 import { DeskArt, FloorArt } from './deskArt.js';
+import { EraserLayer, deskEnv, drawSpinMarks } from './gl/eraserRelief.js';
+import { pace } from './gl/pace.js';
 import { drawBoard, drawTray, drawPuddle, drawNeba, drawChalk, drawSink, drawBooks, drawDict, drawGroove, drawBurner, drawMilkBottle, drawGasTap, drawBeaker, drawFlask, drawKnife } from './stageArt.js';
 
 // 立って いる 置物の 絵（stageArt.js）
@@ -60,6 +62,7 @@ export class CanvasRenderer {
     this.effects = [];
     this.deskArt = new DeskArt(); // 机の 絵（1回 かいて おぼえておく）
     this.floorArt = new FloorArt(); // 床の もよう
+    this.layer = new EraserLayer(); // 消しゴムの 立体（WebGL。使えない 端末では 2D の まま）
     this._sprites = new Map(); // 動かない ものの 絵（まな板・流し・本 など）
     this._prevLand = new Map(); // 着地の ほこりを 1回だけ 出す
     this._floatFx = new Map(); // ふわっと 浮く ときの 風の 輪を 出した 時間
@@ -254,9 +257,18 @@ export class CanvasRenderer {
     ctx.scale(z, z);
     ctx.translate(-this.cam.x, -this.cam.y);
 
+    this.layer.quality = pace.quality; // 重い 端末では あらく なる（はかるのは battle.js）
+    // 立体の 消しゴムは、この コマの ぶんを さきに まとめて 描いて おく（あとで 1つずつ はる）
+    const poses = this._poseThings(ctx, state, now, placement);
+    this.poses = poses;
+
     // 落ちていくものは机より下にあるので、机より先に描く（机のふちに隠れる）
     for (const pc of state.pencils) {
       if (pc.alive) continue;
+      if (poses) {
+        this.layer.stamp(ctx, poses.get(pc)?.job.body, 1 - pc.fallProgress);
+        continue;
+      }
       ctx.save();
       ctx.globalAlpha = 1 - pc.fallProgress;
       this._drawPencil(ctx, pc.x, pc.y, pc.angle, pc.length, pc.width, 1 - 0.4 * pc.fallProgress, pc.look, pc.color);
@@ -265,10 +277,19 @@ export class CanvasRenderer {
     for (const e of [...state.erasers, ...state.debris]) {
       if (e.alive || e.fallProgress >= 1) continue;
       const p = e.fallProgress;
+      const fall = poses?.get(e);
+      if (fall) {
+        this.layer.stamp(ctx, fall.job.body, 1 - p);
+        continue;
+      }
       drawEraser(ctx, e.def, e.x, e.y, artAngle(e, this.flip), { scale: e.size * (1 - 0.55 * p), alpha: 1 - p, shadow: false, tv: artState(e), solid: this._solid() });
     }
     for (const j of state.junk || []) {
       if (j.alive || j.fallProgress >= 1) continue;
+      if (poses) {
+        this.layer.stamp(ctx, poses.get(j)?.job.body, 1 - j.fallProgress);
+        continue;
+      }
       this._drawJunk(ctx, j, 1 - 0.55 * j.fallProgress, 1 - j.fallProgress);
     }
 
@@ -305,35 +326,32 @@ export class CanvasRenderer {
       ctx.restore();
     }
 
-    for (const pc of state.pencils) {
-      if (pc.alive) this._drawPencil(ctx, pc.x, pc.y, pc.angle, pc.length, pc.width, 1, pc.look, pc.color);
+    if (!poses) {
+      for (const pc of state.pencils) {
+        if (pc.alive) this._drawPencil(ctx, pc.x, pc.y, pc.angle, pc.length, pc.width, 1, pc.look, pc.color);
+      }
+      for (const j of state.junk || []) if (j.alive) this._drawJunk(ctx, j, 1, 1);
     }
-    for (const j of state.junk || []) if (j.alive) this._drawJunk(ctx, j, 1, 1);
 
-    // 空中の 消しゴムは 最後に かく（飛びこえている 相手の 上に 見える ように）
-    const inAir = (e) => (e.effects.flying ?? e.effects.airborne ? 1 : 0);
-    for (const e of [...state.erasers, ...state.extras].sort((p, q) => inAir(p) - inAir(q))) {
-      if (!e.alive) continue;
+    // 立体の ものの かげ：みんなの ぶんを さきに（ほかの 消しゴムの 上に のらない ように）。机の 外には おちない
+    if (poses) {
+      ctx.save();
+      this._deskPath(ctx, state.desk.shape);
+      ctx.clip();
+      for (const q of poses.values()) if (q.job.shade) this.layer.stamp(ctx, q.job.shade, q.shadeAlpha);
+      ctx.restore();
+    }
+
+    for (const e of poses ? this._order : this._drawOrder(state)) {
+      if (!e.effects) {
+        this.layer.stamp(ctx, poses.get(e).job.body); // 鉛筆・定規・ブロック・外れた パーツ
+        continue;
+      }
       if (e.effects.anchor) this._drawAnchorShadow(ctx, e);
-      // ブルブル：いつも少しふるえている
-      const jx = e.trait.vibrating ? Math.sin(now / 23 + e.playerIndex) * 0.9 : 0;
-      const jy = e.trait.vibrating ? Math.cos(now / 29 + e.playerIndex) * 0.9 : 0;
-      // クリアン：すけすけのときは 完全に見えない／イロカワール：机の色に とけこむ／とうめい（カード）
       if (this._hidden(e)) continue;
-      let alpha = e.trait.clear ? e.trait.clearAlpha : 1;
-      if (e.effects.invisible) alpha = Math.min(alpha, 0.4);
-      if (state.seatMoved?.includes(e.pid)) alpha = Math.min(alpha, 0.25); // せきがえで 場所を決めたもの
-      // ジャンプ中：空中なので 大きく見えて、かげが はなれる
-      // 空中：すっと 高く 上がって、ゆっくり ふわっと おりてくる（高さで 大きく 見えて、かげが はなれる）
-      const flying = e.effects.flying ?? e.effects.airborne; // 古い 記録（ふりかえり）にも 合わせる
-      const h = flying ? airHeight(e.effects.airT ?? 0.5) : 0;
-      const land = e.effects.landing || 0; // 着地 した ばかり：少し つぶれて もどる
-      // ふわっと 浮く（トンボン・ケリハネ）：もっと 高く 上がって、ゆらゆら する。下に 風の 輪
-      const floaty = flying && !!e.effects.floaty;
-      const air = (1 + (floaty ? 0.85 : 0.7) * h) * (1 - 0.08 * Math.sin(Math.PI * land));
-      // 画面の 上の ほうへ 浮く（机が 回っていても 画面で 上）
-      const lift = this.screenDeltaToWorld(floaty ? Math.sin(now / 210 + e.playerIndex) * 3 * h : 0, floaty ? -52 * h + Math.sin(now / 150 + e.playerIndex) * 4 * h : -26 * h);
-      if (flying) this._drawAirShadow(ctx, e, floaty ? Math.min(1.6, h * 1.6) : h);
+      const q = poses?.get(e) || this._pose(e, state, now);
+      const { jx, jy, alpha, flying, floaty, h, air, land } = q;
+      if (flying && !q.job) this._drawAirShadow(ctx, e, floaty ? Math.min(1.6, h * 1.6) : h);
       if (floaty && h > 0.12 && now - (this._floatFx.get(e.pid) || 0) > 170) {
         this._floatFx.set(e.pid, now);
         this.addEffect({ type: 'ring', x: e.x, y: e.y, color: 'rgba(255,255,255,0.7)', dur: 520, r: eraserExtent(e.def) * e.size * 0.35, grow: 30 });
@@ -342,14 +360,21 @@ export class CanvasRenderer {
       const pl = this._prevLand.get(e.pid) || 0;
       if (land > 0.8 && pl < 0.5) this.addEffect({ type: 'ring', x: e.x, y: e.y, color: 'rgba(160,130,90,0.55)', dur: 420, r: eraserExtent(e.def) * e.size * 0.7, grow: 26 });
       this._prevLand.set(e.pid, land);
-      drawEraser(ctx, e.def, e.x + jx + lift.x, e.y + jy + lift.y, artAngle(e, this.flip) + (e.boss ? this._bossTurn(now) : 0), { scale: e.size * air * this._popScale(e.pid, now), alpha, tv: artState(e), shadow: !e.trait.clear && !flying, solid: this._solid() });
+      // 上の 面の ずれ（重ねて かく ものは、机の 上では なく 消しゴムの 上に のる）
+      const lift = q.job ? q.job.top : q.lift;
+      if (q.job) this.layer.stamp(ctx, q.job.body, alpha);
+      else drawEraser(ctx, e.def, e.x + jx + lift.x, e.y + jy + lift.y, q.angle, { scale: q.scale * air, alpha, tv: q.tv, shadow: !e.trait.clear && !flying, solid: this._solid() });
       if (e.effects.shield) this._drawShield(ctx, e, now);
+      ctx.save();
+      if (q.job) ctx.translate(lift.x, lift.y);
+      if (q.job) drawSpinMarks(ctx, e.def, q.job, e.x + jx, e.y + jy, q.scale * air, alpha); // ハンドスピナー・こま
       if (e.effects.inked) this._drawInk(ctx, e); // ハゴイタンの 墨で ×
       if (e.trait.frozen && alpha > 0.5) this._drawFrozen(ctx, e); // 白の スピナーに こおらされた
-      if (Math.abs(e.effects.spin || 0) > 0.05 && alpha > 0.5) this._drawSpin(ctx, e, e.effects.spin, now, lift); // くるくる 回っている
+      if (Math.abs(e.effects.spin || 0) > 0.05 && alpha > 0.5) this._drawSpin(ctx, e, e.effects.spin, now, q.job ? undefined : lift); // くるくる 回っている
       if (e.trait.clear && e.trait.camo) this._drawCamo(ctx, e, state.desk);
       // キラ（ガチャで 2回出た）は にじ色に 光る（見た目だけ）
       if (state.players[e.playerIndex]?.kira && alpha > 0.5) drawKira(ctx, e.def, e.x + jx, e.y + jy, e.angle, e.size * air, now);
+      ctx.restore();
       // 分かれたかけらには、持ち主の色の輪
       if (e.isExtra) this._drawPieceRing(ctx, e, state.players[e.playerIndex].color);
       if (e.effects.hold) this._drawHoldRing(ctx, e, now);
@@ -369,11 +394,136 @@ export class CanvasRenderer {
     if (aim) this._drawGauge(ctx, aim, state);
   }
 
+  /**
+   * 机の 上の ものを かく 順：画面の 奥から 手前へ。空中は 最後（飛びこえている 相手の 上に 見える ように）
+   * things＝鉛筆や 外れた パーツも まぜる。長い ものは まん中の 位置だけでは 決められないので、横に 重なる ところの 前後で くらべる
+   */
+  _drawOrder(state, things = false) {
+    const { rot } = this.view;
+    const sn = Math.sin(rot);
+    const cs = Math.cos(rot);
+    const air = [];
+    const list = [];
+    // l＝長い 向きの 半分から 太さを ひいた もの、r＝太さの 半分
+    const put = (e, angle, l, r) => {
+      const ax = Math.cos(angle + rot) * l;
+      const o = { e, x: e.x * cs - e.y * sn, y: e.x * sn + e.y * cs, ax, ay: Math.sin(angle + rot) * l, w: Math.abs(ax) + r, after: [], n: 0 };
+      (e.effects && (e.effects.flying ?? e.effects.airborne) ? air : list).push(o);
+    };
+    for (const e of [...state.erasers, ...state.extras]) {
+      if (!e.alive) continue;
+      const sh = e.def.shape;
+      if (sh.type === 'rect') {
+        const tall = sh.h > sh.w;
+        const r = (Math.min(sh.w, sh.h) / 2) * e.size;
+        put(e, e.angle + (tall ? Math.PI / 2 : 0), (Math.max(sh.w, sh.h) / 2) * e.size - r, r);
+      } else put(e, 0, 0, sh.radius * e.size);
+    }
+    if (things) {
+      for (const p of state.pencils) if (p.alive) put(p, p.angle, (p.length - p.width) / 2, p.width / 2);
+      for (const j of state.junk || []) if (j.alive) put(j, j.angle + (j.h > j.w ? Math.PI / 2 : 0), Math.abs(j.w - j.h) / 2, Math.min(j.w, j.h) / 2);
+    }
+    const byY = (p, q) => p.y - q.y;
+    list.sort(byY);
+    const at = (o, x) => o.y + (Math.abs(o.ax) < 1 ? 0 : Math.max(-1, Math.min(1, (x - o.x) / o.ax)) * o.ay);
+    for (let i = 0; i < list.length; i++) {
+      for (let k = i + 1; k < list.length; k++) {
+        const p = list[i];
+        const q = list[k];
+        const lo = Math.max(p.x - p.w, q.x - q.w);
+        const hi = Math.min(p.x + p.w, q.x + q.w);
+        if (hi <= lo) continue; // 横に 重ならない＝どちらが 先でも 同じ
+        const mid = (lo + hi) / 2;
+        const [back, front] = at(p, mid) <= at(q, mid) ? [p, q] : [q, p];
+        back.after.push(front);
+        front.n++;
+      }
+    }
+    const out = [];
+    while (list.length) {
+      let i = list.findIndex((o) => o.n === 0);
+      if (i < 0) i = 0; // ぐるっと 重なって 決められない ときは 奥の ものから
+      const [o] = list.splice(i, 1);
+      for (const q of o.after) q.n--;
+      out.push(o.e);
+    }
+    for (const o of air.sort(byY)) out.push(o.e);
+    return out;
+  }
+
+  /** いまの 1つの 消しゴムの 見え方（ふるえ・すけ具合・空中の 高さ・大きさ） */
+  _pose(e, state, now) {
+    // ブルブル：いつも少しふるえている
+    const jx = e.trait.vibrating ? Math.sin(now / 23 + e.playerIndex) * 0.9 : 0;
+    const jy = e.trait.vibrating ? Math.cos(now / 29 + e.playerIndex) * 0.9 : 0;
+    // クリアン：すけすけのときは 完全に見えない／イロカワール：机の色に とけこむ／とうめい（カード）
+    let alpha = e.trait.clear ? e.trait.clearAlpha : 1;
+    if (e.effects.invisible) alpha = Math.min(alpha, 0.4);
+    if (state.seatMoved?.includes(e.pid)) alpha = Math.min(alpha, 0.25); // せきがえで 場所を決めたもの
+    // 空中：すっと 高く 上がって、ゆっくり ふわっと おりてくる（高さで 大きく 見えて、かげが はなれる）
+    const flying = e.effects.flying ?? e.effects.airborne; // 古い 記録（ふりかえり）にも 合わせる
+    const h = flying ? airHeight(e.effects.airT ?? 0.5) : 0;
+    const land = e.effects.landing || 0; // 着地 した ばかり：少し つぶれて もどる
+    // ふわっと 浮く（トンボン・ケリハネ）：もっと 高く 上がって、ゆらゆら する。下に 風の 輪
+    const floaty = !!(flying && e.effects.floaty);
+    const air = (1 + (floaty ? 0.85 : 0.7) * h) * (1 - 0.08 * Math.sin(Math.PI * land));
+    const swayX = floaty ? Math.sin(now / 210 + e.playerIndex) * 3 * h : 0;
+    const swayY = floaty ? Math.sin(now / 150 + e.playerIndex) * 4 * h : 0;
+    // 画面の 上の ほうへ 浮く（机が 回っていても 画面で 上）
+    const lift = this.screenDeltaToWorld(swayX, (floaty ? -52 : -26) * h + swayY);
+    return {
+      jx, jy, alpha, flying, floaty, h, air, land, lift, swayX,
+      up: Math.max(0, (floaty ? 92 : 46) * h - swayY * 1.8), // 机からの 高さ（立体の とき）
+      scale: e.size * this._popScale(e.pid, now),
+      angle: artAngle(e, this.flip) + (e.boss ? this._bossTurn(now) : 0),
+      tv: artState(e),
+    };
+  }
+
+  /** 立体の もの（消しゴム・鉛筆・外れた パーツなど）を この コマの ぶん まとめて 描く。使えない 端末では null（2D で かく） */
+  _poseThings(ctx, state, now, placement) {
+    const { layer } = this;
+    if (!layer.begin(ctx, deskEnv(state.desk))) return null;
+    const out = new Map();
+    const falling = (p) => ({ near: 1 - 0.55 * p, drop: 34 * p, shade: false, now });
+    const pencil = (p, opt) => layer.thing(p.look || 'pencil', p.length, p.width, p.color, p.x, p.y, p.angle || 0, opt);
+    const junk = (j, opt) => layer.thing(j.kind, j.w, j.h, j.color, j.x, j.y, j.angle, opt);
+    for (const p of state.pencils) if (!p.alive && p.fallProgress < 1) out.set(p, { job: pencil(p, falling(p.fallProgress)) });
+    for (const e of [...state.erasers, ...state.debris]) {
+      if (e.alive || e.fallProgress >= 1) continue;
+      out.set(e, { job: layer.eraser(e.def, e.x, e.y, artAngle(e, this.flip), { scale: e.size, tv: artState(e), ...falling(e.fallProgress) }) });
+    }
+    for (const j of state.junk || []) if (!j.alive && j.fallProgress < 1) out.set(j, { job: junk(j, falling(j.fallProgress)) });
+    this._order = this._drawOrder(state, true);
+    for (const e of this._order) {
+      if (!e.effects) {
+        out.set(e, { job: e.kind ? junk(e, { now }) : pencil(e, { now }), shadeAlpha: 1 });
+        continue;
+      }
+      if (this._hidden(e)) continue;
+      const q = this._pose(e, state, now);
+      const sway = this.screenDeltaToWorld(q.swayX, 0);
+      q.job = layer.eraser(e.def, e.x + q.jx + sway.x, e.y + q.jy + sway.y, q.angle, { scale: q.scale, near: q.air, up: q.up, tv: q.tv, now });
+      q.shadeAlpha = q.alpha * (1 - 0.35 * q.h);
+      out.set(e, q);
+    }
+    // これから 置く もの（置く 場所を 選んで いる とき）
+    this._ghosts = null;
+    if (placement?.kind === 'eraser') {
+      const one = (o) => layer.eraser(o.def, o.x, o.y, o.angle || 0, { scale: o.size || 1, now });
+      this._ghosts = { chosen: (placement.chosen || []).map(one), main: placement.chosenOnly ? null : one(placement) };
+    } else if (placement?.kind === 'pencil') {
+      this._ghosts = { chosen: [], main: pencil({ ...placement.params, x: placement.x, y: placement.y, angle: placement.angle }, { now }) };
+    }
+    return layer.flush() ? out : null;
+  }
+
   // 床：部屋ごとに ちがう（教室＝フローリングブロック・理科室＝Pタイル・図書室＝カーペット…）。カメラに ついて 動く（もようは deskArt.js）
   _drawFloor(ctx, desk) {
     const fl = this.floorArt.get(ctx, desk?.floor);
     const o = this.worldToScreen(0, 0);
-    const k = ((this.view.scale * this.cam.zoom) / fl.res) * (desk?.look?.scale || 1); // 巨人の机は 床の もようも 大きい
+    // 床は 机より ずっと 下に あるので 小さく 見える（0.74）。巨人の机は 床の もようも 大きい
+    const k = ((this.view.scale * this.cam.zoom) / fl.res) * (desk?.look?.scale || 1) * 0.74;
     ctx.save();
     ctx.translate(o.x, o.y);
     ctx.scale(k, k);
@@ -447,9 +597,11 @@ export class CanvasRenderer {
     ctx.restore();
   }
 
-  // 机（かげ・厚み・天板・ふち）。絵は deskArt.js が 1回 かいて おぼえている
+  // 机（床の かげ・あし・箱・厚み・天板・ふち）。絵は deskArt.js が 1回 かいて おぼえている
   _drawDesk(ctx, desk) {
     const a = this.deskArt.get(desk, this.dpr, this.view.rot || 0);
+    const f = a.shadow; // 床の かげは ぼけて いるので あらい 絵を のばす
+    ctx.drawImage(f.canvas, f.x, f.y, f.w, f.h);
     ctx.drawImage(a.canvas, a.x, a.y, a.w, a.h);
   }
 
@@ -1771,17 +1923,25 @@ export class CanvasRenderer {
 
   _drawPlacement(ctx, pl, state, now) {
     const okColor = pl.ok ? 'rgba(40,190,90,0.9)' : 'rgba(230,50,50,0.9)';
+    const blink = 0.6 + 0.2 * Math.sin(now / 150); // ゆっくり 明るく なったり うすく なったり
+    const ghosts = this.poses && this._ghosts;
+    const ghost = (job, alpha) => {
+      this.layer.stamp(ctx, job.shade, alpha);
+      this.layer.stamp(ctx, job.body, alpha);
+    };
     ctx.save();
-    ctx.globalAlpha = 0.6 + 0.2 * Math.sin(now / 150);
+    ctx.globalAlpha = blink;
     if (pl.kind === 'eraser') {
-      for (const c of pl.chosen || []) {
-        drawEraser(ctx, c.def, c.x, c.y, c.angle || 0, { scale: c.size || 1, shadow: false, alpha: 0.85 });
-      }
+      (pl.chosen || []).forEach((c, i) => {
+        if (ghosts) ghost(ghosts.chosen[i], 0.85);
+        else drawEraser(ctx, c.def, c.x, c.y, c.angle || 0, { scale: c.size || 1, shadow: false, alpha: 0.85 });
+      });
       if (pl.chosenOnly) {
         ctx.restore();
         return;
       }
-      drawEraser(ctx, pl.def, pl.x, pl.y, pl.angle || 0, { scale: pl.size || 1, shadow: false });
+      if (ghosts) ghost(ghosts.main, 1);
+      else drawEraser(ctx, pl.def, pl.x, pl.y, pl.angle || 0, { scale: pl.size || 1, shadow: false });
       ctx.globalAlpha = 1;
       ctx.strokeStyle = okColor;
       ctx.lineWidth = 4;
@@ -1789,7 +1949,8 @@ export class CanvasRenderer {
       ctx.arc(pl.x, pl.y, eraserExtent(pl.def) * (pl.size || 1) + 8, 0, Math.PI * 2);
       ctx.stroke();
     } else if (pl.kind === 'pencil') {
-      this._drawPencil(ctx, pl.x, pl.y, pl.angle || 0, pl.params.length, pl.params.width, 1, pl.params.look);
+      if (ghosts) ghost(ghosts.main, 1);
+      else this._drawPencil(ctx, pl.x, pl.y, pl.angle || 0, pl.params.length, pl.params.width, 1, pl.params.look);
       ctx.globalAlpha = 1;
       ctx.strokeStyle = okColor;
       ctx.lineWidth = 3;
@@ -2068,8 +2229,11 @@ export class CanvasRenderer {
       const isTurn = state.phase === 'aim' && state.turnIndex === e.playerIndex;
       const bob = isTurn ? Math.sin(now / 200) * 3 : 0;
       // ふわっと 浮いている ときは、名前の 札も いっしょに 上がる（札が 消しゴムに かぶらない ように）
-      const fh = e.effects.flying && e.effects.floaty ? airHeight(e.effects.airT ?? 0.5) : 0;
-      const y = p.y - eraserExtent(e.def) * e.size * z * (1 + 0.85 * fh) - 18 + bob - 52 * fh;
+      const flying = e.effects.flying ?? e.effects.airborne;
+      const fh = flying ? airHeight(e.effects.airT ?? 0.5) : 0;
+      const q = flying ? this.poses?.get(e) : null;
+      const rise = q?.job ? this.worldToScreen(e.x + q.job.top.x, e.y + q.job.top.y).y - p.y : (e.effects.floaty ? -52 : -26) * fh;
+      const y = p.y - eraserExtent(e.def) * e.size * z * (1 + (e.effects.floaty ? 0.85 : 0.7) * fh) - 18 + bob + rise;
       // しるし（アイコン と 短い 文字）
       const marks = [];
       if (state.raid?.danger.includes(e.playerIndex)) marks.push(['warn']); // ボスの 次の 技が とどく

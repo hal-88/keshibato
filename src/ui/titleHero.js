@@ -1,7 +1,7 @@
 // タイトルの 動く 絵：机の上に 消しゴムが ならんでいて、5秒ごとに 1こが 弾かれて まん中の 大きいのに ドン！
 // 画面から 消えたら 自動で 止まる。動きを へらす 設定（prefers-reduced-motion）の 端末では 止まった 絵だけ。
 
-import { drawEraser } from '../render/drawEraser.js';
+import { drawEraserPic } from '../render/eraserPic.js';
 import { findEraser } from '../config/erasers.js';
 import { T } from '../i18n.js';
 
@@ -82,11 +82,11 @@ export function startTitleHero(cv) {
     }
 
     // うしろの ならび
-    drawEraser(ctx, pieces.b, w * 0.3, h * 0.18 + bob(1), 0.3 + bob(1, 0.03), { scale: sc * 0.78 });
-    drawEraser(ctx, pieces.d, w * 0.83, h * 0.36 + bob(2), 0.25 + bob(2, 0.03), { scale: sc * 0.82 });
-    drawEraser(ctx, pieces.a, w * 0.9, h * 0.8 + bob(3), 0, { scale: sc * 0.72 });
-    drawEraser(ctx, pieces.c, cX, cy + bob(4, 0.8), cA, { scale: sc });
-    drawEraser(ctx, pieces.s, sX, cy + (flying ? 0 : bob(0, 0.8)), sA, { scale: sc * 0.92 });
+    drawEraserPic(ctx, pieces.b, w * 0.3, h * 0.18 + bob(1), 0.3 + bob(1, 0.03), { scale: sc * 0.78 });
+    drawEraserPic(ctx, pieces.d, w * 0.83, h * 0.36 + bob(2), 0.25 + bob(2, 0.03), { scale: sc * 0.82 });
+    drawEraserPic(ctx, pieces.a, w * 0.9, h * 0.74 + bob(3), 0, { scale: sc * 0.72 });
+    drawEraserPic(ctx, pieces.c, cX, cy + bob(4, 0.8), cA, { scale: sc });
+    drawEraserPic(ctx, pieces.s, sX, cy + (flying ? 0 : bob(0, 0.8)), sA, { scale: sc * 0.92 });
 
     // ドン！（火花）
     const sp = seg(p, hit, hit + 0.12);

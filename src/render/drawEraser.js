@@ -96,8 +96,9 @@ function thickOf(def) {
 /**
  * solid＝{ down: [x, y], light: [x, y] } を わたすと、厚みと ぼかした かげを かく。
  * down＝画面の 下の 向き、light＝かげが のびる 向き（どちらも 消しゴムを 置く 座標での 向き）
+ * flat＝true なら つや・りんかくを かかない（立体の 描き手 gl/ が 光を 計算する ための、色だけの 絵）
  */
-export function drawEraser(ctx, def, x, y, angle, { scale = 1, alpha = 1, shadow = true, tv = null, solid = null } = {}) {
+export function drawEraser(ctx, def, x, y, angle, { scale = 1, alpha = 1, shadow = true, tv = null, solid = null, flat = false } = {}) {
   const s = def.shape;
   const look = def.look;
   const ext = eraserExtent(def);
@@ -213,7 +214,7 @@ export function drawEraser(ctx, def, x, y, angle, { scale = 1, alpha = 1, shadow
     else ctx.fillRect(-s.w / 2 - 2, -bw / 2, s.w + 4, bw);
     // ケースのふちの線
     ctx.fillStyle = 'rgba(255,255,255,0.55)';
-    if (long) {
+    if (long && !flat) {
       ctx.fillRect(-bw / 2, -s.h / 2, 2, s.h);
       ctx.fillRect(bw / 2 - 2, -s.h / 2, 2, s.h);
     }
@@ -256,6 +257,11 @@ export function drawEraser(ctx, def, x, y, angle, { scale = 1, alpha = 1, shadow
     }
   }
 
+  if (flat) {
+    ctx.restore();
+    return;
+  }
+
   // つや
   ctx.save();
   shapePath(ctx, s, 0, 0, blob);
@@ -277,7 +283,6 @@ export function drawEraser(ctx, def, x, y, angle, { scale = 1, alpha = 1, shadow
   ctx.restore();
 }
 
-/** 選択画面などの小さなキャンバスに、消しゴムを1個ちょうどよく描く */
 /**
  * キラ（ガチャで 2回出た）：にじ色に 光る ふちと キラキラ（見た目だけ）
  * x, y, angle, scale は drawEraser と同じ
@@ -320,21 +325,4 @@ export function drawKira(ctx, def, x, y, angle, scale = 1, now = performance.now
     ctx.fill();
   }
   ctx.restore();
-}
-
-export function drawEraserPreview(canvas, def, angle = -0.18, { kira = false, fit = 1, dy = 0 } = {}) {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-  const cw = canvas.clientWidth || canvas.width;
-  const ch = canvas.clientHeight || canvas.height;
-  canvas.width = Math.round(cw * dpr);
-  canvas.height = Math.round(ch * dpr);
-  const ctx = canvas.getContext('2d');
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, cw, ch);
-  // 一番大きい消しゴム（ジャンボ）が収まる倍率でそろえると、大きさのちがいがわかる
-  // fit・dy：王冠や つのが はみ出す ボスを 小さめ・下げて かく ため
-  const scale = (Math.min(cw, ch * 1.6) / 110) * fit;
-  const y = ch * (0.5 + dy);
-  drawEraser(ctx, def, cw / 2, y, angle, { scale });
-  if (kira) drawKira(ctx, def, cw / 2, y, angle, scale, 600);
 }

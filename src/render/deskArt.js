@@ -3,8 +3,9 @@
 // ルールには 手を 出さない（見た目だけ）。
 import { roundRectPath } from './drawEraser.js';
 import { findDesk } from '../config/desks.js';
+import { deskView, drawDeskBase, buildDeskShadow } from './deskBase.js';
 
-const PAD = 100; // 机の まわりに とる 余白（かげの ぶん）。世界の 長さ
+const PAD = 96; // 机の まわりに とる 余白（あしの ぶん）。世界の 長さ（大きい 机は もっと）
 const CORNER = 10; // 角の 丸み（CanvasRenderer の _addDeskPath と 同じ）
 const HAN_GAP = 14; // 班の机の すき間（desks.js の gap と 同じ）
 
@@ -582,6 +583,25 @@ function surfaceOld(S) {
   windowLight(ctx, w, h);
 }
 
+/** 絵の こさから でこぼこを つける：みぞ・きずの 左上は 暗く、右下は 明るく（光は 左上から）。k＝強さ */
+function emboss(ctx, W, H, k) {
+  const im = ctx.getImageData(0, 0, W, H);
+  const d = im.data;
+  // 1つ 左上の 点との 明るさの 差を 足す（右下から 順に かくので、まだ 変えて いない 点と くらべられる）
+  for (let y = H - 1; y > 0; y--) {
+    for (let x = W - 1; x > 0; x--) {
+      const i = (y * W + x) * 4;
+      const j = i - (W + 1) * 4;
+      let e = (d[i] * 0.4 + d[i + 1] * 0.5 + d[i + 2] * 0.1 - d[j] * 0.4 - d[j + 1] * 0.5 - d[j + 2] * 0.1) * k;
+      e = e > 16 ? 16 : e < -16 ? -16 : e;
+      d[i] += e;
+      d[i + 1] += e;
+      d[i + 2] += e;
+    }
+  }
+  ctx.putImageData(im, 0, 0);
+}
+
 // ---------- 天板（けずれる 前の 大きさで 1回だけ かく） ----------
 function buildSurface(desk, fs, res) {
   const L = desk.look;
@@ -597,6 +617,7 @@ function buildSurface(desk, fs, res) {
   else if (L.style === 'lab') surfaceLab(S);
   else if (L.style === 'old') surfaceOld(S);
   else surfaceWood(S);
+  if (L.style !== 'steel') emboss(ctx, c.width, c.height, L.style === 'old' ? 0.75 : L.style === 'lab' ? 0.35 : 0.5);
   return c;
 }
 
@@ -628,10 +649,10 @@ function drawHooks(ctx, halfW, ys, K = 1) {
 function buildFinal(desk, fs, shape, res, surface, down = [0, 1]) {
   const L = desk.look;
   const K = Math.min(L.scale || 1, 1.6);
-  const THICK = (L.style === 'old' ? 22 : 17) * K; // 天板の 厚み（手前に 見える ぶん）
-  const [ux, uy] = down; // 画面の 下の 向き（厚みが 見える 向き）
-  const W = fs.w + PAD * 2;
-  const H = fs.h + PAD * 2;
+  const V = deskView(desk, shape, down); // どこから 見た 形か（あし・箱・厚みは deskBase.js）
+  const pad = PAD * K;
+  const W = fs.w + pad * 2;
+  const H = fs.h + pad * 2;
   const c = makeCanvas(W * res, H * res);
   const ctx = c.getContext('2d');
   ctx.scale(res, res);
@@ -640,41 +661,15 @@ function buildFinal(desk, fs, shape, res, surface, down = [0, 1]) {
   const edge = rgb(L.edge);
   const path = (g) => deskPath(ctx, shape, 0, 0, g);
 
-  // 夜の教室：月あかりは 床にも 落ちる（机の 上の 光と つながる）
-  if (L.style === 'night') {
-    for (const q of moonPanes(fs.w, fs.h)) softShape(ctx, res, () => quadPath(ctx, q), 6, 8, 7, 'rgba(150,175,255,0.2)');
-  }
+  // 床に 落ちる 光と かげ（あらい 別の 絵）。まどは 左 → かげは 右・手前
+  const shadow = buildDeskShadow(desk, V, (x, r) => {
+    // 夜の教室：月あかりは 床にも 落ちる（机の 上の 光と つながる）
+    if (L.style === 'night') for (const q of moonPanes(fs.w, fs.h)) softShape(x, r, () => quadPath(x, q), 6, 8, 7, 'rgba(150,175,255,0.2)');
+  });
 
-  // 床に 落ちる かげ（まどは 左 → かげは 右・手前。広い ぼんやり＋足もとの こい かげ）
-  const dark = desk.dark ? 1.5 : 1;
-  // 机は 床から 高いので、かげは 遠くへ 大きく ぼける。足もとは まわりを ぐるっと 暗く
-  dropShadow(ctx, res, () => path(0), 30, 40, 26, 0.3 * dark);
-  dropShadow(ctx, res, () => path(4), ux * THICK * 0.5, uy * THICK * 0.5, 13, 0.24 * dark);
-  dropShadow(ctx, res, () => path(-2), 5 + ux * THICK, 4 + uy * THICK, 6, 0.34 * dark);
-
-  if (shape.type !== 'circle' && shape.w === fs.w) {
-    if (desk.id === 'han') {
-      const q = (fs.h + HAN_GAP) / 4;
-      drawHooks(ctx, fs.w / 2, [-q + 30, q + 30]);
-    } else if (CLASS_DESKS.has(desk.id)) drawHooks(ctx, shape.w / 2, [shape.h * 0.2 + THICK * 0.5], K);
-  }
-
-  // 天板の 厚み（手前の 面）
-  // 下の 段（天板の 下の かげに なった ところ）→ 上の 段（天板の 切り口）の 順に 重ねる
-  const ss = shapeSize(shape);
-  const sy = (Math.abs(ux) * ss.w + Math.abs(uy) * ss.h) / 2;
-  const T1 = THICK * 0.62;
-  ctx.fillStyle = css(mixRgb(edge, BLACK, L.style === 'lab' ? 0.72 : 0.62));
-  deskPath(ctx, shape, ux * THICK, uy * THICK, -1.5);
-  ctx.fill();
-  const sg = ctx.createLinearGradient(ux * (sy - 3), uy * (sy - 3), ux * (sy + T1), uy * (sy + T1));
-  sg.addColorStop(0, css(mixRgb(edge, WHITE, L.style === 'steel' ? 0.4 : 0.16)));
-  sg.addColorStop(0.3, css(mixRgb(edge, WHITE, L.style === 'steel' ? 0.15 : 0.04)));
-  sg.addColorStop(0.82, css(mixRgb(edge, BLACK, 0.16)));
-  sg.addColorStop(1, css(mixRgb(edge, BLACK, 0.36)));
-  ctx.fillStyle = sg;
-  deskPath(ctx, shape, ux * T1, uy * T1);
-  ctx.fill();
+  // 横の フック（画面が 90度 回って いる ときは 箱の 面に かく）
+  if (!V.side && shape.type !== 'circle' && shape.w === fs.w && CLASS_DESKS.has(desk.id)) drawHooks(ctx, shape.w / 2 - 1, [V.down[1] * shape.h * 0.2 + V.down[1] * 12], K);
+  drawDeskBase(ctx, desk, V, res, hashStr(desk.id));
 
   // 天板
   ctx.save();
@@ -741,7 +736,7 @@ function buildFinal(desk, fs, shape, res, surface, down = [0, 1]) {
   }
   ctx.restore();
 
-  return { canvas: c, x: -W / 2, y: -H / 2, w: W, h: H };
+  return { canvas: c, x: -W / 2, y: -H / 2, w: W, h: H, shadow };
 }
 
 /** 机の 絵を つくって おぼえておく */
@@ -761,7 +756,7 @@ export class DeskArt {
     const fs = { w: Math.max(cur.w, base.w), h: Math.max(cur.h, base.h) };
     // こまかさ：画面の こまかさに 合わせる。大きい机は メモリを 食うので おさえる
     let res = Math.min(2.5, Math.max(2, dpr * 1.5));
-    res = Math.min(res, 2600 / (Math.max(fs.w, fs.h) + PAD * 2));
+    res = Math.min(res, 2600 / (Math.max(fs.w, fs.h) + PAD * 2 * Math.min(desk.look.scale || 1, 1.6)));
     res = Math.round(res * 100) / 100;
 
     const sKey = `${desk.id}|${fs.w}x${fs.h}|${res}`;
@@ -977,6 +972,8 @@ const FLOORS = {
   carpet: { res: 1.2, build: () => buildCarpet() },
 };
 
+const SOFT = 0.55; // 床は ぼかして おぼえる（この 倍の 大きさで。奥に あるように 見える）
+
 /** 床の もよう（くり返して しきつめる）を つくって おぼえておく */
 export class FloorArt {
   constructor() {
@@ -988,9 +985,16 @@ export class FloorArt {
   get(ctx, kind = 'classroom') {
     const f = FLOORS[kind] || FLOORS.classroom;
     if (kind !== this._kind) {
-      this._pattern = ctx.createPattern(f.build(), 'repeat');
+      // 床は 遠いので 少し ぼかす（小さくして おいて、はる ときに のばす）
+      const src = f.build();
+      const c = makeCanvas(src.width * SOFT, src.height * SOFT);
+      const x = c.getContext('2d');
+      x.imageSmoothingQuality = 'high';
+      x.drawImage(src, 0, 0, c.width, c.height);
+      this._scale = c.width / src.width;
+      this._pattern = ctx.createPattern(c, 'repeat');
       this._kind = kind;
     }
-    return { pattern: this._pattern, res: f.res };
+    return { pattern: this._pattern, res: f.res * this._scale };
   }
 }
