@@ -11,6 +11,7 @@
 //   （ランダムマッチの 部屋は meta.random: true。待合リストは queue/uid … { code, at, claim }。matchQueue.js）
 
 import { FIREBASE_CONFIG, ONLINE } from '../config/online.js';
+import { BOSSES, findBoss } from '../config/raid.js';
 import { T } from '../i18n.js';
 
 let dbPromise = null;
@@ -32,11 +33,13 @@ export function getDb() {
 }
 
 /**
- * レイドの 部屋か。meta の deskId に 'raid' と 書いて 見分ける
+ * レイドの 部屋：meta の deskId に、机の かわりに どの ボスかを 書く（1体目は 'raid'、ほかは ボスの id。20字まで）
  * （meta に 新しい 項目を 足すと database.rules.json を 貼り直さないと いけないので、机の 名前の 所を 使う）
  */
-export const RAID_ROOM = 'raid';
-export const isRaidRoom = (meta) => meta?.deskId === RAID_ROOM;
+export const raidRoomId = (boss = BOSSES[0]) => (boss.id === BOSSES[0].id ? 'raid' : boss.id);
+/** その部屋の ボス。レイドの 部屋で なければ null */
+export const bossOf = (meta) => (meta?.deskId === 'raid' ? BOSSES[0] : findBoss(meta?.deskId));
+export const isRaidRoom = (meta) => !!bossOf(meta);
 
 export const isTestMode = () => !FIREBASE_CONFIG || forceLocal;
 

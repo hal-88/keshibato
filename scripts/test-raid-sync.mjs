@@ -1,5 +1,5 @@
 // レイド：番の おわりの 状態を 送って（Firebase は null と 空の 配列を 消す）、ほかの 端末で 同じに なるか
-// 使い方: node scripts/test-raid-sync.mjs [試合数]
+// 使い方: node scripts/test-raid-sync.mjs [試合数] [ボスの id（raid-boss・raid-neri）]
 //   1つ目の Game で 遊び、番ごとに 2つ目の Game に 入れて、もう一度 書き出した ものと くらべる。
 //   番ごとに 役を 入れかえる（番の 人の 端末が 計算する のと 同じ）ので、入れた 状態から ちゃんと 続きが できるかも わかる
 import { Game } from '../src/logic/Game.js';
@@ -9,9 +9,10 @@ import { ERASERS } from '../src/config/erasers.js';
 import { drawRandomCard } from '../src/config/cards.js';
 import { GAME } from '../src/config/game.js';
 import { PHYSICS } from '../src/config/physics.js';
-import { RAID, withBoss } from '../src/config/raid.js';
+import { RAID, BOSSES, findBoss, withBoss } from '../src/config/raid.js';
 
 const N = Number(process.argv[2] || 40);
+const BOSS = findBoss(process.argv[3]) || BOSSES[0];
 /** Firebase と 同じ：null・undefined・空の 配列や もの は 消える */
 const wire = (v) => {
   if (Array.isArray(v)) { const a = v.map(wire); return a.some((x) => x !== undefined) ? a : undefined; }
@@ -29,7 +30,7 @@ const seen = new Map();
 for (let m = 0; m < N; m++) {
   const n = 2 + (m % 3);
   const team = () => Array.from({ length: n }, (_, k) => ({ name: 'P' + k, type: 'cpu', color: '', eraser: ERASERS[(m * 7 + k * 13) % ERASERS.length], card: null }));
-  const make = () => new Game({ desk: findDesk(RAID.deskId), players: withBoss(team()), raid: true });
+  const make = () => new Game({ desk: findDesk(RAID.deskId), players: withBoss(team(), BOSS.id), raid: true });
   let a = make(), b = make();
   a.players.forEach((p, i) => { if (!a.raid.isBoss(i)) p.card = { def: drawRandomCard(RAID.bannedCards, n + 1), used: false }; });
   b.importState(wire(a.exportState()));
@@ -65,5 +66,5 @@ for (let m = 0; m < N; m++) {
   if (a.phase === 'over') { over++; if (a.result.raid.win) wins++; }
 }
 for (const [, o] of seen) console.log('  ちがう', o.slice(0, 160));
-console.log(`${bad ? 'NG' : 'ok'}：${N}試合・${turns}番・ちがった番 ${bad}・決着 ${over}（勝ち ${wins}）`);
+console.log(`${bad ? 'NG' : 'ok'}：${BOSS.eraser.name}・${N}試合・${turns}番・ちがった番 ${bad}・決着 ${over}（勝ち ${wins}）`);
 process.exit(bad ? 1 : 0);

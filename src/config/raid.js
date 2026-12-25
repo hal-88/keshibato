@@ -3,35 +3,97 @@
 // ・ボスは はじめ 大きくて 重い。当てるたびに けずれて、小さく・軽く なる。机から 落としたら みんなの 勝ち
 // ・みんなが 1回ずつ 弾いたら ボスの 番。次の 技は 1つ前に 予告する
 // ・落ちた人は 1回 休んで もどってくる。全員が 同時に 落ちていたら 負け
+// ・ボスを 足す ときは BOSSES に 1つ 足す（技の 動きは logic/raid.js、絵は render/raidArt.js）
 import { T } from '../i18n.js';
+
+/**
+ * ボスたち（この 順番に 出てくる。前の ボスを たおすと 次が えらべる）
+ *   eraser … ボスの 消しゴム（図鑑や ガチャには 入らない）
+ *   shard  … たおすと もらえる「かけら」（erasers.js の id）
+ *   intro  … ボスえらびの 画面で 出す ひとこと
+ *   hp     … 体力（けずれる 量）。1回 しっかり 当てると 10 くらい。人数ごと
+ *   size・mass … 体の 大きさ・重さ（元気 → ぜんぶ けずれた）
+ *   pushCap … ボスの 番 以外で ボスが 出せる 速さの 上限（重さを 無視して 動かす とくせい・カードが あっても、元気な うちは 落とせない）
+ *   force  … 体当たり 以外の 技の 強さの 倍率（人数ごと）
+ *   first  … はじめに 出す 技
+ *   moves  … 技。weight は 出やすさ
+ */
+export const BOSSES = [
+  {
+    id: 'raid-boss',
+    eraser: {
+      id: 'raid-boss',
+      boss: true,
+      rarity: 'normal',
+      name: T('ケシキング'),
+      desc: T('巨大な消しゴムの王様。当てるたびにけずれて小さくなる'),
+      shape: { type: 'rect', w: 88, h: 58, chamfer: 10 },
+      look: { art: 'raidBoss', body: '#f4efe2', sleeve: '#7b3fa8', sleeveText: '' },
+      stats: { power: 3, balance: 3, speed: 3 },
+    },
+    color: '#7b3fa8',
+    shard: 'shard-keshiking',
+    intro: T('体当たりと机ゆらしで落としにくる'),
+    hp: { 1: 20, 2: 42, 3: 66, 4: 92 },
+    size: { full: 2.7, worn: 1 },
+    mass: { full: 13, worn: 1.0 },
+    pushCap: { full: 2.2, worn: 26 },
+    force: { 1: 0.95, 2: 0.95, 3: 1.08, 4: 1.2 },
+    first: 'charge',
+    moves: {
+      // 体当たり：予告した 向きへ まっすぐ つっこむ。ふちの 手前（edgeRoom）で 止まる
+      charge: { name: T('体当たり'), warn: T('赤い道からにげろ！'), weight: 38, edgeRoom: 75, maxDist: 620 },
+      // 机ゆらし：机の まんなかから 外へ、みんなを push だけ すべらせる
+      quake: { name: T('机ゆらし'), warn: T('ふちからはなれろ！'), weight: 31, push: 262 },
+      // 消しカス ばらまき：ボスの まわり（体の 大きさ + range）に いる 人を ふきとばして、消しカスを 残す
+      crumbs: { name: T('消しカスばくはつ'), warn: T('ボスからはなれろ！'), weight: 31, range: 295, push: 500, minPush: 215, count: 8, maxJunk: 14 },
+    },
+  },
+  {
+    id: 'raid-neri',
+    eraser: {
+      id: 'raid-neri',
+      boss: true,
+      rarity: 'normal',
+      name: T('ネリゴン'),
+      desc: T('巨大なねりけし。机にねばねばを残して、足を止めてくる'),
+      shape: { type: 'circle', radius: 37 },
+      look: { art: 'neriBoss', body: '#8fd0b4', sleeve: '#2f8f74', sleeveText: '' },
+      stats: { power: 3, balance: 3, speed: 3 },
+    },
+    color: '#2f8f74',
+    shard: 'shard-neri',
+    intro: T('ねばねばをふむと止まってしまう'),
+    hp: { 1: 20, 2: 42, 3: 66, 4: 92 },
+    size: { full: 2.7, worn: 1 },
+    mass: { full: 13, worn: 1.0 },
+    pushCap: { full: 2.2, worn: 26 },
+    force: { 1: 1.1, 2: 1, 3: 1.25, 4: 1.45 },
+    first: 'spit',
+    // ねばねば：scale … すべりにくさ（1 が ふつうの 机）・max … 机に 残る 数（こえたら 古い ものから きえる）
+    neba: { scale: 3, max: 12 },
+    moves: {
+      // ねばねばダッシュ：体当たりの 通った あとに、ねばねばを 残す（every ごとに 半径 r）
+      charge: { name: T('ねばねばダッシュ'), warn: T('赤い道からにげろ！'), weight: 32, edgeRoom: 75, maxDist: 620, trail: { every: 120, r: 46 } },
+      // のびる うで：arms 本（人数で かわる）の うでを のばして、うでの 道に いる 人を 外へ push だけ とばす
+      stretch: { name: T('のびるうで'), warn: T('うでの道からにげろ！'), weight: 52, arms: { 1: 4, 2: 4, 3: 6, 4: 8 }, reach: 470, half: 46, push: 500, minPush: 330 },
+      // ねばねばとばし：みんなの いる ところ ＋ extra か所に ねばねばを おとす
+      spit: { name: T('ねばねばとばし'), warn: T('丸いところからはなれろ！'), weight: 30, r: 66, extra: 3 },
+    },
+  },
+];
+
+export const findBoss = (id) => BOSSES.find((b) => b.id === id) || null;
 
 export const RAID = {
   deskId: 'giant',
   minPlayers: 1,
   maxPlayers: 4,
 
-  // ボスの 消しゴム（図鑑や ガチャには 入らない）
-  eraser: {
-    id: 'raid-boss',
-    boss: true,
-    rarity: 'normal',
-    name: T('ケシキング'),
-    desc: T('巨大な消しゴムの王様。当てるたびにけずれて小さくなる'),
-    shape: { type: 'rect', w: 88, h: 58, chamfer: 10 },
-    look: { art: 'raidBoss', body: '#f4efe2', sleeve: '#7b3fa8', sleeveText: '' },
-    stats: { power: 3, balance: 3, speed: 3 },
-  },
-  color: '#7b3fa8',
-
-  // 体力（けずれる 量）。1回 しっかり 当てると 10 くらい。人数ごと
-  hp: { 1: 20, 2: 42, 3: 66, 4: 92 },
-  size: { full: 2.7, worn: 1 }, // 体の 大きさ（元気 → ぜんぶ けずれた）
-  mass: { full: 13, worn: 1.0 }, // 重さ
-  // ボスの 番 以外で ボスが 出せる 速さの 上限（重さを 無視して 動かす とくせい・カードが あっても、元気な うちは 落とせない）
-  pushCap: { full: 2.2, worn: 26 },
 
   // けずれる 量＝当たった 速さ × 重さの 差 × ジャスト
-  wear: { minPower: 2, justMul: 1.3, sameHitMs: 150, maxPerHit: 22 },
+  // minPower より 弱い 当たり（そっと ふれた）は、1つの 消しゴムで 1番に 1回だけ。どんなに 弱くても touch は けずれる
+  wear: { minPower: 2, touch: 1, justMul: 1.3, sameHitMs: 150, maxPerHit: 22 },
 
   // 落ちた人が 休む 回数／ひとりで 遊ぶ ときに もどれる 回数
   restTurns: 1,
@@ -39,17 +101,6 @@ export const RAID = {
 
   // はじめの 席（机の 広さに 対する 場所）。角度は 90 が 手前
   seat: { w: 0.31, h: 0.34, angles: { 1: [90], 2: [135, 45], 3: [90, 210, 330], 4: [135, 225, 315, 45] } },
-
-  // ボスの 技。weight は 出やすさ
-  force: { 1: 0.95, 2: 0.95, 3: 1.08, 4: 1.2 }, // 机ゆらし・消しカスばくはつの 強さの 倍率（人数ごと）
-  moves: {
-    // 体当たり：予告した 向きへ まっすぐ つっこむ。ふちの 手前（edgeRoom）で 止まる
-    charge: { name: T('体当たり'), warn: T('赤い道からにげろ！'), weight: 38, edgeRoom: 75, maxDist: 620 },
-    // 机ゆらし：机の まんなかから 外へ、みんなを push だけ すべらせる
-    quake: { name: T('机ゆらし'), warn: T('ふちからはなれろ！'), weight: 31, push: 262 },
-    // 消しカス ばらまき：ボスの まわり（体の 大きさ + range）に いる 人を ふきとばして、消しカスを 残す
-    crumbs: { name: T('消しカスばくはつ'), warn: T('ボスからはなれろ！'), weight: 31, range: 295, push: 500, minPush: 215, count: 8, maxJunk: 14 },
-  },
 
   // 長引いたら 机が けずれはじめる（この 周から）
   suddenDeath: { startLap: 8, shrinkPerLap: 100 },
@@ -62,6 +113,7 @@ export const RAID = {
 };
 
 /** レイドの 人（または CPU の 仲間）の うしろに ボスを 足す */
-export function withBoss(players) {
-  return [...players, { name: RAID.eraser.name, type: 'boss', eraser: RAID.eraser, color: RAID.color, card: null, boss: true }];
+export function withBoss(players, bossId = BOSSES[0].id) {
+  const b = findBoss(bossId) || BOSSES[0];
+  return [...players, { name: b.eraser.name, type: 'boss', eraser: b.eraser, color: b.color, card: null, boss: true }];
 }

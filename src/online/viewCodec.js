@@ -3,7 +3,7 @@
 
 import { findEraser } from '../config/erasers.js';
 import { findCard } from '../config/cards.js';
-import { RAID } from '../config/raid.js';
+import { findBoss } from '../config/raid.js';
 
 const r1 = (v) => Math.round(v * 10) / 10;
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -28,7 +28,7 @@ function packPiece(e) {
 }
 
 function unpackPiece(p) {
-  let def = p.d === RAID.eraser.id ? RAID.eraser : findEraser(p.d);
+  let def = findBoss(p.d)?.eraser ?? findEraser(p.d);
   if (p.h) def = { ...def, shape: p.h, look: { ...def.look, half: true } };
   return {
     pid: p.pid,

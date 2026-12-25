@@ -160,6 +160,11 @@ export const sfx = {
     tone({ freq: 880, dur: 0.12, type: 'square', gain: 0.07 });
     tone({ freq: 880, dur: 0.12, type: 'square', gain: 0.07, delay: 0.2 });
   },
+  // べちゃっ（ねばねばが 机に おちる）
+  splat() {
+    noise({ dur: 0.16, gain: 0.4, freq: 900, freqEnd: 180, q: 0.9, type: 'lowpass' });
+    tone({ freq: 210, freqEnd: 70, dur: 0.2, type: 'sine', gain: 0.22 });
+  },
   crumble() {
     noise({ dur: 0.45, gain: 0.3, freq: 600, freqEnd: 200, q: 0.8 });
   },

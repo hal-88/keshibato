@@ -24,6 +24,7 @@ export const ERASER_RARITY = {
   ultra: { label: T('ウルトラレア'), weight: 0.15 }, // SSR
   legend: { label: T('レジェンド'), weight: 0.06 }, // UR
   champion: { label: T('チャンピオン'), weight: 0.01 }, // トーナメント優勝 限定（ガチャやCPUには出ない）
+  boss: { label: T('ボス'), weight: 0.01 }, // レイドの ボスの かけら（ガチャやCPUには出ない）
 };
 
 /** レア度の重みで1つえらぶ */
@@ -1218,6 +1219,26 @@ export const ERASERS = [
     stats: { power: 3, balance: 3, speed: 3 },
     trait: { id: 'tube', name: T('ゴロゴロ'), desc: T('横に転がって 長く進み、通り道の相手を まとめて押す。でも 転がる向きにしか 進めない（指で 少しだけ 向きを変えられる。曲がれない）'), slide: 0.9, keep: 0.6, ms: 280, maxTurnDeg: 35 },
   },
+  // ---- ボスの かけら（レイドで たおすと もらえる。どのボスの ものかは raid.js の shard）----
+  // とくせいは ボスの 技の 小さい版。何回も たおすと 見た目だけ 育つ（grownEraser）
+  {
+    id: 'shard-keshiking', rarity: 'boss', raid: true,
+    name: T('ケシキングのかけら'),
+    desc: T('消しゴムの王様 ケシキングの かけら'),
+    shape: { type: 'rect', w: 58, h: 38, chamfer: 7 },
+    look: { art: 'keshiShard', body: '#f4efe2', sleeve: '#7b3fa8', sleeveText: '' },
+    stats: { power: 4, balance: 3, speed: 2 },
+    trait: { id: 'kingquake', name: T('小さな 机ゆらし'), desc: T('自分の 番に 強く 当てると、机が ゆれて まわりの 相手も 少し ずれる。でも 反動で 自分も 後ろへ ずれる'), minPower: 5, range: 190, push: 3.5, hit: 0.7, recoil: 1.6 },
+  },
+  {
+    id: 'shard-neri', rarity: 'boss', raid: true,
+    name: T('ネリゴンのかけら'),
+    desc: T('ねりけしの怪獣 ネリゴンの かけら'),
+    shape: { type: 'circle', radius: 24 },
+    look: { art: 'neriShard', body: '#8fd0b4', sleeve: '#2f8f74', sleeveText: '' },
+    stats: { power: 3, balance: 4, speed: 2 },
+    trait: { id: 'nebaspot', name: T('ねばねばの あと'), desc: T('自分の 番に 止まった ところに、ねばねばを 残す（2つまで）。相手が ふむと 止まりやすい。でも やわらかいので 当てる力は 少し 弱い'), r: 50, scale: 3, max: 2, hitScale: 0.96 },
+  },
 ];
 
 // はじめから持っている消しゴム（図鑑）
@@ -1225,7 +1246,9 @@ export const START_ERASER_IDS = ['white-standard'];
 // トーナメント優勝 限定の消しゴム
 export const CHAMPION_ERASERS = ERASERS.filter((e) => e.champion);
 // ふつうの消しゴム（キャラもふくむ。CPU もこの中から選ぶ）と、ガチャ限定の文房具
-export const REGULAR_ERASERS = ERASERS.filter((e) => !e.gacha && !e.champion && !e.bonus);
+export const REGULAR_ERASERS = ERASERS.filter((e) => !e.gacha && !e.champion && !e.bonus && !e.raid);
+// ボスの かけら（レイドで たおすと もらえる）
+export const RAID_ERASERS = ERASERS.filter((e) => e.raid);
 // ハンドスピナー（ログインボーナス 限定）
 export const SPINNER_ERASERS = ERASERS.filter((e) => e.kind === 'spinner');
 export const GACHA_ERASERS = ERASERS.filter((e) => e.gacha);
@@ -1240,3 +1263,17 @@ export const SEKAI_ERASERS = GACHA_ERASERS.filter((e) => e.kind === 'sekai');
 export const SPECIAL_ERASERS = GACHA_ERASERS.filter((e) => e.kind === 'special');
 
 export const findEraser = (id) => ERASERS.find((e) => e.id === id);
+
+// ボスの かけらの 育ち方：たおした 回数が この数に なると、見た目が 1つ 育つ（強さは 同じ）
+export const SHARD_STEPS = [1, 3, 5, 10];
+/** たおした 回数 → 育ちぐあい（0〜3） */
+export const shardStage = (wins) => Math.max(0, SHARD_STEPS.filter((n) => wins >= n).length - 1);
+const grown = new Map(); // 絵を おぼえる しくみ（solidSprites）が 使い回せるように、同じ 育ちぐあいは 同じ ものを かえす
+/** 育った 見た目の 消しゴム（かけらで なければ そのまま） */
+export function grownEraser(def, wins) {
+  const g = def?.raid ? shardStage(wins || 0) : 0;
+  if (!g) return def;
+  const key = `${def.id}/${g}`;
+  if (!grown.has(key)) grown.set(key, { ...def, look: { ...def.look, grow: g } });
+  return grown.get(key);
+}

@@ -6,7 +6,7 @@ import '@fontsource/m-plus-rounded-1c/700.css';
 import '@fontsource/m-plus-rounded-1c/800.css';
 import './style.css';
 import { DESKS, findDesk } from './config/desks.js';
-import { ERASERS, REGULAR_ERASERS, GACHA_ERASERS, STATIONERY_ERASERS, SPECIAL_ERASERS, KYUSHOKU_ERASERS, MUKASHI_ERASERS, SEKAI_ERASERS, CHAMPION_ERASERS, SPINNER_ERASERS, STAT_LABELS, ERASER_RARITY, findEraser, pickByRarity } from './config/erasers.js';
+import { ERASERS, REGULAR_ERASERS, GACHA_ERASERS, STATIONERY_ERASERS, SPECIAL_ERASERS, KYUSHOKU_ERASERS, MUKASHI_ERASERS, SEKAI_ERASERS, CHAMPION_ERASERS, RAID_ERASERS, SPINNER_ERASERS, STAT_LABELS, ERASER_RARITY, SHARD_STEPS, findEraser, pickByRarity } from './config/erasers.js';
 import { CARDS, drawRandomCard } from './config/cards.js';
 import { collection, isMukashiSeason, mukashiUntil, gachaModes } from './progress/collection.js';
 import { rating, tierOf } from './progress/rating.js';
@@ -22,8 +22,8 @@ import { plain } from './ui/text.js';
 import { countryLine } from './ui/flags.js';
 import { cardHTML } from './ui/cardView.js';
 import { GAME } from './config/game.js';
-import { RAID, withBoss } from './config/raid.js';
-import { raidResultView } from './ui/raidResult.js';
+import { RAID, BOSSES, findBoss, withBoss } from './config/raid.js';
+import { raidResultView, raidPrizeHTML } from './ui/raidResult.js';
 import { createBattle } from './battle.js';
 import { drawEraser, drawEraserPreview } from './render/drawEraser.js';
 import { flipCardHTML } from './ui/cardView.js';
@@ -60,6 +60,7 @@ const setup = {
   eraserIds: [], // 何番目の人がどの消しゴムを選んだか（次に選ぶときのはじめの選択）
   // レイド（みんなで ボスを たおす）の 参加者。1台でみんなで とは べつに おぼえる
   raid: {
+    bossId: BOSSES[0].id, // いま いどむ ボス
     count: 2,
     slots: GAME.playerNames.map((name, i) => ({ name, type: i < 2 ? 'human' : 'cpu', level: 'normal' })),
   },
@@ -287,7 +288,7 @@ function showLoginBonus(el) {
     } else if (r.type === 'ticket') {
       body = `<div class="sc-reward"><div class="sc-big">${T(`{0} チケット ×{1}`, ic('ticket'), r.n)}</div>${r.allSpinners ? T('<p class="note">ハンドスピナーは 全部 そろっているから チケット！</p>') : ''}</div>`;
     } else {
-      body = `<div class="sc-reward"><div class="sc-big">${T(`{0} かけら ×{1}`, ic('shard'), r.n)}</div>${r.ticketBack ? `<p class="note">${T(`かけらが {0}こ たまって、{1}チケット {2}枚に なった！`, GAME.collection.shardsPerTicket, ic('ticket'), r.ticketBack)}</p>` : `<p class="note">${T(`かけら {0} / {1}（{2}こで チケット1枚）`, collection.shards(), GAME.collection.shardsPerTicket, GAME.collection.shardsPerTicket)}</p>`}</div>`;
+      body = `<div class="sc-reward"><div class="sc-big">${T(`{0} きれはし ×{1}`, ic('shard'), r.n)}</div>${r.ticketBack ? `<p class="note">${T(`きれはしが {0}こ たまって、{1}チケット {2}枚に なった！`, GAME.collection.shardsPerTicket, ic('ticket'), r.ticketBack)}</p>` : `<p class="note">${T(`きれはし {0} / {1}（{2}こで チケット1枚）`, collection.shards(), GAME.collection.shardsPerTicket, GAME.collection.shardsPerTicket)}</p>`}</div>`;
     }
     if (res.day === n) body += `<p class="sc-done">${T(`{0} 1まい 完成！ あしたから {1}まいめ`, ic('hanamaru'), card.no + 1)}</p>`;
   }
@@ -384,13 +385,64 @@ function showModeSelect() {
   el.querySelectorAll('.om-tile:not(.disabled)').forEach((b) => {
     b.onclick = () => {
       setup.mode = b.dataset.id;
-      if (setup.mode === 'local' || setup.mode === 'raid') showPlayerSetup();
+      if (setup.mode === 'local') showPlayerSetup();
+      else if (setup.mode === 'raid') showBossSelect();
       else if (setup.mode === 'online') online.showMenu();
       else if (setup.mode === 'tournament') pickTournamentEraser();
       else showDeskSelect();
     };
   });
   el.querySelector('[data-act=back]').onclick = showTitle;
+}
+
+// ---------- 2.4 どのボスに いどむ？（レイド） ----------
+/** ボスの ごほうび（かけら）の ようす：まだ → たおすと 手に入る／ある → 回数と、あと 何回で 育つか */
+function shardLine(boss) {
+  const wins = collection.bossWins(boss.id);
+  const shard = findEraser(boss.shard);
+  if (!wins) return T('たおすと {0}が 手に入る', `<b>${shard.name}</b>`);
+  const next = SHARD_STEPS.find((n) => n > wins);
+  return `${T('たおした 回数：{0}回', wins)}<br>${next ? T('あと {0}回で かけらが 育つ', next - wins) : T('かけらは 最後まで 育った！')}`;
+}
+
+function showBossSelect() {
+  const el = screen(
+    `<h2 class="head">${T('どの ボスに いどむ？')}</h2>
+     <div class="choices boss-choices fit-scroll">
+       ${BOSSES.map((b, i) => {
+         const open = collection.bossOpen(b.id);
+         return `
+         <button class="choice boss-choice ${open ? '' : 'locked'}" data-id="${b.id}" style="--boss:${b.color}" ${open ? '' : 'disabled'}>
+           <canvas class="boss-choice-pic"></canvas>
+           <div class="choice-name">${open ? b.eraser.name : '？？？'}</div>
+           <div class="choice-desc">${open ? b.intro : T('{0}を たおすと 出てくる', BOSSES[i - 1].eraser.name)}</div>
+           ${open ? `<div class="boss-shard"><canvas class="boss-shard-pic"></canvas><span>${shardLine(b)}</span></div>` : ''}
+         </button>`;
+       }).join('')}
+     </div>
+     <button class="btn ghost" data-act="back">${T('戻る')}</button>`,
+  );
+  const cards = [...el.querySelectorAll('.boss-choice')];
+  whenFonts(() =>
+    cards.forEach((c, i) => {
+      const b = BOSSES[i];
+      const pic = c.querySelector('.boss-choice-pic');
+      const fit = { fit: 0.84, dy: 0.07 };
+      if (!collection.bossOpen(b.id)) return drawSilhouette(pic, b.eraser, -0.08, fit);
+      drawEraserPreview(pic, b.eraser, -0.08, fit);
+      const shard = findEraser(b.shard);
+      const cv = c.querySelector('.boss-shard-pic');
+      if (collection.owns(shard.id)) drawEraserPreview(cv, collection.mine(shard));
+      else drawSilhouette(cv, shard);
+    }),
+  );
+  cards.forEach((c) => {
+    c.onclick = () => {
+      setup.raid.bossId = c.dataset.id;
+      showPlayerSetup();
+    };
+  });
+  el.querySelector('[data-act=back]').onclick = showModeSelect;
 }
 
 // ---------- 2.5 だれが遊ぶ？（1台でみんなで・レイド） ----------
@@ -404,7 +456,7 @@ function showPlayerSetup() {
   if (isRaid && !L.slots.slice(0, L.count).some((s) => s.type === 'human')) L.slots[0].type = 'human';
   const el = screen(
     `<h2 class="head">${isRaid ? T(`だれが いどむ？`) : T(`だれが 遊ぶ？`)}</h2>
-     ${isRaid ? `<p class="note">${T('みんなは 味方。力を 合わせて ケシキングを たおそう')}</p>` : ''}
+     ${isRaid ? `<p class="note">${T('みんなは 味方。力を 合わせて {0}を たおそう', findBoss(setup.raid.bossId).eraser.name)}</p>` : ''}
      <div class="count-row">
        <span>${T(`人数`)}</span>
        ${counts.map((n) => `<button class="count-btn ${n === L.count ? 'on' : ''}" data-n="${n}">${T(`{0}人`, n)}</button>`).join('')}
@@ -462,7 +514,7 @@ function showPlayerSetup() {
       });
     };
   });
-  el.querySelector('[data-act=back]').onclick = showModeSelect;
+  el.querySelector('[data-act=back]').onclick = isRaid ? showBossSelect : showModeSelect;
   el.querySelector('[data-act=next]').onclick = () => {
     if (!isRaid) return showDeskSelect(); // レイドの 机は いつも「巨人の机」
     if (!L.slots.slice(0, L.count).some((s) => s.type === 'human')) return showPlayerSetup();
@@ -644,8 +696,8 @@ function statMeters(stats) {
 }
 
 // 図鑑で「まだ持っていない」ものは、黒いシルエットにする
-function drawSilhouette(canvas, def) {
-  drawEraserPreview(canvas, def);
+function drawSilhouette(canvas, def, angle, opt) {
+  drawEraserPreview(canvas, def, angle, opt);
   const ctx = canvas.getContext('2d');
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -684,6 +736,7 @@ function pickerTabs() {
     { id: 'gacha', label: T('文房具'), items: own(STATIONERY_ERASERS) },
     { id: 'spinner', label: T(`{0}スピナー`, ic('spinner')), items: own(SPINNER_ERASERS) },
     { id: 'champion', label: T(`{0}優勝`, ic('trophy')), items: own(CHAMPION_ERASERS) },
+    { id: 'raid', label: T(`{0}ボス`, ic('crown')), items: own(RAID_ERASERS) },
   ].filter((t) => t.items.length);
 }
 
@@ -785,7 +838,7 @@ function showEraserSelect(opts) {
       </div>
       ${traitLine(def)}
       <div class="stats">${statMeters(def.stats)}</div>`;
-    whenFonts(() => drawEraserPreview(box.querySelector('.pick-detail-pic'), def, -0.18, { kira: collection.isKira(def.id) }));
+    whenFonts(() => drawEraserPreview(box.querySelector('.pick-detail-pic'), collection.mine(def), -0.18, { kira: collection.isKira(def.id) }));
     // ☆：お気に入りに 入れる／はずす（タイルで まちがえて おさないように、ここだけに した）
     box.querySelector('[data-act=fav]').onclick = () => {
       const r = collection.toggleFavorite(def.id);
@@ -803,7 +856,7 @@ function showEraserSelect(opts) {
     cards.forEach((c) => {
       const def = findEraser(c.dataset.id);
       if (c.classList.contains('locked')) drawSilhouette(c.querySelector('canvas'), def);
-      else drawEraserPreview(c.querySelector('canvas'), def, -0.18, { kira: collection.isKira(def.id) });
+      else drawEraserPreview(c.querySelector('canvas'), collection.mine(def), -0.18, { kira: collection.isKira(def.id) });
     }),
   );
   // メーターがのびるアニメーション
@@ -934,14 +987,17 @@ function showCardDeal(basePlayers) {
 // ---------- 6. 対戦 ----------
 function startBattle(players) {
   // キラ（ガチャで 2回出た）の消しゴムは 対戦でも 光る（この端末の ひとだけ）
-  for (const p of players) p.kira = p.type === 'human' && collection.isKira(p.eraser.id);
+  for (const p of players) {
+    p.kira = p.type === 'human' && collection.isKira(p.eraser.id);
+    if (p.type === 'human') p.eraser = collection.mine(p.eraser); // ボスの かけらは 育った 見た目で
+  }
   lastPlayers = players;
   collection.markSeen(players.map((p) => p.eraser.id)); // 図鑑：出会った消しゴム
   const el = screen('', 'battle-screen');
   if (setup.mode === 'raid') {
     battle = createBattle(el, {
       desk: findDesk(RAID.deskId),
-      players: withBoss(players),
+      players: withBoss(players, setup.raid.bossId),
       raid: true,
       onEnd: showRaidResult,
       onQuit: showTitle,
@@ -1118,15 +1174,28 @@ function showResult(result, players) {
 // ---------- レイドの 結果（みんなで 勝つか、みんなで 負けるか） ----------
 function showRaidResult(result, players) {
   const R = result.raid;
+  const prize = R.win ? collection.winRaid(setup.raid.bossId) : null;
+  const next = prize?.unlocked; // はじめて たおして 出てきた 次の ボス
+  const pickBoss = !next && BOSSES.filter((b) => collection.bossOpen(b.id)).length > 1;
   const view = raidResultView(result, players, {
+    extra: prize ? raidPrizeHTML(prize) : '',
     buttons: `
-         <button class="btn big primary" data-act="again">${R.win ? T('もう一度') : T('もう一度 いどむ')}</button>
+         ${next ? `<button class="btn big primary" data-act="next">${T('{0}に いどむ', next.eraser.name)}</button>` : ''}
+         <button class="btn ${next ? '' : 'big primary'}" data-act="again">${R.win ? T('もう一度') : T('もう一度 いどむ')}</button>
          <button class="btn" data-act="change">${T('消しゴムを変える')}</button>
+         ${pickBoss ? `<button class="btn" data-act="boss">${T('ボスを 選ぶ')}</button>` : ''}
          <button class="btn ghost" data-act="title">${T('タイトルへ')}</button>`,
   });
   const el = screen(view.html);
   view.bind(el, whenFonts);
+  if (prize) whenFonts(() => drawEraserPreview(el.querySelector('.shard-pic'), prize.eraser));
   if (R.win) confetti(el);
+  const on = (act, fn) => el.querySelector(`[data-act=${act}]`)?.addEventListener('click', fn);
+  on('next', () => {
+    setup.raid.bossId = next.id;
+    pickErasers(makePlayers());
+  });
+  on('boss', showBossSelect);
   el.querySelector('[data-act=again]').onclick = () => showCardDeal(lastPlayers);
   el.querySelector('[data-act=change]').onclick = () => pickErasers(makePlayers());
   el.querySelector('[data-act=title]').onclick = showTitle;
@@ -1336,7 +1405,7 @@ function eraserDetail(el, def, onFavChange = null) {
      </div>`,
   );
   ov.querySelector('.modal').classList.add('meters-in');
-  whenFonts(() => drawEraserPreview(ov.querySelector('canvas'), def, -0.18, { kira: collection.isKira(def.id) }));
+  whenFonts(() => drawEraserPreview(ov.querySelector('canvas'), collection.mine(def), -0.18, { kira: collection.isKira(def.id) }));
   const favBtn = ov.querySelector('[data-act=fav]');
   favBtn.onclick = (ev) => {
     ev.stopPropagation();
@@ -1371,6 +1440,7 @@ function showZukan(tab = 'eraser') {
     { id: 'gacha', label: T('文房具'), items: STATIONERY_ERASERS },
     { id: 'spinner', label: T(`{0}スピナー`, ic('spinner')), items: SPINNER_ERASERS },
     { id: 'champion', label: T(`{0}優勝`, ic('trophy')), items: CHAMPION_ERASERS },
+    { id: 'raid', label: T(`{0}ボス`, ic('crown')), items: RAID_ERASERS },
     { id: 'card', label: T('カード'), items: CARDS },
   ];
   const count = (t) =>
@@ -1379,7 +1449,7 @@ function showZukan(tab = 'eraser') {
       : t.items.filter((e) => collection.owns(e.id)).length;
   const total = (t) => (t.id === 'fav' ? GAME.collection.maxFavorites : t.items.length);
   // それぞれの ページで レア度の じゅん（ノーマル → レジェンド）。同じ レア度は 今までの じゅん。お気に入りは 登録した じゅん
-  const RANK = { normal: 0, rare: 1, superrare: 2, ultra: 3, legend: 4, champion: 5 };
+  const RANK = { normal: 0, rare: 1, superrare: 2, ultra: 3, legend: 4, champion: 5, boss: 5 };
   for (const t of TABS) {
     if (t.id === 'fav') continue;
     t.items = t.items
@@ -1397,7 +1467,7 @@ function showZukan(tab = 'eraser') {
     }
     const own = collection.owns(item.id);
     const seen = collection.hasSeen(item.id);
-    const how = item.bonus ? T('出席カードで 手に入る') : item.champion ? T('トーナメントで 優勝すると 手に入る') : item.gacha ? T('ガチャで手に入る') : T('CPUで 倒すと手に入る');
+    const how = item.raid ? T('レイドで ボスを たおすと 手に入る') : item.bonus ? T('出席カードで 手に入る') : item.champion ? T('トーナメントで 優勝すると 手に入る') : item.gacha ? T('ガチャで手に入る') : T('CPUで 倒すと手に入る');
     return `
       <button class="zukan-cell ${own ? 'own ' + rarityClass(item) : 'locked'}" data-id="${item.id}" ${own ? '' : 'disabled'}>
         ${rarityTag(item)}
@@ -1411,6 +1481,7 @@ function showZukan(tab = 'eraser') {
   if (cur.id === 'chara') note = T('キャラ消しゴムも、CPUが使っているのを 倒すと手に入るよ');
   if (cur.id === 'gacha' || cur.id === 'special' || cur.id === 'kyushoku' || cur.id === 'mukashi' || cur.id === 'sekai') note = T(`{0} チケット {1}枚。ガチャで手に入るよ（CPUに勝つと チケットが もらえることがあるよ）`, ic('ticket'), collection.tickets());
   if (cur.id === 'champion') note = T(`{0} トーナメントで 優勝すると、この中から 1つ もらえるよ（これまでの 優勝：{1}回）`, ic('trophy'), collection.tournamentWins());
+  if (cur.id === 'raid') note = T(`{0} レイドバトルで ボスを たおすと かけらが 手に入るよ。何回も たおすと 見た目が 育つ（強さは 同じ）`, ic('crown'));
   if (cur.id === 'spinner') note = T(`{0} 出席カードの 1日目に、どれか 1つ（色は ランダム）。色で 能力が ちがうよ`, ic('calendar'));
   if (cur.id === 'card') note = T('対戦で 配られたカードが 埋まっていくよ');
   if (cur.id === 'fav') note = T(`{0} お気に入りは {1}つまで。消しゴムを選ぶ画面で いちばん上に 出るよ（はずすときは 消しゴムを タップ）`, ic('star'), GAME.collection.maxFavorites);
@@ -1436,7 +1507,7 @@ function showZukan(tab = 'eraser') {
       cells.forEach((c) => {
         const def = findEraser(c.dataset.id);
         const cv = c.querySelector('canvas');
-        if (c.classList.contains('own')) drawEraserPreview(cv, def, -0.18, { kira: collection.isKira(def.id) });
+        if (c.classList.contains('own')) drawEraserPreview(cv, collection.mine(def), -0.18, { kira: collection.isKira(def.id) });
         else drawSilhouette(cv, def);
       }),
     );
@@ -1520,13 +1591,13 @@ function showGacha(mode = lastGachaMode || (isMukashiSeason() ? 'mukashi' : 'nor
   }).join('');
   let msg = T('チケットが ないよ。CPUと 戦おう！');
   if (canPull) msg = T('ハンドルを タップして 回そう！');
-  if (canPull && pool.kind === 'done') msg = T('全部 集めた！ すごい！ ダブると キラや かけらに なるよ');
+  if (canPull && pool.kind === 'done') msg = T('全部 集めた！ すごい！ ダブると キラや きれはしに なるよ');
 
   const el = screen(
     `<h2 class="head">${isEraserGacha ? T(`{0} 消しゴムガチャ`, ic('gacha')) : info.title}</h2>
      ${switcher}
      <p class="note gacha-phase">${isEraserGacha ? T('ガチャ限定を 全部集めたから、まだ持っていない 普通の消しゴムも まざるよ') : info.note}</p>
-     <p class="note">${T(`同じものが 出ることも あるよ。2回目は {0}キラ（光る色ちがい）、3回目からは かけら（{1}こで チケット1枚）`, ic('sparkle'), GAME.collection.shardsPerTicket)}<br>
+     <p class="note">${T(`同じものが 出ることも あるよ。2回目は {0}キラ（光る色ちがい）、3回目からは きれはし（{1}こで チケット1枚）`, ic('sparkle'), GAME.collection.shardsPerTicket)}<br>
        ${T(`チケットは CPUに勝つと もらえることがあるよ（{0}戦ごとに 必ず1枚）。お金は いらないよ`, GAME.collection.pityMatches)}</p>
      <div class="gacha-machine mode-${mode} ${slide > 0 ? 'slide-l' : slide < 0 ? 'slide-r' : ''}">
        <div class="gacha-dome">${capsules || T('<span class="gacha-empty">空っぽ！</span>')}</div>
@@ -1539,7 +1610,7 @@ function showGacha(mode = lastGachaMode || (isMukashiSeason() ? 'mukashi' : 'nor
      <div class="gacha-info">
        <span>${T(`{0} チケット`, ic('ticket'))} <b>${tickets}</b>${T(`枚`)}</span>
        <span>${T(`集めた`)} <b>${pool.owned}</b> / ${pool.total}</span>
-       <span>${T(`{0} かけら`, ic('shard'))} <b>${collection.shards()}</b> / ${GAME.collection.shardsPerTicket}</span>
+       <span>${T(`{0} きれはし`, ic('shard'))} <b>${collection.shards()}</b> / ${GAME.collection.shardsPerTicket}</span>
      </div>
      ${toNew != null ? `<p class="note gacha-pity">${toNew === 1 ? T(`{0} つぎは かならず 新しいのが出る！`, ic('sparkle')) : T(`あと {0}回で かならず 新しいのが出る`, toNew)}</p>` : ''}
      <p class="note gacha-msg">${msg}</p>
@@ -1733,8 +1804,8 @@ function showGacha(mode = lastGachaMode || (isMukashiSeason() ? 'mukashi' : 'nor
       const count = (k) => results.filter((r) => r.kind === k).length;
       const back = results.filter((r) => r.ticketBack).length;
       stage.querySelector('.ten-sum').innerHTML =
-        `<span>NEW <b>${count('new')}</b></span><span>${T(`{0}キラ`, ic('sparkle'))} <b>${count('kira')}</b></span><span>${T(`{0}かけら`, ic('shard'))} <b>${count('shard')}</b></span>` +
-        (back ? `<span class="ten-back">${T(`{0} かけらで チケット +{1}`, ic('ticket'), back)}</span>` : '');
+        `<span>NEW <b>${count('new')}</b></span><span>${T(`{0}キラ`, ic('sparkle'))} <b>${count('kira')}</b></span><span>${T(`{0}きれはし`, ic('shard'))} <b>${count('shard')}</b></span>` +
+        (back ? `<span class="ten-back">${T(`{0} きれはしで チケット +{1}`, ic('ticket'), back)}</span>` : '');
       stage.querySelector('.ten-ok').classList.remove('hidden');
       stage.querySelector('.ten-msg').textContent = T('さわると くわしく 見られるよ');
       if (count('new')) sfx.rare();
@@ -1785,13 +1856,13 @@ function showGacha(mode = lastGachaMode || (isMukashiSeason() ? 'mukashi' : 'nor
     const extra = { superrare: 1, ultra: 2, legend: 3 }[def.rarity] || 0; // レアなほど キラキラが ふえる
     for (let k = 0; k < extra; k++) setTimeout(() => sfx.rare(), 700 + k * 380);
     if (kind === 'kira') setTimeout(() => sfx.rare(), 500);
-    const head = { new: '<div class="reveal-new">NEW!</div>', kira: `<div class="reveal-new kira">${T(`{0} キラに なった！ {1}`, ic('sparkle'), ic('sparkle'))}</div>`, shard: `<div class="reveal-new shard">${T(`{0} かけら ゲット！`, ic('shard'))}</div>` }[kind];
+    const head = { new: '<div class="reveal-new">NEW!</div>', kira: `<div class="reveal-new kira">${T(`{0} キラに なった！ {1}`, ic('sparkle'), ic('sparkle'))}</div>`, shard: `<div class="reveal-new shard">${T(`{0} きれはし ゲット！`, ic('shard'))}</div>` }[kind];
     const note = {
       new: T('対戦で 使えるようになったよ！'),
       kira: T('2回目だから キラ（光る色ちがい）に なったよ！ 強さは 同じ。キラは 対戦でも 光るよ'),
       shard: ticketBack
-        ? T(`{0} かけらが {1}こ たまって、チケット1枚に なった！`, ic('ticket'), GAME.collection.shardsPerTicket)
-        : T(`かけら {0} / {1}（{2}こで チケット1枚）`, shards, GAME.collection.shardsPerTicket, GAME.collection.shardsPerTicket),
+        ? T(`{0} きれはしが {1}こ たまって、チケット1枚に なった！`, ic('ticket'), GAME.collection.shardsPerTicket)
+        : T(`きれはし {0} / {1}（{2}こで チケット1枚）`, shards, GAME.collection.shardsPerTicket, GAME.collection.shardsPerTicket),
     }[kind];
     // その 回で 出た 見た目（10連で あとから キラに なっても、NEW の ときは ふつうに 見せる）
     const kiraLook = kind !== 'new' && collection.isKira(def.id);

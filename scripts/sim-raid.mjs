@@ -1,6 +1,7 @@
 // レイド（みんな 対 ボス）を 画面なしで CPU だけで 遊ばせて、勝率・周の数・こわれないかを 調べる
 // 使い方: node scripts/sim-raid.mjs [試合数] [人数 1〜4 か all] [強さ easy/normal/hard] [消しゴムid か all] [カードid]
-//   数字を かえて ためす：RAID='{"hp":{"1":30}}' node scripts/sim-raid.mjs …
+//   ボスを えらぶ：BOSS=raid-neri node scripts/sim-raid.mjs …（なければ ケシキング）
+//   数字を かえて ためす：RAID='{"hp":{"1":30}}' node scripts/sim-raid.mjs …（ボスの 数字は その ボスに 入る）
 //   消しゴムid を all に すると 全部の 消しゴムを 順番に 1人目で 使う
 import { Game } from '../src/logic/Game.js';
 import { planCpuShot, planCpuCard, chooseCpuPiece, cpuSteer } from '../src/ai/cpu.js';
@@ -9,17 +10,19 @@ import { ERASERS, findEraser } from '../src/config/erasers.js';
 import { drawRandomCard, findCard } from '../src/config/cards.js';
 import { GAME } from '../src/config/game.js';
 import { PHYSICS } from '../src/config/physics.js';
-import { RAID, withBoss } from '../src/config/raid.js';
+import { RAID, BOSSES, findBoss, withBoss } from '../src/config/raid.js';
 
 const patch = (o, p) => { for (const k in p) if (p[k] && typeof p[k] === 'object' && !Array.isArray(p[k]) && o[k]) patch(o[k], p[k]); else o[k] = p[k]; };
-if (process.env.RAID) patch(RAID, JSON.parse(process.env.RAID));
+const boss = findBoss(process.env.BOSS || BOSSES[0].id);
+if (process.env.RAID) for (const [k, v] of Object.entries(JSON.parse(process.env.RAID))) patch(k in RAID ? RAID : boss, { [k]: v });
 
 const N = Number(process.argv[2] || 200);
 const counts = !process.argv[3] || process.argv[3] === 'all' ? [1, 2, 3, 4] : [Number(process.argv[3])];
 const cfg = GAME.cpu[process.argv[4] || 'normal'];
 const eid = process.argv[5];
 const cid = process.argv[6];
-const random = () => ERASERS[Math.floor(Math.random() * ERASERS.length)];
+const POOL = ERASERS.filter((e) => !e.raid); // ボスの かけらは まだ 持って いない 人の つもり
+const random = () => POOL[Math.floor(Math.random() * POOL.length)];
 const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
 
 for (const n of counts) {
@@ -30,7 +33,7 @@ for (const n of counts) {
       eraser: k === 0 && eid ? (eid === 'all' ? ERASERS[m % ERASERS.length] : findEraser(eid)) : random(),
       card: k === 0 && cid ? findCard(cid) : drawRandomCard(RAID.bannedCards, n + 1),
     }));
-    const g = new Game({ desk: findDesk(RAID.deskId), players: withBoss(team), raid: true });
+    const g = new Game({ desk: findDesk(RAID.deskId), players: withBoss(team, boss.id), raid: true });
     let act = null;
     g.on('bossAct', ({ type }) => { act = type; S.acts[type] = (S.acts[type] || 0) + 1; });
     g.on('fall', ({ playerIndex }) => {

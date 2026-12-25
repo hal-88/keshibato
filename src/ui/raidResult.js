@@ -2,12 +2,25 @@
 import { T } from '../i18n.js';
 import { ic } from './icons.js';
 import { plain } from './text.js';
-import { RAID } from '../config/raid.js';
 import { resultActionsHTML, bindResultActions } from '../replay/replayUI.js';
 import { drawEraserPreview } from '../render/drawEraser.js';
 
 const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+/** たおした ごほうび：はじめて → かけらが 手に入る／2回目から → 育った・あと 何回で 育つか */
+export function raidPrizeHTML({ eraser, isNew, grew, toNext, unlocked }) {
+  const line = isNew ? T('が 手に入った！') : grew ? T('が 育った！') : '';
+  const sub = toNext ? T('あと {0}回で かけらが 育つ', toNext) : T('かけらは 最後まで 育った！');
+  return `<div class="reward r-boss raid-prize ${isNew || grew ? 'fresh' : ''}">
+       <canvas class="shard-pic"></canvas>
+       <div>
+         <div class="raid-prize-name"><b>${eraser.name}</b> <span class="nb">${line}</span></div>
+         ${isNew ? `<div class="trait"><b>${ic('sparkle')} ${eraser.trait.name}</b> ${eraser.trait.desc}</div>` : `<div class="raid-prize-sub">${sub}</div>`}
+       </div>
+     </div>
+     ${unlocked ? `<p class="raid-unlock" style="--boss:${unlocked.color}">${ic('crown')} ${T('新しい ボス「{0}」が 現れた！', unlocked.eraser.name)}</p>` : ''}`;
+}
 
 /**
  * @param result  試合の 結果（result.raid が レイドの 分）
@@ -18,7 +31,8 @@ const esc = (s) =>
 export function raidResultView(result, players, { buttons, extra = '', myIndex = -1 }) {
   const R = result.raid;
   const team = players.filter((p) => !p.boss);
-  const headline = R.win ? T('ケシキングを<br>たおした！') : T('ケシキングに<br>やられた…');
+  const boss = players.find((p) => p.boss).eraser;
+  const headline = R.win ? T('{0}を<br>たおした！', boss.name) : T('{0}に<br>やられた…', boss.name);
   const hp = Math.ceil(R.hp);
   const sub = R.win ? T('{0}周目で 机から 落とした！', R.lap) : hp > 0 ? T('あと {0} けずれば ボロボロだった', hp) : T('あとは 落とすだけだった！');
   const angle = R.win ? 0.35 : -0.06;
@@ -51,12 +65,12 @@ export function raidResultView(result, players, { buttons, extra = '', myIndex =
       sub: plain(sub),
       // シェア画像：まん中は ボス、下は けずった 量の 多い 順
       image: {
-        players: team, ranking: order, winner: null, color: RAID.color,
-        hero: RAID.eraser, heroAngle: angle,
+        players: team, ranking: order, winner: null, color: boss.look.sleeve,
+        hero: boss, heroAngle: angle,
         notes: team.map((_, i) => dmg(i)),
       },
     });
-    whenFonts(() => drawEraserPreview(el.querySelector('.result-eraser'), RAID.eraser, angle));
+    whenFonts(() => drawEraserPreview(el.querySelector('.result-eraser'), boss, angle));
   };
   return { html, bind };
 }

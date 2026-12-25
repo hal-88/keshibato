@@ -322,7 +322,7 @@ export function drawKira(ctx, def, x, y, angle, scale = 1, now = performance.now
   ctx.restore();
 }
 
-export function drawEraserPreview(canvas, def, angle = -0.18, { kira = false } = {}) {
+export function drawEraserPreview(canvas, def, angle = -0.18, { kira = false, fit = 1, dy = 0 } = {}) {
   const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
   const cw = canvas.clientWidth || canvas.width;
   const ch = canvas.clientHeight || canvas.height;
@@ -332,7 +332,9 @@ export function drawEraserPreview(canvas, def, angle = -0.18, { kira = false } =
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, cw, ch);
   // 一番大きい消しゴム（ジャンボ）が収まる倍率でそろえると、大きさのちがいがわかる
-  const scale = Math.min(cw, ch * 1.6) / 110;
-  drawEraser(ctx, def, cw / 2, ch / 2, angle, { scale });
-  if (kira) drawKira(ctx, def, cw / 2, ch / 2, angle, scale, 600);
+  // fit・dy：王冠や つのが はみ出す ボスを 小さめ・下げて かく ため
+  const scale = (Math.min(cw, ch * 1.6) / 110) * fit;
+  const y = ch * (0.5 + dy);
+  drawEraser(ctx, def, cw / 2, y, angle, { scale });
+  if (kira) drawKira(ctx, def, cw / 2, y, angle, scale, 600);
 }

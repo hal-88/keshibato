@@ -12,7 +12,6 @@ import { planCpuShot, planCpuCard, chooseCpuPiece, cpuSteer } from './ai/cpu.js'
 import { GAME } from './config/game.js';
 import { PHYSICS } from './config/physics.js';
 import { ONLINE } from './config/online.js';
-import { RAID } from './config/raid.js';
 import { CARD_TYPES, drawChoiceCards } from './config/cards.js';
 import { cardHTML, flipCardHTML } from './ui/cardView.js';
 import { ic } from './ui/icons.js';
@@ -191,11 +190,12 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
   function updateRaidBar() {
     if (!game.raid) return;
     const v = { ...game.raid.view(), ...raidSeen };
-    const M = RAID.moves[v.next];
+    const boss = game.raid.def;
+    const M = boss.moves[v.next];
     const bar = $('raidBar');
     if (!bar.firstChild) {
       bar.innerHTML = `
-        <span class="rb-name">${ic('crown')}<b>${esc(RAID.eraser.name)}</b></span>
+        <span class="rb-name">${ic('crown')}<b>${esc(boss.eraser.name)}</b></span>
         <span class="rb-hp"><i></i><em></em></span>
         <span class="rb-next"></span>
         <span class="rb-lives"></span>`;
@@ -217,12 +217,13 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
   // レイド：ボスの 番。技の 名前を 見せてから 動く
   function runBoss() {
     setHint('');
-    const M = RAID.moves[game.raid.next?.type];
+    const boss = game.raid.def;
+    const M = boss.moves[game.raid.next?.type];
     laterTurn(350, () => {
       sfx.warn();
       openOverlay(`
         <div class="announce raid-act">
-          <div class="announce-title">${ic('crown')}${M ? M.name : esc(RAID.eraser.name)}</div>
+          <div class="announce-title">${ic('crown')}${M ? M.name : esc(boss.eraser.name)}</div>
         </div>`);
     });
     laterTurn(1350, () => {
@@ -646,8 +647,9 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
       later(500, () => toast(T('ボロボロだ！ 机から 落とせ！'), '#ffd54f', 'crown'));
     }
   });
-  on('bossAct', ({ type, x, y, r }) => {
+  on('bossAct', ({ type, x, y, r, a, arms, len, half, at = [] }) => { // at が 空だと 通信で 消える
     updateRaidBar();
+    const goo = game.raid.def.color;
     if (type === 'charge') {
       sfx.whoosh();
       renderer.shake(260, 5);
@@ -655,6 +657,21 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
       sfx.crumble();
       renderer.shake(700, 11);
       renderer.addEffect({ type: 'ring', x: 0, y: 0, color: '#c08a3e', dur: 700, r: 60, grow: 420 });
+    } else if (type === 'stretch') {
+      // のびるうで：ねんどの うでが びよーんと のびて もどる
+      sfx.boing();
+      sfx.whoosh();
+      renderer.shake(320, 7);
+      renderer.addEffect({ type: 'arms', x, y, a, arms, len, half, from: r || 0, dur: 620 });
+    } else if (type === 'spit') {
+      // ねばねばとばし：ボスから 飛んで、落ちた 所に べちゃっと 広がる
+      sfx.whoosh();
+      at.forEach((p) => renderer.addEffect({ type: 'glob', x, y, tx: p.x, ty: p.y, r, dur: 300 }));
+      later(300, () => {
+        sfx.splat();
+        renderer.shake(260, 5);
+        at.forEach((p) => renderer.addEffect({ type: 'ring', x: p.x, y: p.y, color: goo, dur: 460, r: r * 0.5, grow: r * 0.8 }));
+      });
     } else {
       sfx.crumble();
       sfx.whoosh();
@@ -771,6 +788,13 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
       sfx.flip();
       say(`${name}！`, '#fff', 22, 1300);
       if (p.type === 'human') later(300, () => toast(T(`シャガイ：{0}{1}`, name, { 0: T('（速い）'), 1: T('（重い）'), 2: T('（やわらか）'), 3: T('（はね返す）') }[value] || ''), '#f3e5c8'));
+    } else if (type === 'kingquake') {
+      sfx.hit(12);
+      renderer.addEffect({ type: 'ring', x, y, color: '#b07ad6', dur: 620, r: 30, grow: 160 });
+      say(T('ズシン！'), '#7b3fa8', 22);
+    } else if (type === 'nebaspot') {
+      sfx.splat();
+      say(T('ネトッ'), '#2f8f74', 18, 1000);
     } else if (type === 'capoeira') {
       sfx.whoosh();
       renderer.addEffect({ type: 'ring', x, y, color: '#ffd600', dur: 600, r: 30, grow: 110 });
@@ -1565,7 +1589,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
   // ---- ？＝遊び方（試合は 止めない） ----
   $('help').addEventListener('click', () => {
     sfx.tap();
-    openHowTo(root, { raid: game.raid?.humans || 0 });
+    openHowTo(root, { raid: game.raid?.humans || 0, boss: game.raid?.def.eraser });
   });
 
   // ---- やめるボタン（まちがえて押さないように2回押し） ----
@@ -1841,6 +1865,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
   // ---- レイドの はじめ：1回目は ルールを 3つだけ 読む。2回目からは 名前だけ ----
   const RAID_KEY = 'keshigomu-guide-raid';
   function showRaidIntro(done) {
+    const boss = game.raid.def;
     let first = true;
     let closed = false;
     try {
@@ -1848,13 +1873,14 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     } catch {}
     const steps = [
       ['fullpower', T('当てると けずれて、小さく 軽くなる')],
-      ['warn', T('みんなの あとは ケシキングの番。赤い ところから にげよう')],
+      ['warn', T('みんなの あとは {0}の番。赤い ところから にげよう', boss.eraser.name)],
       ['crown', T('最後は 机から 落とせば 勝ち！')],
     ];
     const ov = openOverlay(`
-      <div class="announce raid-intro">
+      <div class="announce raid-intro" style="--boss:${boss.color}">
         <canvas class="raid-boss-pic" width="360" height="250"></canvas>
-        <div class="announce-title">${T('ケシキングが 現れた！')}</div>
+        <div class="announce-title">${T('{0}が 現れた！', boss.eraser.name)}</div>
+        <p class="raid-intro-note">${boss.intro}</p>
         ${
           first
             ? `<ol class="raid-steps">${steps.map(([i, t]) => `<li>${ic(i)}<span>${t}</span></li>`).join('')}</ol>
@@ -1863,11 +1889,11 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
         }
       </div>`);
     const cv = ov.querySelector('canvas');
-    drawEraser(cv.getContext('2d'), RAID.eraser, cv.width / 2, cv.height / 2 + 12, -0.08, { scale: 2.9, shadow: false });
+    drawEraser(cv.getContext('2d'), boss.eraser, cv.width / 2, cv.height / 2 + 12, -0.08, { scale: 2.9, shadow: false });
     sfx.warn();
     // オンラインでは、読みおわるのを みんなが 待たない ように 自動で 閉じる
     if (!first || raidOnline) {
-      laterTurn(first ? ONLINE.raidIntroMs : 1500, () => {
+      laterTurn(first ? ONLINE.raidIntroMs : 2000, () => {
         if (closed) return; // もう ボタンで 閉じた
         closed = true;
         closeOverlay();

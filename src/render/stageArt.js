@@ -134,6 +134,50 @@ function blobPath(ctx, r, sd, k = 1) {
   ctx.closePath();
 }
 
+/** ねりけしの ねばねば：ぷっくりした みどりの かたまり。指の あとと、のびた 糸が ある */
+export function drawNeba(ctx, res, r, sd) {
+  // ほんとうの 広さ（ここに 入ると すべりにくい）
+  ctx.fillStyle = 'rgba(47,143,116,0.16)';
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.setLineDash([6, 6]);
+  ctx.strokeStyle = 'rgba(30,100,80,0.45)';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  ctx.setLineDash([]);
+  drawPuddle(ctx, res, r * 1.02, 'neri', '#7ccbab', sd);
+  const rand = mulberry(Math.round(Math.abs(sd) * 700) + 5);
+  ctx.save();
+  blobPath(ctx, r * 1.02, sd);
+  ctx.clip();
+  ctx.lineCap = 'round';
+  // こねた すじ
+  for (let i = 0; i < 4; i++) {
+    const a = rand() * Math.PI * 2;
+    const d = r * (0.25 + rand() * 0.4);
+    const x = Math.cos(a) * d;
+    const y = Math.sin(a) * d;
+    const l = r * (0.22 + rand() * 0.2);
+    for (const [o, c, w] of [[1.4, 'rgba(255,255,255,0.4)', 2.2], [0, 'rgba(26,96,76,0.38)', 2]]) {
+      ctx.beginPath();
+      ctx.moveTo(x - l, y + o);
+      ctx.quadraticCurveTo(x, y - l * 0.6 + o, x + l, y + l * 0.15 + o);
+      ctx.strokeStyle = c;
+      ctx.lineWidth = w;
+      ctx.stroke();
+    }
+  }
+  // えんぴつの 黒い よごれ
+  for (let i = 0; i < 5; i++) {
+    ctx.fillStyle = 'rgba(50,60,58,0.16)';
+    ctx.beginPath();
+    ctx.arc((rand() - 0.5) * r * 1.4, (rand() - 0.5) * r * 1.4, r * (0.05 + rand() * 0.07), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 /** 水たまり：こぼれた 牛乳（milk）か、ぬれた 絵の具（色つき）。ふちが でこぼこで、ぷっくり もり上がる */
 export function drawPuddle(ctx, res, r, kind, color, sd) {
   const rand = mulberry(Math.round(Math.abs(sd) * 1000) + 11);

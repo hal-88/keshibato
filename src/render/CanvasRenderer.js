@@ -9,7 +9,7 @@ import { T, FONT } from '../i18n.js';
 import { getShake } from '../ui/motion.js';
 import { GAME } from '../config/game.js';
 import { DeskArt, FloorArt } from './deskArt.js';
-import { drawBoard, drawTray, drawPuddle, drawSink, drawBooks, drawDict, drawGroove, drawBurner, drawMilkBottle, drawGasTap, drawBeaker, drawFlask, drawKnife } from './stageArt.js';
+import { drawBoard, drawTray, drawPuddle, drawNeba, drawSink, drawBooks, drawDict, drawGroove, drawBurner, drawMilkBottle, drawGasTap, drawBeaker, drawFlask, drawKnife } from './stageArt.js';
 
 // 立って いる 置物の 絵（stageArt.js）
 const POST_ART = { burner: drawBurner, tap: drawGasTap, beaker: drawBeaker, flask: drawFlask, bottle: drawMilkBottle, bottleOpen: (c, res, r, dir) => drawMilkBottle(c, res, r, dir, { fill: 0.42, cap: false }) };
@@ -471,6 +471,17 @@ export class CanvasRenderer {
   }
 
   /** レイド：ボスの 次の 技が とどく ところ（赤い しるし） */
+  // のびるうでの 形を 1本 足す（(x,y) から a の 向きへ 長さ len。先は まるい）
+  _addArm(ctx, x, y, a, len, half) {
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    const at = (u, v) => [x + u * c - v * s, y + u * s + v * c];
+    ctx.moveTo(...at(0, -half));
+    ctx.lineTo(...at(len - half, -half));
+    ctx.arc(...at(len - half, 0), half, a - Math.PI / 2, a + Math.PI / 2);
+    ctx.lineTo(...at(0, half));
+    ctx.closePath();
+  }
+
   _drawRaidWarning(ctx, desk, w, now) {
     const blink = 0.5 + 0.5 * Math.sin(now / 200);
     const fillColor = `rgba(230, 40, 40, ${0.12 + 0.16 * blink})`;
@@ -539,6 +550,49 @@ export class CanvasRenderer {
       ctx.beginPath();
       ring();
       ctx.stroke();
+    } else if (w.type === 'stretch') {
+      // うでの 道：まん中から arms 本（先が まるい。重なっても 1つの 形で ぬる）
+      ctx.beginPath();
+      for (let k = 0; k < w.arms; k++) this._addArm(ctx, w.x, w.y, w.a + (k / w.arms) * Math.PI * 2, w.len, w.half);
+      ctx.fill();
+      ctx.stroke();
+      // 外へ すすむ 矢じり
+      ctx.setLineDash([]);
+      ctx.lineWidth = 7;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      const t = (now / 900) % 1;
+      for (let k = 0; k < w.arms; k++) {
+        ctx.save();
+        ctx.translate(w.x, w.y);
+        ctx.rotate(w.a + (k / w.arms) * Math.PI * 2);
+        for (const s of [0.45, 0.65, 0.85]) {
+          const x = w.len * (s + t * 0.2 - 0.05);
+          ctx.globalAlpha = 0.75 * Math.sin(Math.min(1, Math.max(0, (x / w.len - 0.38) / 0.62)) * Math.PI);
+          ctx.beginPath();
+          ctx.moveTo(x - 10, -w.half * 0.42);
+          ctx.lineTo(x + 6, 0);
+          ctx.lineTo(x - 10, w.half * 0.42);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    } else if (w.type === 'spit') {
+      const t = (now / 1000) % 1;
+      for (const p of w.at || []) {
+        ctx.setLineDash([16, 12]);
+        ctx.globalAlpha = 1;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, w.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // 上から おちてくる 感じ：外から ちぢむ 輪
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 0.7 * t;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, w.r * (1.35 - 1.1 * t), 0, Math.PI * 2);
+        ctx.stroke();
+      }
     }
     ctx.restore();
   }
@@ -901,6 +955,7 @@ export class CanvasRenderer {
     if (z.kind === 'sugar') return this._drawSugar(ctx, z);
     if (z.kind === 'pebble') return this._drawPebble(ctx, z);
     if (z.kind === 'ice') return this._drawIce(ctx, z, now);
+    if (z.kind === 'neri') return this._drawNeba(ctx, z);
     if (z.kind === 'crumbs' || (z.scale && z.scale > 1)) return this._drawCrumbs(ctx, z);
     ctx.save();
     const g = ctx.createRadialGradient(z.x, z.y, 0, z.x, z.y, z.r);
@@ -927,6 +982,13 @@ export class CanvasRenderer {
   }
 
   // けしくず：消しカスが ちらばっている
+  // ねりけしの ねばねば（形は 場所で 決まる）
+  _drawNeba(ctx, z) {
+    const size = z.r * 2.7 + 16;
+    const key = `neba|${z.r}|${Math.round(z.x)}|${Math.round(z.y)}`;
+    this._stamp(ctx, this._sprite(key, size, size, (c, r) => drawNeba(c, r, z.r, z.x * 0.13 + z.y * 0.07)), z.x, z.y);
+  }
+
   _drawCrumbs(ctx, z) {
     ctx.save();
     ctx.fillStyle = 'rgba(120,90,60,0.12)';
@@ -1645,6 +1707,54 @@ export class CanvasRenderer {
     ctx.restore();
   }
 
+  // のびるうで：びよーんと のびて（はじめの 3割）、少し とまって、ちぢむ
+  _drawArms(ctx, fx, t) {
+    const ext = t < 0.3 ? 1 - (1 - t / 0.3) ** 3 : t < 0.5 ? 1 : 1 - ((t - 0.5) / 0.5) ** 2;
+    const from = fx.from || 0;
+    const len = from + (fx.len - from) * ext;
+    if (len - from < 6) return;
+    const root = fx.half * (0.95 - 0.3 * ext); // のびるほど 細い
+    const hand = fx.half * 0.92;
+    ctx.lineJoin = 'round';
+    for (let k = 0; k < fx.arms; k++) {
+      ctx.save();
+      ctx.translate(fx.x, fx.y);
+      ctx.rotate(fx.a + (k / fx.arms) * Math.PI * 2);
+      const mid = (from + len) / 2;
+      const neck = root * 0.62;
+      const tip = Math.max(from, len - hand);
+      const shape = () => {
+        ctx.beginPath();
+        ctx.moveTo(from * 0.86, -root);
+        const w = Math.PI - Math.asin((neck * 0.9) / hand);
+        ctx.quadraticCurveTo(mid, -neck, tip + Math.cos(w) * hand, -neck * 0.9);
+        ctx.arc(tip, 0, hand, -w, w);
+        ctx.quadraticCurveTo(mid, neck, from * 0.86, root);
+        ctx.closePath();
+      };
+      ctx.save();
+      ctx.translate(5, 9);
+      shape();
+      ctx.fillStyle = 'rgba(40,30,20,0.18)';
+      ctx.fill();
+      ctx.restore();
+      shape();
+      ctx.fillStyle = '#8fd0b4';
+      ctx.fill();
+      ctx.strokeStyle = '#2f8f74';
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(from + 8, -neck * 0.45);
+      ctx.lineTo(Math.max(from + 9, tip - 8), -neck * 0.4);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   _drawWorldEffects(ctx, now) {
     for (const fx of this.effects) {
       const t = (now - fx.start) / (fx.dur || 400);
@@ -1672,6 +1782,29 @@ export class CanvasRenderer {
         ctx.beginPath();
         ctx.arc(fx.x, fx.y, (fx.r || 20) + t * (fx.grow || 60), 0, Math.PI * 2);
         ctx.stroke();
+      } else if (fx.type === 'arms') {
+        this._drawArms(ctx, fx, t);
+      } else if (fx.type === 'glob') {
+        // 飛んでいく ねばねばの 玉（まん中あたりで いちばん 高い）
+        const x = fx.x + (fx.tx - fx.x) * t;
+        const y = fx.y + (fx.ty - fx.y) * t;
+        const up = Math.sin(t * Math.PI);
+        const r = fx.r * (0.32 + 0.16 * up);
+        ctx.fillStyle = 'rgba(40,30,20,0.18)';
+        ctx.beginPath();
+        ctx.arc(x + 10 * up, y + 26 * up, r * 0.9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#8fd0b4';
+        ctx.strokeStyle = '#2f8f74';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.7)';
+        ctx.beginPath();
+        ctx.arc(x - r * 0.35, y - r * 0.35, r * 0.22, 0, Math.PI * 2);
+        ctx.fill();
       }
       ctx.restore();
     }

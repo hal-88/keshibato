@@ -6,8 +6,8 @@ import { findEraser, REGULAR_ERASERS } from './config/erasers.js';
 import { drawRandomCard, findCard } from './config/cards.js';
 import { GAME } from './config/game.js';
 import { ONLINE } from './config/online.js';
-import { RAID, withBoss } from './config/raid.js';
-import { raidResultView } from './ui/raidResult.js';
+import { RAID, BOSSES, findBoss, withBoss } from './config/raid.js';
+import { raidResultView, raidPrizeHTML } from './ui/raidResult.js';
 import { Game } from './logic/Game.js';
 import { createBattle } from './battle.js';
 import { drawEraserPreview } from './render/drawEraser.js';
@@ -18,13 +18,14 @@ import { sfx } from './audio/sfx.js';
 import { resultActionsHTML, bindResultActions } from './replay/replayUI.js';
 import { plain } from './ui/text.js';
 import { rewardsHTML } from './ui/rewardView.js';
-import { RoomSession, createRoom, joinRoom, getDb, isTestMode, sortedMembers, roomCapacity, hostOf, playersIn, RAID_ROOM, isRaidRoom } from './online/room.js';
+import { RoomSession, createRoom, joinRoom, getDb, isTestMode, sortedMembers, roomCapacity, hostOf, playersIn, raidRoomId, bossOf, isRaidRoom } from './online/room.js';
 import { startRandomMatch } from './online/matchQueue.js';
 import { rating, tierOf, ratingLabel } from './progress/rating.js';
 import { makeBracket, bracketSize } from './tournament/bracket.js';
 import { setupTourScreens } from './tourScreens.js';
 import { isCrazyGames } from './platform.js';
 import { T } from './i18n.js';
+
 
 const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -213,7 +214,7 @@ export function setupOnline(ui) {
       }
     };
     el.querySelector('[data-act=create]').onclick = () => makeRoom(st.deskId);
-    el.querySelector('[data-act=createRaid]').onclick = () => makeRoom(RAID_ROOM);
+    el.querySelector('[data-act=createRaid]').onclick = () => makeRoom(raidRoomId());
     el.querySelector('[data-act=createTour]').onclick = async () => {
       if (!needName()) return;
       try {
@@ -352,10 +353,10 @@ export function setupOnline(ui) {
       const hostUid = hostOf(room)?.uid;
       const amHost = hostUid === session.uid;
       const isTour = room.meta.mode === 'tournament';
-      const isRaid = isRaidRoom(room.meta);
+      const boss = bossOf(room.meta); // レイドの 部屋なら ボス
       const cap = roomCapacity(room.meta);
       el.classList.toggle('tour-lobby', isTour);
-      $('title').textContent = isTour ? T('トーナメントの 待合室') : isRaid ? T('レイドの 待合室') : T('待合室');
+      $('title').textContent = isTour ? T('トーナメントの 待合室') : boss ? T('レイドの 待合室') : T('待合室');
       $('members').innerHTML = members
         .map(
           (m, i) => `
@@ -376,18 +377,23 @@ export function setupOnline(ui) {
       if (isTour) {
         const size = bracketSize(members.length);
         $('desk').innerHTML = `<b>${T(`{0}人`, members.length)}</b> → <b>${T(`{0}人制`, size)}</b> ${T(`トーナメント（CPU {0}人）`, size - members.length)}<br><small>${T(`机は 試合ごとに ランダム。9人から 16人制になるよ`)}</small>`;
-      } else if (isRaid) {
-        // 机は えらべない（巨人の机）。だれと 戦うかと、人数で かわる 体力を 見せる
+      } else if (boss) {
+        // 机は えらべない（巨人の机）。だれと 戦うかと、人数で かわる 体力を 見せる。
+        // 王かんの人は、自分が もう 出している ボスの 中から えらべる
+        const picks = amHost ? BOSSES.filter((b) => b.id === boss.id || collection.bossOpen(b.id)) : [];
         const n = Math.max(playersIn(room).length, ONLINE.minPlayers);
-        $('desk').innerHTML = `<div class="lobby-boss"><canvas></canvas><div><small>${T(`みんなで いどむ 相手`)}</small><b>${RAID.eraser.name}</b><span>${T(`体力 {0}（{1}人の とき）`, RAID.hp[n], n)}</span></div></div>`;
-        whenFonts(() => drawEraserPreview($('desk').querySelector('canvas'), RAID.eraser, -0.06));
+        $('desk').innerHTML = `<div class="lobby-boss"><canvas></canvas><div><small>${T(`みんなで いどむ 相手`)}</small><b>${boss.eraser.name}</b><span>${T(`体力 {0}（{1}人の とき）`, boss.hp[n], n)}</span></div></div>
+          ${picks.length > 1 ? `<small>${T(`ボス（タップで 変えられる）`)}</small><div class="desk-pick">${picks.map(
+            (b) => `<button class="desk-pick-btn ${b.id === boss.id ? 'on' : ''}" data-id="${raidRoomId(b)}">${b.eraser.name}</button>`,
+          ).join('')}</div>` : ''}`;
+        whenFonts(() => drawEraserPreview($('desk').querySelector('canvas'), boss.eraser, -0.06));
       } else $('desk').innerHTML = amHost
         ? `<small>${T(`机（タップで 変えられる）`)}</small><div class="desk-pick">${DESKS.map(
             (d) => `<button class="desk-pick-btn ${d.id === deskId ? 'on' : ''}" data-id="${d.id}">${d.name}</button>`,
           ).join('')}</div>`
         : `<small>${T(`机`)}</small><div><b>${findDesk(deskId)?.name || ''}</b></div>`;
       $('desk').querySelectorAll('.desk-pick-btn').forEach((b) => {
-        b.onclick = () => session.setDesk(b.dataset.id);
+        b.onclick = () => !starting && session.setDesk(b.dataset.id);
       });
       const ready = playersIn(room).length;
       const enough = ready >= ONLINE.minPlayers;
@@ -466,7 +472,8 @@ export function setupOnline(ui) {
 
   /** 対戦を はじめる（部屋を 作った人）：ならび順・カード・最初の状態を 部屋に 書く */
   async function startMatch(session, room) {
-    const raid = isRaidRoom(room.meta);
+    const boss = bossOf(room.meta);
+    const raid = !!boss;
     const members = playersIn(room).slice(0, ONLINE.maxPlayers);
     const order = members.map((m) => m.uid);
     const players = members.map((m, i) => ({
@@ -480,7 +487,7 @@ export function setupOnline(ui) {
     // レイドは 部屋に 入った 順で、最後に ボス（order に ボスは 入れない。番号は order.length）
     const firstTurn = raid ? 0 : Math.floor(Math.random() * players.length);
     const game = raid
-      ? new Game({ desk: findDesk(RAID.deskId), players: withBoss(players), firstTurn, raid })
+      ? new Game({ desk: findDesk(RAID.deskId), players: withBoss(players, boss.id), firstTurn, raid })
       : new Game({ desk: findDesk(room.meta.deskId), players, firstTurn });
     await session.start(order, game.exportState());
   }
@@ -645,7 +652,10 @@ export function setupOnline(ui) {
         card: findCard(g.state.players[i]?.cardId) || null,
       };
     });
-    return isRaidRoom(room.meta) ? withBoss(players) : players;
+    if (!isRaidRoom(room.meta)) return players;
+    // ボスは 試合の 中身から 見る（待合室の 設定が あとで 変わっても ずれない）
+    const boss = findBoss(g.state.pieces.find((p) => p.pi === g.order.length && !p.extra)?.defId) || bossOf(room.meta);
+    return withBoss(players, boss.id);
   }
 
   /** ランダムマッチの レート：先に「負け」で 計算（rating.begin は 同じ 試合なら 何もしない） */
@@ -698,7 +708,7 @@ export function setupOnline(ui) {
        <button class="btn big primary hidden" data-act="go">${T(`戦う！`)}</button>`,
       'deal-screen',
     );
-    whenFonts(() => el.querySelectorAll('.vs-eraser').forEach((c) => drawEraserPreview(c, c.dataset.id === RAID.eraser.id ? RAID.eraser : findEraser(c.dataset.id))));
+    whenFonts(() => el.querySelectorAll('.vs-eraser').forEach((c) => drawEraserPreview(c, findBoss(c.dataset.id)?.eraser || findEraser(c.dataset.id))));
     const flip = el.querySelector('.flip');
     const go = el.querySelector('[data-act=go]');
     const open = () => {
@@ -747,14 +757,17 @@ export function setupOnline(ui) {
   function showRaidResult(session, result, players, myIndex) {
     const R = result.raid;
     const reward = collection.finishMatch({ won: R.win }); // ふつうの オンラインと 同じ：5戦ごとの チケットに 数える
+    // 勝ったら みんなの 端末に かけら（同じ 試合を 2回 見ても 1回だけ 数える）
+    const prize = R.win ? collection.winRaid(players.find((p) => p.boss).eraser.id, session.lastGid) : null;
     const view = raidResultView(result, players, {
       myIndex,
-      extra: rewardsHTML(reward),
+      extra: (prize ? raidPrizeHTML(prize) : '') + rewardsHTML(reward),
       buttons: `${T('<button class="btn big primary" data-act="lobby">部屋に 戻る</button>')}
            <button class="btn ghost" data-act="leave">${T(`出る`)}</button>`,
     });
     const el = screen(view.html);
     view.bind(el, whenFonts);
+    if (prize) whenFonts(() => drawEraserPreview(el.querySelector('.shard-pic'), prize.eraser));
     if (R.win) ui.confetti(el);
     bindRoomButtons(session, el);
   }

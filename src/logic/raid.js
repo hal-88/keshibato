@@ -4,10 +4,10 @@
 // ボスは players の いちばん 最後。erasers[boss] が ボスの 体。
 import Matter from 'matter-js';
 import { PHYSICS } from '../config/physics.js';
-import { RAID } from '../config/raid.js';
+import { RAID, BOSSES, findBoss } from '../config/raid.js';
 import { deskSize, distanceToEdge, edgeClearance } from './geometry.js';
 
-const { Body } = Matter;
+const { Body, Query } = Matter;
 const lerp = (a, b, t) => a + (b - a) * t;
 
 /** 速さ v で すべりだした ときに 進む きょり */
@@ -31,12 +31,23 @@ function speedFor(dist, fa, decel) {
   return hi;
 }
 
+/** body が ボスの ほうへ 近づく 速さ（当たった 面に まっすぐな 分だけ。はなれる ときは マイナス） */
+function towardBoss(body, boss, normal) {
+  const dx = boss.position.x - body.position.x;
+  const dy = boss.position.y - body.position.y;
+  const l = Math.hypot(dx, dy) || 1;
+  let n = normal || { x: dx / l, y: dy / l };
+  if (n.x * dx + n.y * dy < 0) n = { x: -n.x, y: -n.y };
+  return (body.velocity.x - boss.velocity.x) * n.x + (body.velocity.y - boss.velocity.y) * n.y;
+}
+
 export class Raid {
   constructor(game) {
     this.game = game;
     this.boss = game.players.length - 1; // ボスの 番号
     this.humans = this.boss; // 人（と CPU の 仲間）の 数
-    this.max = RAID.hp[this.humans] ?? RAID.hp[4];
+    this.def = findBoss(game.players[this.boss].eraser?.id) || BOSSES[0]; // どの ボスか（数字と 技）
+    this.max = this.def.hp[this.humans] ?? this.def.hp[4];
     this.hp = this.max;
     this.lap = 1; // 何周目か（ボスが 動いたら 次の 周）
     this.next = null; // 予告中の 技 { type, x, y }（体当たりは 向き）
@@ -48,12 +59,14 @@ export class Raid {
     this._pending = 0; // このコマで けずれる 量（物理の あとで 体に 反映する）
     this._pendingAt = null;
     this._hitAt = new Map(); // 同じ 消しゴムが つづけて 当たった ときの まびき
+    this._trailAt = null; // ダッシュで さいごに ねばねばを おとした 場所
+    this._touchAt = new Map(); // さいごに ボスに ふれた 番（そっと ふれた 分は 1番に 1回だけ）
   }
 
   /** 体が できた あと：ボスを 大きくして、はじめの 予告を 決める */
   setup() {
     this.body();
-    this.next = this._pick(['charge']);
+    this.next = this._pick([this.def.first]);
   }
 
   /** ぜんぶ けずれたら 1、元気なら 0 */
@@ -84,26 +97,43 @@ export class Raid {
   sizeOf() {
     const t = this.worn;
     // 大きさは まっすぐ、重さは はじめに ぐっと へる（けずるほど 動くのが すぐ わかる）
-    return { sizeScale: lerp(RAID.size.full, RAID.size.worn, t), massScale: RAID.mass.full * Math.pow(RAID.mass.worn / RAID.mass.full, t) };
+    const { size, mass } = this.def;
+    return { sizeScale: lerp(size.full, size.worn, t), massScale: mass.full * Math.pow(mass.worn / mass.full, t) };
   }
   body() {
     this.game._refreshSize(this.bossPiece);
   }
 
-  /** ぶつかった（Game._onCollision から）。人の番に、だれかの 消しゴムが ボスに 強く 当たったら けずれる */
-  onHit(pa, pb, power, just, x, y) {
+  /** ぶつかった（Game._onCollision から）。人の番に、だれかの 消しゴムが ボスに 当たったら けずれる。normal … 当たった 面の 向き */
+  onHit(pa, pb, power, just, x, y, normal) {
     const g = this.game;
     if (!pa || !pb || (g.phase !== 'moving' && g.phase !== 'settling') || this.isBoss(g.turnIndex)) return;
     const boss = this.isBoss(pa.playerIndex) ? pa : this.isBoss(pb.playerIndex) ? pb : null;
     const o = boss === pa ? pb : pa;
     if (!boss || !boss.alive || this.isBoss(o.playerIndex)) return;
     const W = RAID.wear;
-    if (power < W.minPower || this.hp <= 0) return;
-    if (g.time - (this._hitAt.get(o.pid) ?? -1e9) < W.sameHitMs) return;
-    this._hitAt.set(o.pid, g.time);
+    if (this.hp <= 0) return;
+    if (power < W.minPower) {
+      if (this._touchAt.get(o.pid) === g.turnCount || towardBoss(o.body, boss.body, normal) <= 0) return; // こすれ・はなれる ところは 数えない
+    } else {
+      if (g.time - (this._hitAt.get(o.pid) ?? -1e9) < W.sameHitMs) return;
+      this._hitAt.set(o.pid, g.time);
+    }
+    this._touchAt.set(o.pid, g.turnCount);
     const heavy = o.body.isStatic ? 1 : Math.sqrt(o.body.mass / 4.6); // 重い 消しゴムほど よく けずれる
-    this._pending += Math.min(W.maxPerHit, power * heavy * (just ? W.justMul : 1));
+    this._pending += Math.min(W.maxPerHit, Math.max(W.touch, power * heavy * (just ? W.justMul : 1)));
     this._pendingAt = { x, y, just };
+  }
+
+  /** 弾いた しゅんかん（Game.flick から）。はじめから ボスに くっついて いると「ぶつかった」が 起きないので、押す 向きの 強さで 数える */
+  onFlick(e) {
+    const boss = this.bossPiece;
+    if (!boss?.alive || e === boss || e.airborne || !e.body.collisionFilter.mask) return;
+    const c = Query.collides(e.body, [boss.body])[0];
+    if (!c) return;
+    const push = towardBoss(e.body, boss.body, c.normal);
+    const at = c.supports?.[0] || e.body.position;
+    if (push > 0) this.onHit(e, boss, push, false, at.x, at.y, c.normal);
   }
 
   /** 物理の 1コマの あと：けずれた 分を 体に 反映・押されすぎを おさえる */
@@ -113,6 +143,7 @@ export class Raid {
       Body.setVelocity(this.bossPiece.body, { x: 0, y: 0 });
       Body.setAngularVelocity(this.bossPiece.body, 0);
     }
+    this._layTrail();
     const g = this.game;
     const b = this.bossPiece;
     if (!b.alive) return;
@@ -127,7 +158,7 @@ export class Raid {
       g._emit('wear', { ...this._pendingAt, amount, hp: this.hp, max: this.max, broken: before > 0 && this.hp === 0, playerIndex: g.turnIndex });
     }
     if (!this.isBoss(g.turnIndex) && this.hp > 0 && !b.body.isStatic) {
-      const cap = lerp(RAID.pushCap.full, RAID.pushCap.worn, this.worn * this.worn);
+      const cap = lerp(this.def.pushCap.full, this.def.pushCap.worn, this.worn * this.worn);
       const s = b.body.speed;
       if (s > cap) Body.setVelocity(b.body, { x: (b.body.velocity.x / s) * cap, y: (b.body.velocity.y / s) * cap });
     }
@@ -179,20 +210,23 @@ export class Raid {
   // ---- ボスの 技 ----
   /** 次の 技を 決める（only を わたすと その中から） */
   _pick(only = null) {
-    let list = Object.keys(RAID.moves).filter((k) => !only || only.includes(k));
-    if (!only && this.last && this.last !== 'charge') list = list.filter((k) => k !== this.last); // 机ゆらし・消しカスは つづけない
+    const moves = this.def.moves;
+    let list = Object.keys(moves).filter((k) => !only || only.includes(k));
+    if (!only && this.last && this.last !== 'charge') list = list.filter((k) => k !== this.last); // 体当たり 以外は つづけない
     // ふちに 近い ときは、かならず 体当たりで 中へ もどる
     const at = this.bossPiece.body.position;
-    if (!only && edgeClearance(this.game.desk, at.x, at.y) < RAID.moves.charge.edgeRoom + 10) list = ['charge'];
-    let r = Math.random() * list.reduce((s, k) => s + RAID.moves[k].weight, 0);
+    if (!only && edgeClearance(this.game.desk, at.x, at.y) < moves.charge.edgeRoom + 10) list = ['charge'];
+    let r = Math.random() * list.reduce((s, k) => s + moves[k].weight, 0);
     let type = list[list.length - 1];
     for (const k of list) {
-      r -= RAID.moves[k].weight;
+      r -= moves[k].weight;
       if (r < 0) {
         type = k;
         break;
       }
     }
+    if (type === 'stretch') return { type, a: this._aimArms() };
+    if (type === 'spit') return { type, at: this._aimSpit() };
     if (type !== 'charge') return { type };
     // 体当たり：だれか1人の いる ほうへ。向きは ここで 決めて、もう 変えない
     const b = this.bossPiece.body.position;
@@ -211,7 +245,7 @@ export class Raid {
 
   /** 体当たりの 通り道（ボスの 今の 場所から）{ x, y, ux, uy, len, half } */
   _lane(u) {
-    const M = RAID.moves.charge;
+    const M = this.def.moves.charge;
     const body = this.bossPiece.body;
     const { x, y } = body.position;
     const edge = distanceToEdge(this.game.desk, x, y, u.x, u.y);
@@ -232,14 +266,87 @@ export class Raid {
     return along > -ext && along < l.len + l.front + ext && Math.abs(dx * -l.uy + dy * l.ux) < l.half + ext;
   }
 
+  /** のびる うで：いちばん 多くの 人に 当たる 向き（少し ばらつく）。1本めの うでの 角度 */
+  _aimArms() {
+    const b = this.bossPiece.body.position;
+    const cand = this.aliveHumans().map((e) => e.body.position);
+    if (!cand.length) cand.push(this.seat(0));
+    let best = null;
+    for (const p of cand) {
+      const a = Math.atan2(p.y - b.y, p.x - b.x);
+      const w = this._arms(a);
+      const score = cand.filter((q) => this._armAt(w, q.x, q.y, 25)).length + Math.random() * 1.2;
+      if (!best || score > best.score) best = { a, score };
+    }
+    return best.a;
+  }
+  /** うでの 形 { x, y, a, arms, len, half }（ボスの 今の 場所から） */
+  _arms(a) {
+    const M = this.def.moves.stretch;
+    const { x, y } = this.bossPiece.body.position;
+    return { x, y, a, arms: M.arms[this.humans] ?? M.arms[4], len: this.game.pieceExtent(this.bossPiece) + M.reach * this.force, half: M.half };
+  }
+  /** (px, py) に とどいて いる うで { ux, uy, along }。なければ null */
+  _armAt(w, px, py, ext) {
+    const dx = px - w.x;
+    const dy = py - w.y;
+    for (let k = 0; k < w.arms; k++) {
+      const t = w.a + (k / w.arms) * Math.PI * 2;
+      const ux = Math.cos(t);
+      const uy = Math.sin(t);
+      const along = dx * ux + dy * uy;
+      if (along > 0 && along < w.len + ext && Math.abs(dx * -uy + dy * ux) < w.half + ext) return { ux, uy, along };
+    }
+    return null;
+  }
+
+  /** ねばねばとばし：みんなの いる ところ ＋ その近くに extra か所 */
+  _aimSpit() {
+    const M = this.def.moves.spit;
+    const desk = this.game.desk;
+    const on = (p) => edgeClearance(desk, p.x, p.y) > M.r * 0.5;
+    const cand = this.aliveHumans().map((e) => ({ x: e.body.position.x, y: e.body.position.y }));
+    if (!cand.length) cand.push(this.seat(0));
+    const at = cand.filter(on);
+    for (let k = 0, guard = 0; k < M.extra && guard < 40; guard++) {
+      const c = cand[Math.floor(Math.random() * cand.length)];
+      const a = Math.random() * Math.PI * 2;
+      const d = M.r * (2 + Math.random() * 1.6);
+      const p = { x: c.x + Math.cos(a) * d, y: c.y + Math.sin(a) * d };
+      if (!on(p) || at.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < M.r * 1.8)) continue;
+      at.push(p);
+      k++;
+    }
+    return at.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }));
+  }
+
+  /** 机に ねばねばを 残す（ふむと 止まる。ボス 自分には きかない＝Game._localFriction） */
+  _addNeba(x, y, r) {
+    const g = this.game;
+    if (edgeClearance(g.desk, x, y) < 8) return;
+    g.waxZones.push({ x, y, r, scale: this.def.neba.scale, owner: this.boss, kind: 'neri', by: this.boss });
+    const mine = g.waxZones.filter((z) => z.kind === 'neri' && z.by === this.boss);
+    if (mine.length > this.def.neba.max) g.waxZones.splice(g.waxZones.indexOf(mine[0]), 1);
+  }
+  /** ダッシュの 通った あとに ねばねばを 残す */
+  _layTrail() {
+    const T = this.def.moves.charge?.trail;
+    const b = this.bossPiece;
+    if (!T || !this._trailAt || !b.alive || this.last !== 'charge' || !this.isBoss(this.game.turnIndex) || this.game.phase !== 'moving') return;
+    const { x, y } = b.body.position;
+    if (Math.hypot(x - this._trailAt.x, y - this._trailAt.y) < T.every) return;
+    this._addNeba(this._trailAt.x, this._trailAt.y, T.r);
+    this._trailAt = { x, y };
+  }
+
   /** 机ゆらし・消しカスばくはつの 強さ（人数で かわる） */
   get force() {
-    return RAID.force[this.humans] ?? 1;
+    return this.def.force[this.humans] ?? 1;
   }
 
   /** ばくはつの とどく 半径（ボスの 体の 大きさ ＋ range） */
   _blastR() {
-    return this.game.pieceExtent(this.bossPiece) + RAID.moves.crumbs.range * this.force;
+    return this.game.pieceExtent(this.bossPiece) + this.def.moves.crumbs.range * this.force;
   }
 
   /** 机ゆらしで (x, y) の ものが 落ちるか */
@@ -253,8 +360,10 @@ export class Raid {
   warning() {
     const n = this.next;
     if (!n || !this.bossPiece.alive) return null;
-    const M = RAID.moves[n.type];
+    const M = this.def.moves[n.type];
     if (n.type === 'charge') return { type: 'charge', ...this._lane(n) };
+    if (n.type === 'stretch') return { type: 'stretch', ...this._arms(n.a) };
+    if (n.type === 'spit') return { type: 'spit', at: n.at || [], r: M.r };
     if (n.type === 'crumbs') {
       const { x, y } = this.bossPiece.body.position;
       return { type: 'crumbs', x, y, r: this._blastR() };
@@ -268,6 +377,8 @@ export class Raid {
     if (!w) return false;
     if (w.type === 'charge') return w.len > 40 && this._inLane(w, x, y, ext);
     if (w.type === 'crumbs') return Math.hypot(x - w.x, y - w.y) < w.r;
+    if (w.type === 'stretch') return !!this._armAt(w, x, y, ext);
+    if (w.type === 'spit') return w.at.some((p) => Math.hypot(x - p.x, y - p.y) < w.r + 6);
     return this._quakeFalls(x, y, w.push);
   }
 
@@ -284,7 +395,7 @@ export class Raid {
     const g = this.game;
     if (g.phase !== 'aim' || !this.isBoss(g.turnIndex) || !this.bossPiece.alive) return false;
     const move = this.next || this._pick();
-    const M = RAID.moves[move.type];
+    const M = this.def.moves[move.type];
     const b = this.bossPiece;
     const at = { ...b.body.position };
     g.turn.flicked = true;
@@ -296,9 +407,24 @@ export class Raid {
       Body.setVelocity(e.body, { x: ux * v, y: uy * v });
     };
     const targets = g._allPieces().filter((e) => e.alive && !this.isBoss(e.playerIndex));
+    for (const e of targets) e.unstuck = move.type === 'stretch'; // うでに とばされた ときは、ねばねばから はがれる
     if (move.type === 'charge') {
       const l = this._lane(move);
       shove(b, move.x, move.y, l.len);
+      this._trailAt = { ...at };
+    } else if (move.type === 'stretch') {
+      const w = this._arms(move.a);
+      const r0 = g.pieceExtent(b);
+      for (const e of targets) {
+        const p = e.body.position;
+        const arm = this._armAt(w, p.x, p.y, g.pieceExtent(e) * 0.8);
+        if (!arm) continue;
+        const near = 1 - Math.min(1, Math.max(0, arm.along - r0) / (w.len - r0)); // 1 … ボスに くっついている
+        shove(e, arm.ux, arm.uy, lerp(M.minPush, M.push, near) * this.force);
+        Body.setAngularVelocity(e.body, (Math.random() - 0.5) * 0.2);
+      }
+    } else if (move.type === 'spit') {
+      for (const p of move.at || []) this._addNeba(p.x, p.y, M.r);
     } else if (move.type === 'quake') {
       for (const e of targets) {
         const p = e.body.position;
@@ -321,7 +447,11 @@ export class Raid {
     this.last = move.type;
     this.next = null;
     g._startMotion('moving');
-    g._emit('bossAct', { type: move.type, x: at.x, y: at.y, ux: move.x ?? 0, uy: move.y ?? 0, r: move.type === 'crumbs' ? this._blastR() : 0 });
+    g._emit('bossAct', {
+      type: move.type, x: at.x, y: at.y, ux: move.x ?? 0, uy: move.y ?? 0, r: move.type === 'crumbs' ? this._blastR() : 0,
+      ...(move.type === 'stretch' ? { ...this._arms(move.a), r: this.bossPiece.body.circleRadius || 0 } : null),
+      ...(move.type === 'spit' ? { at: move.at || [], r: M.r } : null),
+    });
     return true;
   }
 
@@ -372,7 +502,7 @@ export class Raid {
   /** 番の おわりに 送る 分（Game.exportState から）。max・人数・ボスの 番号は players から きまる */
   export() {
     return {
-      hp: this.hp, lap: this.lap, next: this.next ? { ...this.next } : null, last: this.last, retries: this.retries,
+      hp: this.hp, lap: this.lap, next: this.next ? { ...this.next, ...(this.next.at && { at: this.next.at.map((p) => ({ ...p })) }) } : null, last: this.last, retries: this.retries,
       down: [...this.down], damage: [...this.damage], falls: [...this.falls],
     };
   }
@@ -390,6 +520,7 @@ export class Raid {
     this._pending = 0;
     this._pendingAt = null;
     this._hitAt.clear();
+    this._touchAt.clear();
   }
 
   view() {

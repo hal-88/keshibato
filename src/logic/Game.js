@@ -587,6 +587,21 @@ export class Game {
     this._emit('trait', { type: 'hop', playerIndex: e.playerIndex, x: p.x, y: p.y, value: h.n });
   }
 
+  /** ネリゴンのかけら：止まった ところに ねばねばを 残す（古いのから 消える） */
+  _applyNebaspot() {
+    const m = this.turn.nebaspot;
+    if (!m || m.done || this.phase !== 'moving') return;
+    const e = this.erasers[this.turnIndex];
+    if (!e.alive || e.body.speed > 0.8 || this.time - this.turn.flickAt < 200) return;
+    m.done = true;
+    const t = traitOf(e);
+    const p = e.body.position;
+    this.waxZones.push({ x: p.x, y: p.y, r: t.r ?? 40, scale: t.scale ?? 2.6, owner: e.playerIndex, kind: 'neri', by: e.playerIndex });
+    const mine = this.waxZones.filter((z) => z.kind === 'neri' && z.by === e.playerIndex);
+    if (mine.length > (t.max ?? 2)) this.waxZones.splice(this.waxZones.indexOf(mine[0]), 1);
+    this._emit('trait', { type: 'nebaspot', playerIndex: e.playerIndex, x: p.x, y: p.y });
+  }
+
   /** モルッキー：止まる ときに まわりの 相手を まとめて 押す */
   _applyMolkky() {
     const m = this.turn.molkky;
@@ -923,6 +938,8 @@ export class Game {
     if (t.id === 'hopscotch') this.turn.hop = { sx: e.body.position.x, sy: e.body.position.y, n: 0, next: t.first ?? 70 };
     // モルッキー：止まる ときに まとめて 押す
     if (t.id === 'molkky') this.turn.molkky = { done: false };
+    // ネリゴンのかけら：止まった ところに ねばねばを 残す
+    if (t.id === 'nebaspot') this.turn.nebaspot = { done: false };
     // ユキダマン：どれだけ 転がったか
     if (t.id === 'snowball') this.turn.snowFrom = { x: e.body.position.x, y: e.body.position.y };
     // ドミノン・バンブー：はじめて 弾いたとき
@@ -994,6 +1011,7 @@ export class Game {
     this.turn.flicked = true;
     this.turn.flickAt = this.time;
     this._startMotion('moving');
+    this.raid?.onFlick(e);
     this._emit('flick', { playerIndex, strength: s, confused, backfire });
     return true;
   }
@@ -1807,6 +1825,7 @@ export class Game {
       this._applyBoomerang(dt);
       this._applyHop();
       this._applyMolkky();
+      this._applyNebaspot();
       this._applyDeskBrake(dt);
       this._applyFloat(dt);
       this._guardTunnel();
@@ -2037,6 +2056,14 @@ export class Game {
     }
   }
 
+  // ねりけしの ねばねばが きかない とき：自分（レイドでは 味方も）の ねばねば・ボスの うでに とばされた とき・
+  // ボスが みんなに 押されて いる とき（ボスの 番の ダッシュだけ 止まりやすい）
+  _offNeba(e, z) {
+    if (!this.isFoe(z.by, e.playerIndex)) return true;
+    if (e.unstuck && this.turnIndex === z.by) return true;
+    return !!this.raid?.isBoss(e.playerIndex) && this.turnIndex !== e.playerIndex;
+  }
+
   // その場所のすべりやすさ（ワックスがけの中は小さくなる。クロケシは相手のワックスがきかない）
   _localFriction(e) {
     const { x, y } = e.body.position;
@@ -2045,6 +2072,7 @@ export class Game {
     for (const z of this.waxZones) {
       if (!z.stage && this._guarded(e, z.owner)) continue; // 机の しかけは クロケシにも きく
       if ((z.kind === 'ice' || z.kind === 'milk') && z.by === e.playerIndex) continue; // アイスケシ・ギュウニュウは 自分の こおり・牛乳では すべらない
+      if (z.kind === 'neri' && this._offNeba(e, z)) continue;
       if ((z.kind === 'sugar' || z.kind === 'pebble') && z.by === e.playerIndex && z.turn === this.turnCount) continue; // アゲパン：いま まいている 砂糖では 止まらない
       if (!this._inZone(z, x, y)) continue;
       if (z.scale < 1) lo = Math.min(lo, z.scale);
@@ -2146,7 +2174,12 @@ export class Game {
       const a = pair.bodyA;
       const b = pair.bodyB;
       const power = Math.max(a.speed || 0, b.speed || 0);
-      if (power < 1.2) continue;
+      if (power < 1.2) {
+        // レイド：そっと ふれた だけ でも ボスは 少し けずれる
+        const at = pair.collision?.supports?.[0] || a.position;
+        if (this.raid) this.raid.onHit(a.plugin?.piece, b.plugin?.piece, power, false, at.x, at.y, pair.collision?.normal);
+        continue;
+      }
       // 当たった 場所：面と 面で 当たった ときは 2点の まん中（片方の 角だけ だと、まっすぐ 当たっても ずれて 見える）
       const sups = pair.collision?.supports || [];
       const nSup = Math.min(pair.collision?.supportCount ?? sups.length, sups.length);
@@ -2170,7 +2203,7 @@ export class Game {
       // 当たり方（まん中・はし・回転）で 押す 力と 回り方が きまる（ランダムでは ない）
       const how = this._hitTransfer(a, b, x, y, power);
       if (pa && pb && this.phase === 'moving') this._cardHit(pair, pa, pb);
-      if (pa && pb) this.raid?.onHit(pa, pb, power, how.just, x, y);
+      if (pa && pb) this.raid?.onHit(pa, pb, power, how.just, x, y, pair.collision?.normal);
       // 弾いた人の 消しゴムが 相手に 当たった（CPU の カーブが「当たった あと」を 知る ため）
       if (pa && pb && this.phase === 'moving' && this.isFoe(pa.playerIndex, pb.playerIndex) && (pa.playerIndex === this.turnIndex || pb.playerIndex === this.turnIndex)) this.turn.hitFoe = true;
       if (pa) this._traitHit(pa, pb, power, x, y);
@@ -2660,6 +2693,27 @@ export class Game {
           if (e.toppleUntil < this.time) this._emit('trait', { type: 'topple', playerIndex: e.playerIndex, x: pos.x, y: pos.y });
           e.toppleUntil = this.time + (t.ms ?? 1000);
         }
+        break;
+      case 'kingquake': // ケシキングのかけら：自分の番に 強く 当てると 机が ゆれて、当てた 相手の ほかの 相手も ずれる。反動で 自分も 後ろへ
+        if (o && this.isFoe(e.playerIndex, o.playerIndex) && this._isShooter(e) && !this.turn.quakeDone && power >= (t.minPower ?? 5)) {
+          this.turn.quakeDone = true;
+          const R = t.range ?? 190;
+          for (const x2 of this._allPieces()) {
+            if (!x2.alive || x2 === o || !this.isFoe(e.playerIndex, x2.playerIndex) || x2.body.isStatic) continue;
+            const dx = x2.body.position.x - pos.x;
+            const dy = x2.body.position.y - pos.y;
+            const d = Math.hypot(dx, dy) || 1;
+            if (d > R) continue;
+            addPush(x2, { x: dx / d, y: dy / d }, (t.push ?? 2.2) * (1 - (d / R) * 0.5));
+          }
+          const a = away();
+          addPush(o, a, t.hit ?? 0.7);
+          addPush(e, { x: -a.x, y: -a.y }, t.recoil ?? 1.6);
+          this._emit('trait', { type: 'kingquake', playerIndex: e.playerIndex, x: pos.x, y: pos.y });
+        }
+        break;
+      case 'nebaspot': // ネリゴンのかけら：やわらかいので 当てる力が 弱い
+        if (o && this.isFoe(e.playerIndex, o.playerIndex) && this._isShooter(e) && !o.body.isStatic) o.absorbNext = t.hitScale ?? 0.8;
         break;
       case 'noodle': // ソフトメン：細いので 当てる力が 弱い
         if (o && o.playerIndex !== e.playerIndex && this._isShooter(e) && !o.body.isStatic) {

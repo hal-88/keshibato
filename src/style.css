@@ -2733,6 +2733,22 @@ canvas.board {
   box-shadow: 0 0 0 3px #d4a017 inset;
 }
 
+/* ---- レイドの ボスの かけら ---- */
+.rarity-tag.r-boss {
+  background: linear-gradient(90deg, #5e2a86, #9b59c9, #5e2a86);
+  color: #fff;
+}
+.r-boss.choice,
+.r-boss.zukan-cell,
+.r-boss.modal,
+.r-boss.reward {
+  border: 4px double #7b3fa8;
+  background: linear-gradient(#fdfaff, #efe3fa);
+}
+.picker-item.r-boss {
+  box-shadow: 0 0 0 3px #7b3fa8 inset;
+}
+
 /* ---- トーナメント表 ---- */
 .bracket-screen {
   gap: 12px;
@@ -3873,6 +3889,19 @@ canvas.board {
   line-height: 1.2;
   word-break: keep-all;
 }
+/* ボスの かけらは 名前が 長いので 2行に */
+.raid-prize .nb {
+  display: inline-block;
+}
+.zukan-cell.r-boss .zukan-name {
+  font-size: 11px;
+  letter-spacing: -0.03em;
+}
+.eraser-choice.tile.r-boss .choice-name {
+  font-size: 11px;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
 .eraser-choice.tile .fav-btn {
   top: 1px;
   right: 3px;
@@ -4973,6 +5002,7 @@ canvas.board {
 .r-ultra { --dd-fill: dd-galaxy; }
 .r-legend { --dd-fill: dd-legend; }
 .r-champion { --dd-fill: dd-gold; }
+.r-boss { --dd-fill: #efe3fa; }
 .ttl-trophy {
   --dd-fill: #fff3c4;
   border: none;
@@ -5493,7 +5523,110 @@ canvas.board {
   height: 188px;
 }
 .raid-intro .announce-title {
-  color: #7b3fa8;
+  color: var(--boss, #7b3fa8);
+}
+.raid-intro-note {
+  margin: 0;
+  font-weight: 800;
+  font-size: 17px;
+  color: #fff;
+  text-align: center;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+}
+/* どの ボスに いどむ？ */
+.boss-choices {
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 20px;
+  width: min(900px, 100%);
+}
+.screen-in.has-scroll .boss-choices {
+  align-content: safe center;
+}
+.boss-choices .boss-choice {
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 18px 16px;
+}
+.boss-choice.locked {
+  opacity: 1;
+  cursor: default;
+}
+.boss-choice-pic {
+  width: 340px;
+  height: 240px;
+  max-width: 100%;
+}
+@media (max-width: 700px), (max-height: 600px) {
+  .boss-choices {
+    gap: 12px;
+  }
+  .boss-choices .boss-choice {
+    gap: 4px;
+    padding: 10px 14px;
+  }
+  .boss-choice-pic {
+    width: 200px;
+    height: 136px;
+  }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .boss-choice-pic {
+    width: 130px;
+    height: 88px;
+  }
+}
+.boss-choice .choice-name {
+  font-size: 22px;
+  color: var(--boss, #7b3fa8);
+}
+.boss-choice.locked .choice-name,
+.boss-choice.locked .choice-desc {
+  color: #6b6157;
+}
+.boss-choice .choice-desc {
+  font-size: 15px;
+}
+.boss-shard {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 4px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: left;
+}
+.boss-shard-pic {
+  width: 76px;
+  height: 52px;
+  flex: none;
+}
+/* 結果画面の ごほうび */
+.raid-prize {
+  max-width: min(560px, 100%);
+}
+.raid-prize .shard-pic {
+  width: 110px;
+  height: 76px;
+  flex: none;
+}
+.raid-prize-name {
+  font-size: 18px;
+}
+.raid-prize-sub {
+  font-size: 14px;
+}
+.raid-prize .trait {
+  font-size: 14px;
+  font-weight: 600;
+}
+.raid-unlock {
+  margin: 0;
+  font-weight: 900;
+  font-size: 18px;
+  color: var(--boss, #7b3fa8);
 }
 .raid-steps {
   list-style: none;
@@ -5627,6 +5760,9 @@ canvas.board {
 @media (max-height: 480px) and (orientation: landscape) {
   .raid-intro {
     gap: 6px;
+  }
+  .raid-intro-note {
+    font-size: 14px;
   }
   .raid-boss-pic {
     width: 130px;

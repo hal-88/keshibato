@@ -1,7 +1,8 @@
 // 図鑑のデータ（持っている消しゴム・見たもの・ガチャチケット）。
 // この端末のブラウザの中だけに保存する（1台に1つ）。保存できない環境でもゲームは動く。
 
-import { ERASERS, START_ERASER_IDS, GACHA_ERASERS, REGULAR_ERASERS, CHAMPION_ERASERS, MUKASHI_ERASERS, findEraser, pickByRarity } from '../config/erasers.js';
+import { ERASERS, START_ERASER_IDS, GACHA_ERASERS, REGULAR_ERASERS, CHAMPION_ERASERS, MUKASHI_ERASERS, SHARD_STEPS, findEraser, grownEraser, pickByRarity, shardStage } from '../config/erasers.js';
+import { BOSSES } from '../config/raid.js';
 import { GAME } from '../config/game.js';
 import { T } from '../i18n.js';
 
@@ -39,7 +40,9 @@ const fresh = () => ({
   pulls: 0,
   bestStreak: 0, // CPU 連勝チャレンジのベスト記録
   kira: [], // ガチャで 2回出た「キラ」（見た目だけ キラキラ）
-  shards: 0, // ガチャで 3回目からの ダブりで たまる かけら
+  shards: 0, // ガチャで 3回目からの ダブりで たまる きれはし
+  bossWins: {}, // レイドで ボスを たおした 回数 { ボスの id: 回数 }
+  raidGid: '', // さいごに 数えた オンラインの レイドの 番号（同じ 試合を 2回 数えない）
   pullsSinceNew: 0, // 持っていないものが 出なかった 回数（ガチャの 新しいもの保証）
   favorites: [], // お気に入りの消しゴム（3つまで。選ぶ画面で いちばん上に出る）
   trophies: [], // トーナメントで優勝した記録 [{ date, size, cup, name, usedEraserId, eraserId }]
@@ -131,7 +134,7 @@ export const collection = {
     data.tickets += n;
     save();
   },
-  /** かけらを もらう（5こで チケット1枚に 自動で かわる）。かわった 枚数を かえす */
+  /** きれはしを もらう（5こで チケット1枚に 自動で かわる）。かわった 枚数を かえす */
   addShards(n) {
     reload();
     const per = GAME.collection.shardsPerTicket;
@@ -192,6 +195,18 @@ export const collection = {
     };
   },
   isKira: (id) => (data.kira || []).includes(id),
+  /** この ボスを たおした 回数 */
+  bossWins: (bossId) => data.bossWins?.[bossId] || 0,
+  /** 次に 戦える ボスか（はじめの ボスは いつでも。次からは 1つ前の ボスを たおすと 出てくる） */
+  bossOpen(bossId) {
+    const i = BOSSES.findIndex((b) => b.id === bossId);
+    return i === 0 || collection.bossWins(bossId) > 0 || (i > 0 && collection.bossWins(BOSSES[i - 1].id) > 0);
+  },
+  /** 持ち主に 見せる 消しゴム（ボスの かけらは たおした 回数で 見た目が 育つ） */
+  mine(def) {
+    const boss = def?.raid && BOSSES.find((b) => b.shard === def.id);
+    return boss ? grownEraser(def, collection.bossWins(boss.id)) : def;
+  },
   shards: () => data.shards || 0,
   /** あと何回で 新しいものが かくてい（持っていないものが もうないときは null） */
   pullsToNew(mode = 'normal') {
@@ -265,7 +280,7 @@ export const collection = {
   /**
    * ガチャを 1回 引く
    * @returns {{ def, kind: 'new'|'kira'|'shard', shards: number, ticketBack: boolean, forced: boolean } | null}
-   *   new … はじめて／kira … 2回目（キラに なった）／shard … 3回目から（かけら +1。5こで チケット1枚）
+   *   new … はじめて／kira … 2回目（キラに なった）／shard … 3回目から（きれはし +1。5こで チケット1枚）
    */
   pullGacha(mode = 'normal', { rareUp = false } = {}) {
     reload();
@@ -350,6 +365,34 @@ export const collection = {
    * トーナメントで優勝したとき：優勝限定の消しゴムを ランダムで1つ（まだ持っていないもの）
    * @returns {{ eraser: object|null, wins: number }} eraser は もらえた消しゴム（ぜんぶ持っていたら null）
    */
+  /**
+   * レイドで ボスを たおした。はじめてなら かけらが 手に入る。2回目からは 見た目が 育つ
+   * { eraser, isNew, grew, wins, toNext, unlocked } を かえす（toNext＝あと 何回で 育つか。もう 育たない なら 0）
+   * gid＝オンラインの 試合の 番号。もう 数えた 試合なら 回数は ふやさない
+   */
+  winRaid(bossId, gid = '') {
+    reload();
+    const i = BOSSES.findIndex((b) => b.id === bossId);
+    if (i < 0) return null;
+    const def = findEraser(BOSSES[i].shard);
+    const next = BOSSES[i + 1];
+    const wasOpen = next && collection.bossOpen(next.id);
+    const before = collection.bossWins(bossId);
+    const wins = before + (gid && data.raidGid === gid ? 0 : 1);
+    if (gid) data.raidGid = gid;
+    data.bossWins = { ...data.bossWins, [bossId]: wins };
+    const isNew = addUnique(data.owned, [def.id]);
+    addUnique(data.seen, [def.id]);
+    save();
+    return {
+      eraser: grownEraser(def, wins),
+      isNew,
+      grew: !isNew && shardStage(wins) > shardStage(before),
+      wins,
+      toNext: Math.max(0, (SHARD_STEPS.find((n) => n > wins) || wins) - wins),
+      unlocked: next && !wasOpen ? next : null,
+    };
+  },
   winTournament({ size = 8, cup = T('CPU杯'), name = T('あなた'), usedEraserId = null } = {}) {
     reload();
     const left = CHAMPION_ERASERS.filter((e) => !data.owned.includes(e.id));

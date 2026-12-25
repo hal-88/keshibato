@@ -40,13 +40,14 @@ export function pullPicsHTML() {
 /**
  * 遊び方の まどを 開く（parent＝今の 画面の 上に かさねる）
  * raid … レイドの 人数（わたすと ボスと たたかう ルールに かえる）
+ * boss … その ボスの 消しゴム（raid の とき いっしょに わたす）
  * onCards … わたすと「カードの 説明を 見る」ボタンを 出す（図鑑の カードへ）
  */
-export function openHowTo(parent, { onCards, raid = 0 } = {}) {
+export function openHowTo(parent, { onCards, raid = 0, boss = null } = {}) {
   const goal = raid
     ? [
         T(`当てると けずれて、小さく 軽くなる`),
-        T(`みんなの あとは ケシキングの番。赤い ところから にげよう`),
+        T(`みんなの あとは {0}の番。赤い ところから にげよう`, boss.name),
         T(`最後は 机から 落とせば 勝ち！`),
         raid === 1
           ? T(`落ちても {0}回まで もどれる。そのあと 落ちたら 負け`, RAID.soloRetries)
