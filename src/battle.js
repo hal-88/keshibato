@@ -647,7 +647,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
       later(500, () => toast(T('ボロボロだ！ 机から 落とせ！'), '#ffd54f', 'crown'));
     }
   });
-  on('bossAct', ({ type, x, y, r, a, arms, len, half, at = [] }) => { // at が 空だと 通信で 消える
+  on('bossAct', ({ type, x, y, r, a, arms, len, half, dir, r1, r2, ux, uy, at = [] }) => { // at が 空だと 通信で 消える
     updateRaidBar();
     const goo = game.raid.def.color;
     if (type === 'charge') {
@@ -671,6 +671,31 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
         sfx.splat();
         renderer.shake(260, 5);
         at.forEach((p) => renderer.addEffect({ type: 'ring', x: p.x, y: p.y, color: goo, dur: 460, r: r * 0.5, grow: r * 0.8 }));
+      });
+    } else if (type === 'spin') {
+      // 大回転：その場で ぐるぐる 回って、まわりを はじき飛ばす
+      sfx.motor();
+      sfx.whoosh();
+      renderer.shake(460, 8);
+      renderer.addEffect({ type: 'gale', x, y, r, dir, dur: 760 });
+    } else if (type === 'ring') {
+      // ビリビリしんどう：電気の 輪が 外へ ひろがる
+      sfx.zap();
+      renderer.shake(560, 9);
+      renderer.addEffect({ type: 'zap', x, y, r1, r2, dur: 720 });
+    } else if (type === 'wipe') {
+      // ひとふき：机 ぜんぶを ふく
+      sfx.wipe();
+      renderer.shake(520, 8);
+      renderer.addEffect({ type: 'blow', x: 0, y: 0, ux, uy, dur: 820 });
+    } else if (type === 'powder') {
+      // 粉まき：粉の 玉が 飛んで、落ちた 所で もくもく
+      sfx.whoosh();
+      at.forEach((p) => renderer.addEffect({ type: 'glob', x, y, tx: p.x, ty: p.y, r, dur: 300, fill: '#fbf8f0', edge: '#cfc6b4' }));
+      later(300, () => {
+        sfx.puff();
+        renderer.shake(220, 4);
+        at.forEach((p) => renderer.addEffect({ type: 'puff', x: p.x, y: p.y, r, dur: 700 }));
       });
     } else {
       sfx.crumble();
@@ -795,6 +820,14 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     } else if (type === 'nebaspot') {
       sfx.splat();
       say(T('ネトッ'), '#2f8f74', 18, 1000);
+    } else if (type === 'chalkspot') {
+      sfx.puff();
+      renderer.addEffect({ type: 'puff', x, y, r: 46, dur: 600 });
+      say(T('ポフッ'), '#8a6a4a', 18, 1000);
+    } else if (type === 'drillspin') {
+      sfx.motor();
+      renderer.addEffect({ type: 'gale', x, y, r: 62, dir: 1, dur: 420, small: true });
+      say(T('ギュルッ！'), '#1f6fb5', 20, 1000);
     } else if (type === 'capoeira') {
       sfx.whoosh();
       renderer.addEffect({ type: 'ring', x, y, color: '#ffd600', dur: 600, r: 30, grow: 110 });

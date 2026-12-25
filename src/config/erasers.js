@@ -1239,6 +1239,24 @@ export const ERASERS = [
     stats: { power: 3, balance: 4, speed: 2 },
     trait: { id: 'nebaspot', name: T('ねばねばの あと'), desc: T('自分の 番に 止まった ところに、ねばねばを 残す（2つまで）。相手が ふむと 止まりやすい。でも やわらかいので 当てる力は 少し 弱い'), r: 50, scale: 3, max: 2, hitScale: 0.96 },
   },
+  {
+    id: 'shard-denki', rarity: 'boss', raid: true,
+    name: T('ギュイーンのかけら'),
+    desc: T('電動消しゴム ギュイーンの かけら'),
+    shape: { type: 'rect', w: 60, h: 30, chamfer: 12 },
+    look: { art: 'denkiShard', body: '#f6f3ea', sleeve: '#1f6fb5', sleeveText: '' },
+    stats: { power: 3, balance: 3, speed: 3 },
+    trait: { id: 'drillspin', name: T('ギュルッと回転'), desc: T('自分の 番に 強く 当てると、相手が 進む向きの 右へ ぐいっと ずれる。でも 反動で 自分も 左へ ずれる'), minPower: 4, push: 3.8, recoil: 0.9 },
+  },
+  {
+    id: 'shard-kokuban', rarity: 'boss', raid: true,
+    name: T('コクバーンのかけら'),
+    desc: T('黒板消し コクバーンの かけら'),
+    shape: { type: 'rect', w: 56, h: 34, chamfer: 6 },
+    look: { art: 'kokubanShard', body: '#3f4a5c', sleeve: '#b5642e', sleeveText: '' },
+    stats: { power: 3, balance: 3, speed: 3 },
+    trait: { id: 'chalkspot', name: T('粉の あと'), desc: T('自分の 番に 止まった ところに、チョークの 粉を 残す（2つまで）。相手が ふむと よく すべる。でも フェルトが やわらかいので 当てる力は 少し 弱い'), r: 50, scale: 0.45, max: 2, hitScale: 0.96 },
+  },
 ];
 
 // はじめから持っている消しゴム（図鑑）

@@ -226,7 +226,9 @@ export class Raid {
       }
     }
     if (type === 'stretch') return { type, a: this._aimArms() };
-    if (type === 'spit') return { type, at: this._aimSpit() };
+    if (type === 'spit' || type === 'powder') return { type, at: this._aimSpots(moves[type]) };
+    if (type === 'spin') return { type, dir: Math.random() < 0.5 ? 1 : -1 };
+    if (type === 'wipe') return { type, a: this._aimWipe() };
     if (type !== 'charge') return { type };
     // 体当たり：だれか1人の いる ほうへ。向きは ここで 決めて、もう 変えない
     const b = this.bossPiece.body.position;
@@ -300,9 +302,8 @@ export class Raid {
     return null;
   }
 
-  /** ねばねばとばし：みんなの いる ところ ＋ その近くに extra か所 */
-  _aimSpit() {
-    const M = this.def.moves.spit;
+  /** ねばねばとばし・粉まき：みんなの いる ところ ＋ その近くに extra か所 */
+  _aimSpots(M) {
     const desk = this.game.desk;
     const on = (p) => edgeClearance(desk, p.x, p.y) > M.r * 0.5;
     const cand = this.aliveHumans().map((e) => ({ x: e.body.position.x, y: e.body.position.y }));
@@ -320,22 +321,63 @@ export class Raid {
     return at.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }));
   }
 
-  /** 机に ねばねばを 残す（ふむと 止まる。ボス 自分には きかない＝Game._localFriction） */
-  _addNeba(x, y, r) {
-    const g = this.game;
-    if (edgeClearance(g.desk, x, y) < 8) return;
-    g.waxZones.push({ x, y, r, scale: this.def.neba.scale, owner: this.boss, kind: 'neri', by: this.boss });
-    const mine = g.waxZones.filter((z) => z.kind === 'neri' && z.by === this.boss);
-    if (mine.length > this.def.neba.max) g.waxZones.splice(g.waxZones.indexOf(mine[0]), 1);
+  /** 大回転・しんどうの 形 { x, y, r … }（ボスの 今の 場所から） */
+  _spin(dir) {
+    const { x, y } = this.bossPiece.body.position;
+    return { x, y, r: this.game.pieceExtent(this.bossPiece) + this.def.moves.spin.range * this.force, dir };
   }
-  /** ダッシュの 通った あとに ねばねばを 残す */
+  _ring() {
+    const M = this.def.moves.ring;
+    const { x, y } = this.bossPiece.body.position;
+    const r0 = this.game.pieceExtent(this.bossPiece);
+    return { x, y, r1: r0 + M.inner, r2: r0 + M.outer * this.force };
+  }
+
+  /** ひとふき：いちばん 多くの 人を 落とせる 向き（少し ばらつく） */
+  _aimWipe() {
+    const cand = this.aliveHumans().map((e) => e.body.position);
+    if (!cand.length) cand.push(this.seat(0));
+    const off = Math.random() * Math.PI * 2;
+    let best = null;
+    for (let k = 0; k < 12; k++) {
+      const a = off + (k / 12) * Math.PI * 2;
+      const w = this._wipe(a);
+      const score = cand.filter((p) => this._wipeFalls(w, p.x, p.y)).length + Math.random() * 1.2;
+      if (!best || score > best.score) best = { a, score };
+    }
+    return best.a;
+  }
+  /** ひとふきの 形 { ux, uy, push, slip, chalk }（chalk … とくに 遠くまで すべる 粉の 場所） */
+  _wipe(a) {
+    const M = this.def.moves.wipe;
+    const chalk = this.game.waxZones.filter((z) => z.kind === 'chalk' && z.by === this.boss).map(({ x, y, r }) => ({ x, y, r }));
+    return { ux: Math.cos(a), uy: Math.sin(a), push: M.push * this.force, slip: M.slip, chalk };
+  }
+  /** ひとふきで (x, y) の ものが すべる 長さ・落ちるか */
+  _wipeDist(w, x, y) {
+    return w.push * (w.chalk.some((z) => Math.hypot(x - z.x, y - z.y) < z.r) ? w.slip : 1);
+  }
+  _wipeFalls(w, x, y) {
+    return distanceToEdge(this.game.desk, x, y, w.ux, w.uy) < this._wipeDist(w, x, y);
+  }
+
+  /** 机に 床（ねばねば・チョークの 粉）を 残す（ボス 自分の ダッシュには きかない＝Game._localFriction） */
+  _addFloor(x, y, r) {
+    const g = this.game;
+    const { kind, scale, max } = this.def.floor;
+    if (edgeClearance(g.desk, x, y) < 8) return;
+    g.waxZones.push({ x, y, r, scale, owner: this.boss, kind, by: this.boss });
+    const mine = g.waxZones.filter((z) => z.kind === kind && z.by === this.boss);
+    if (mine.length > max) g.waxZones.splice(g.waxZones.indexOf(mine[0]), 1);
+  }
+  /** ダッシュの 通った あとに 床を 残す */
   _layTrail() {
     const T = this.def.moves.charge?.trail;
     const b = this.bossPiece;
     if (!T || !this._trailAt || !b.alive || this.last !== 'charge' || !this.isBoss(this.game.turnIndex) || this.game.phase !== 'moving') return;
     const { x, y } = b.body.position;
     if (Math.hypot(x - this._trailAt.x, y - this._trailAt.y) < T.every) return;
-    this._addNeba(this._trailAt.x, this._trailAt.y, T.r);
+    this._addFloor(this._trailAt.x, this._trailAt.y, T.r);
     this._trailAt = { x, y };
   }
 
@@ -363,7 +405,10 @@ export class Raid {
     const M = this.def.moves[n.type];
     if (n.type === 'charge') return { type: 'charge', ...this._lane(n) };
     if (n.type === 'stretch') return { type: 'stretch', ...this._arms(n.a) };
-    if (n.type === 'spit') return { type: 'spit', at: n.at || [], r: M.r };
+    if (n.type === 'spit' || n.type === 'powder') return { type: n.type, at: n.at || [], r: M.r };
+    if (n.type === 'spin') return { type: 'spin', ...this._spin(n.dir) };
+    if (n.type === 'ring') return { type: 'ring', ...this._ring() };
+    if (n.type === 'wipe') return { type: 'wipe', ...this._wipe(n.a) };
     if (n.type === 'crumbs') {
       const { x, y } = this.bossPiece.body.position;
       return { type: 'crumbs', x, y, r: this._blastR() };
@@ -378,8 +423,16 @@ export class Raid {
     if (w.type === 'charge') return w.len > 40 && this._inLane(w, x, y, ext);
     if (w.type === 'crumbs') return Math.hypot(x - w.x, y - w.y) < w.r;
     if (w.type === 'stretch') return !!this._armAt(w, x, y, ext);
-    if (w.type === 'spit') return w.at.some((p) => Math.hypot(x - p.x, y - p.y) < w.r + 6);
+    if (w.type === 'spin') return Math.hypot(x - w.x, y - w.y) < w.r;
+    if (w.type === 'ring') return this._inRing(w, x, y);
+    if (w.type === 'wipe') return this._wipeFalls(w, x, y);
+    if (w.type === 'spit' || w.type === 'powder') return w.at.some((p) => Math.hypot(x - p.x, y - p.y) < w.r + 6);
     return this._quakeFalls(x, y, w.push);
+  }
+
+  _inRing(w, x, y) {
+    const d = Math.hypot(x - w.x, y - w.y);
+    return d > w.r1 && d < w.r2;
   }
 
   /** いま 技の とどく ところに いる 人の 番号 */
@@ -423,8 +476,38 @@ export class Raid {
         shove(e, arm.ux, arm.uy, lerp(M.minPush, M.push, near) * this.force);
         Body.setAngularVelocity(e.body, (Math.random() - 0.5) * 0.2);
       }
-    } else if (move.type === 'spit') {
-      for (const p of move.at || []) this._addNeba(p.x, p.y, M.r);
+    } else if (move.type === 'spit' || move.type === 'powder') {
+      for (const p of move.at || []) this._addFloor(p.x, p.y, M.r);
+    } else if (move.type === 'spin') {
+      const w = this._spin(move.dir);
+      const r0 = g.pieceExtent(b);
+      for (const e of targets) {
+        const p = e.body.position;
+        const d = Math.hypot(p.x - at.x, p.y - at.y) || 1;
+        if (d >= w.r) continue;
+        const near = 1 - Math.max(0, d - r0) / (w.r - r0); // 1 … ボスに くっついている
+        const ox = (p.x - at.x) / d;
+        const oy = (p.y - at.y) / d;
+        const out = Math.sqrt(1 - M.side * M.side);
+        shove(e, -oy * w.dir * M.side + ox * out, ox * w.dir * M.side + oy * out, lerp(M.minPush, M.push, near) * this.force);
+        Body.setAngularVelocity(e.body, w.dir * 0.25);
+      }
+    } else if (move.type === 'ring') {
+      const w = this._ring();
+      for (const e of targets) {
+        const p = e.body.position;
+        if (!this._inRing(w, p.x, p.y)) continue;
+        const d = Math.hypot(p.x - at.x, p.y - at.y) || 1;
+        shove(e, (p.x - at.x) / d, (p.y - at.y) / d, M.push * this.force);
+        Body.setAngularVelocity(e.body, (Math.random() - 0.5) * 0.3);
+      }
+    } else if (move.type === 'wipe') {
+      const w = this._wipe(move.a);
+      for (const e of targets) {
+        const p = e.body.position;
+        shove(e, w.ux, w.uy, this._wipeDist(w, p.x, p.y));
+        Body.setAngularVelocity(e.body, (Math.random() - 0.5) * 0.2);
+      }
     } else if (move.type === 'quake') {
       for (const e of targets) {
         const p = e.body.position;
@@ -444,13 +527,15 @@ export class Raid {
       }
       this._dropCrumbs(at, M);
     }
+    const shape = { spin: () => this._spin(move.dir), ring: () => this._ring(), wipe: () => this._wipe(move.a) }[move.type]?.();
     this.last = move.type;
     this.next = null;
     g._startMotion('moving');
     g._emit('bossAct', {
       type: move.type, x: at.x, y: at.y, ux: move.x ?? 0, uy: move.y ?? 0, r: move.type === 'crumbs' ? this._blastR() : 0,
       ...(move.type === 'stretch' ? { ...this._arms(move.a), r: this.bossPiece.body.circleRadius || 0 } : null),
-      ...(move.type === 'spit' ? { at: move.at || [], r: M.r } : null),
+      ...(move.type === 'spit' || move.type === 'powder' ? { at: move.at || [], r: M.r } : null),
+      ...shape,
     });
     return true;
   }

@@ -1,4 +1,4 @@
-// レイドのボスの絵（ケシキング＝raidBoss、ネリゴン＝neriBoss）。config/raid.js の look.art の名前で呼ばれる。
+// レイドのボスの絵（ケシキング＝raidBoss、ネリゴン＝neriBoss、ギュイーン＝denkiBoss、コクバーン＝kokubanBoss）と かけら。config/raid.js の look.art の名前で呼ばれる。
 // 中心が (0, 0)、長い向きが よこ（x）。上から見たところ。
 // tv.worn＝けずれぐあい（0＝新品、1＝けずりきった）。体力がへるほど、こわい顔 → あせった顔に。
 
@@ -344,7 +344,319 @@ function gooLump(ctx, r, bites) {
   ctx.closePath();
 }
 
+// ---- ギュイーン（電動消しゴム） ----
+const DENKI = { w: 98, h: 46, r: 21 };
+
+// 体の 形。chunk … かけら（0＝うしろが ちぎれた・1＝すこし 欠けた）
+function denkiPath(ctx, chunk) {
+  const { w, h, r } = DENKI;
+  if (chunk == null) return rr(ctx, -w / 2, -h / 2, w, h, r);
+  const back = chunk ? [[-46, 23], [-49, 10], [-41, 4], [-48, -8], [-43, -23]] : [[-38, 23], [-45, 14], [-34, 6], [-43, -3], [-33, -11], [-40, -23]];
+  ctx.beginPath();
+  ctx.moveTo(w / 2 - r, -h / 2);
+  ctx.arc(w / 2 - r, -h / 2 + r, r, -Math.PI / 2, 0);
+  ctx.arc(w / 2 - r, h / 2 - r, r, 0, Math.PI / 2);
+  for (const [x, y] of back) ctx.lineTo(x, y);
+  ctx.closePath();
+}
+
+// 顔の 画面（まっ黒な 板に 光る 目）。sleep … ねている（育つ 前の かけら）
+function denkiFace(ctx, worn, sleep) {
+  const panic = worn >= 0.75;
+  const angry = worn >= 0.4 && !panic;
+  const glow = sleep ? '#5f86a8' : panic ? '#a8ecff' : angry ? '#ff6a45' : '#ffe14a';
+  rr(ctx, -31, -16, 52, 31, 9);
+  fill(ctx, '#0d1a2c');
+  rr(ctx, -29.5, -14.5, 49, 28, 8);
+  const g = ctx.createLinearGradient(0, -15, 0, 14);
+  g.addColorStop(0, '#2a3f5e');
+  g.addColorStop(0.4, '#16263d');
+  g.addColorStop(1, '#0f1b2e');
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.save();
+  ctx.translate(-5, 0);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  if (!sleep) {
+    ctx.shadowColor = glow;
+    ctx.shadowBlur = 5;
+  }
+  for (const sx of [-1, 1]) {
+    const x = sx * 11.5;
+    if (sleep) {
+      path(ctx, [[x - 5.5, -2], [x + 5.5, -2]]);
+      line(ctx, glow, 2.6);
+    } else if (panic) {
+      // ぐるぐる 目
+      ctx.beginPath();
+      for (let k = 0; k <= 26; k++) {
+        const a = k * 0.5;
+        const q = 0.4 + k * 0.21;
+        const p = [x + Math.cos(a) * q, -4 + Math.sin(a) * q];
+        if (k) ctx.lineTo(...p);
+        else ctx.moveTo(...p);
+      }
+      line(ctx, glow, 1.6);
+    } else {
+      path(ctx, [[x - sx * 7, -2.6], [x + sx * 7, angry ? -11 : -9], [x + sx * 6, -0.6], [x - sx * 3.6, 1]], true);
+      fill(ctx, glow);
+    }
+  }
+  // 口：電気の ギザギザ
+  const m = sleep ? [[-4, 7], [4, 7]] : panic ? [[-9, 8], [-6, 5.5], [-3, 9], [0, 5.5], [3, 9], [6, 5.5], [9, 8]] : [[-12, 5], [-8, 9.5], [-4, 5.5], [0, 10], [4, 5.5], [8, 9.5], [12, 5]];
+  path(ctx, m);
+  line(ctx, glow, 2.1);
+  ctx.restore();
+  // 画面の てかり
+  ctx.save();
+  rr(ctx, -29.5, -14.5, 49, 28, 8);
+  ctx.clip();
+  path(ctx, [[-29, -15], [-15, -15], [-25, 14], [-39, 14]], true);
+  fill(ctx, 'rgba(255,255,255,0.09)');
+  // われた 画面
+  if (panic) {
+    path(ctx, [[20, -12], [12, -7], [14, -1], [7, 3]]);
+    line(ctx, 'rgba(220,240,255,0.75)', 1);
+    path(ctx, [[12, -7], [5, -9]]);
+    line(ctx, 'rgba(220,240,255,0.75)', 1);
+  }
+  ctx.restore();
+}
+
+function denkiBody(ctx, look, worn, chunk) {
+  const { h } = DENKI;
+  ctx.save();
+  denkiPath(ctx, chunk);
+  ctx.clip();
+  // 白い 消しゴムの 先っぽ（けずれるほど 黒ずむ）
+  const t = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
+  t.addColorStop(0, '#ffffff');
+  t.addColorStop(0.5, look.body);
+  t.addColorStop(1, '#cfc7b2');
+  ctx.fillStyle = t;
+  ctx.fillRect(28, -h / 2, 24, h);
+  ctx.lineCap = 'round';
+  for (const y of [-26, -14, -2, 10, 22]) {
+    ctx.beginPath();
+    ctx.moveTo(33, y + 9);
+    ctx.quadraticCurveTo(42, y + 6, 50, y - 3);
+    line(ctx, 'rgba(120,108,90,0.3)', 1.6);
+  }
+  const d = ctx.createRadialGradient(50, 0, 0, 50, 0, 12 + 12 * worn);
+  d.addColorStop(0, `rgba(66,60,58,${0.35 + 0.4 * worn})`);
+  d.addColorStop(1, 'rgba(66,60,58,0)');
+  ctx.fillStyle = d;
+  ctx.fillRect(24, -h / 2, 28, h);
+  // モーターの 胴
+  const b = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
+  b.addColorStop(0, '#6fb6ee');
+  b.addColorStop(0.28, '#2f84cf');
+  b.addColorStop(0.7, look.sleeve);
+  b.addColorStop(1, '#123f6e');
+  ctx.fillStyle = b;
+  ctx.fillRect(-52, -h / 2, 76, h);
+  // 黄色と 黒の しましま（注意の もよう）
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(-52, h / 2 - 6.5, 76, 7);
+  ctx.clip();
+  ctx.fillStyle = '#f6c62e';
+  ctx.fillRect(-52, h / 2 - 7, 76, 8);
+  for (let x = -56; x < 26; x += 9) {
+    path(ctx, [[x, 24], [x + 4.5, 24], [x + 9, 15], [x + 4.5, 15]], true);
+    fill(ctx, '#2a2f38');
+  }
+  ctx.restore();
+  // 空気の あな
+  for (const y of [-9, -3, 3, 9]) {
+    rr(ctx, -45, y - 1.4, 10, 2.8, 1.4);
+    fill(ctx, 'rgba(8,24,44,0.75)');
+  }
+  // 銀の わ
+  const s = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
+  s.addColorStop(0, '#f7f9fb');
+  s.addColorStop(0.45, '#aab4bf');
+  s.addColorStop(0.6, '#e6ebf0');
+  s.addColorStop(1, '#6d7883');
+  ctx.fillStyle = s;
+  ctx.fillRect(23, -h / 2, 7, h);
+  ctx.fillStyle = 'rgba(30,40,52,0.55)';
+  ctx.fillRect(22.4, -h / 2, 1.2, h);
+  ctx.fillRect(29.6, -h / 2, 1.2, h);
+  ctx.fillRect(26, -h / 2, 0.8, h);
+  // すりきず
+  ctx.lineJoin = 'round';
+  for (const [at, pts] of [[0.2, [[-20, -22], [-14, -18.5], [-7, -20]]], [0.4, [[8, -23], [12, -18], [18, -19]]], [0.6, [[-49, 12], [-40, 14], [-36, 19]]]]) {
+    if (worn < at) continue;
+    path(ctx, pts);
+    line(ctx, 'rgba(232,240,248,0.75)', 1.5);
+  }
+  if (chunk != null) {
+    denkiPath(ctx, chunk);
+    line(ctx, 'rgba(255,255,255,0.5)', 4.5);
+  }
+  ctx.restore();
+  denkiPath(ctx, chunk);
+  ctx.lineJoin = 'round';
+  line(ctx, 'rgba(14,34,58,0.75)', 2);
+  // 電気が もれて いる
+  if (worn >= 0.75) {
+    ctx.lineCap = 'round';
+    for (const pts of [[[-50, -16], [-56, -21], [-53, -24], [-60, -29]], [[36, 20], [40, 26], [44, 24], [48, 31]]]) {
+      path(ctx, pts);
+      line(ctx, '#f2b81e', 3);
+      path(ctx, pts);
+      line(ctx, '#fff6c0', 1.2);
+    }
+  }
+}
+
+// ---- コクバーン（黒板消し） ----
+const KOKU = { w: 96, h: 54 };
+const KOKU_CHUNK = [
+  [[-38, -27], [40, -27], [48, -19], [48, 14], [39, 19], [41, 27], [-6, 27], [-13, 18], [-22, 27], [-41, 27], [-48, 18], [-48, -2], [-40, -9], [-48, -17]],
+  [[-41, -27], [41, -27], [48, -20], [48, 20], [41, 27], [-30, 27], [-37, 20], [-48, 19], [-48, -20]],
+];
+const kokuPath = (ctx, chunk) => (chunk == null ? rr(ctx, -KOKU.w / 2, -KOKU.h / 2, KOKU.w, KOKU.h, 9) : path(ctx, KOKU_CHUNK[chunk], true));
+
+function kokuBody(ctx, look, worn, chunk) {
+  const { w, h } = KOKU;
+  ctx.save();
+  kokuPath(ctx, chunk);
+  ctx.clip();
+  // フェルト（たての すじ）
+  ctx.fillStyle = look.body;
+  ctx.fillRect(-w / 2, -h / 2, w, h);
+  for (let x = -w / 2 + 2; x < w / 2; x += 4.6) {
+    ctx.fillStyle = 'rgba(255,255,255,0.13)';
+    ctx.fillRect(x, -h / 2, 1.7, h);
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.fillRect(x + 2.4, -h / 2, 1.2, h);
+  }
+  // フェルトに ついた チョークの 粉（けずれるほど ふえる）
+  const dust = [[-46, 6, 13, '255,255,255'], [46, -10, 12, '255,214,224'], [-12, 28, 16, '255,255,255'], [34, 27, 13, '255,240,170'], [-44, -24, 11, '255,240,170'], [18, -28, 13, '255,255,255']];
+  dust.forEach(([x, y, r, c], i) => {
+    const q = r * (0.8 + 0.7 * worn) * (i % 2 ? 1 : 1.1);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, q);
+    g.addColorStop(0, `rgba(${c},0.85)`);
+    g.addColorStop(1, `rgba(${c},0)`);
+    ctx.fillStyle = g;
+    ctx.fillRect(x - q, y - q, q * 2, q * 2);
+  });
+  // 上の 木の 板
+  rr(ctx, -40, -20, 80, 40, 6);
+  fill(ctx, 'rgba(20,16,20,0.35)');
+  rr(ctx, -41, -21.5, 80, 40, 6);
+  const g = ctx.createLinearGradient(0, -21, 0, 19);
+  g.addColorStop(0, '#eeb274');
+  g.addColorStop(0.5, '#d98a4a');
+  g.addColorStop(1, look.sleeve);
+  ctx.fillStyle = g;
+  ctx.fill();
+  line(ctx, 'rgba(84,40,14,0.75)', 1.6);
+  ctx.save();
+  rr(ctx, -41, -21.5, 80, 40, 6);
+  ctx.clip();
+  // 木目
+  for (const [y, k] of [[-8, 2], [3, -2.5], [12, 2]]) {
+    ctx.beginPath();
+    ctx.moveTo(-42, y);
+    ctx.bezierCurveTo(-20, y + k * 1.6, 12, y - k * 1.6, 40, y + k);
+    line(ctx, 'rgba(120,60,20,0.28)', 1.1);
+  }
+  // 手を 通す バンド（はちまき みたいに 上に まく）
+  ctx.fillStyle = '#f3ead6';
+  ctx.fillRect(-42, -19.5, 82, 7.4);
+  ctx.fillStyle = 'rgba(120,90,60,0.35)';
+  ctx.fillRect(-42, -12.6, 82, 1.2);
+  ctx.setLineDash([3, 2.6]);
+  path(ctx, [[-40, -17.6], [38, -17.6]]);
+  line(ctx, 'rgba(178,60,50,0.75)', 0.9);
+  path(ctx, [[-40, -14.2], [38, -14.2]]);
+  line(ctx, 'rgba(178,60,50,0.75)', 0.9);
+  ctx.setLineDash([]);
+  ctx.restore();
+  for (const x of [-35.5, 33.5]) {
+    circle(ctx, x, -15.8, 3);
+    fill(ctx, '#cfd5db');
+    line(ctx, '#5d6670', 1);
+  }
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const c of CRACKS) {
+    if (worn < c.at) continue;
+    path(ctx, c.pts);
+    line(ctx, 'rgba(255,248,236,0.8)', 1.5);
+  }
+  if (chunk != null) {
+    kokuPath(ctx, chunk);
+    line(ctx, 'rgba(255,255,255,0.5)', 5);
+  }
+  ctx.restore();
+  kokuPath(ctx, chunk);
+  ctx.lineJoin = 'round';
+  line(ctx, 'rgba(26,24,34,0.8)', 2);
+}
+
+// チョークの ひげ（白と ピンク）
+function kokuChalk(ctx) {
+  for (const [sx, c, e] of [[-1, '#fffefa', '#cfcabd'], [1, '#ffc4d2', '#d98ea2']]) {
+    ctx.save();
+    ctx.translate(sx * 25.5, 6.5);
+    ctx.rotate(sx * 0.3);
+    rr(ctx, -8.5, -2.7, 17, 5.4, 2);
+    fill(ctx, c);
+    line(ctx, 'rgba(60,40,40,0.65)', 1.1);
+    rr(ctx, sx < 0 ? -8.5 : 5.6, -2.7, 2.9, 5.4, 1.2);
+    fill(ctx, e);
+    ctx.restore();
+  }
+}
+
 export const RAID_ART = {
+  denkiShard(ctx, s, look) {
+    const g = look.grow || 0;
+    ctx.save();
+    ctx.scale(s.w / DENKI.w, s.h / DENKI.h);
+    denkiBody(ctx, look, g ? 0 : 0.2, g < 2 ? g : null);
+    denkiFace(ctx, 0, !g);
+    if (g >= 3) {
+      ctx.translate(-5, 2);
+      crown(ctx, 0);
+    }
+    ctx.restore();
+  },
+  denkiBoss(ctx, s, look, tv) {
+    const worn = Math.max(0, Math.min(1, tv?.worn ?? 0));
+    ctx.save();
+    ctx.scale(s.w / DENKI.w, s.h / DENKI.h);
+    denkiBody(ctx, look, worn, null);
+    denkiFace(ctx, worn, false);
+    ctx.restore();
+  },
+  kokubanShard(ctx, s, look) {
+    const g = look.grow || 0;
+    ctx.save();
+    ctx.scale(s.w / KOKU.w, s.h / KOKU.h);
+    kokuBody(ctx, look, g ? 0 : 0.3, g < 2 ? g : null);
+    ctx.translate(-1, 3);
+    if (g) face(ctx, 0);
+    else sleepyEyes(ctx, 13, -4, 5);
+    if (g) kokuChalk(ctx);
+    if (g >= 3) crown(ctx, 0);
+    ctx.restore();
+  },
+  kokubanBoss(ctx, s, look, tv) {
+    const worn = Math.max(0, Math.min(1, tv?.worn ?? 0));
+    ctx.save();
+    ctx.scale(s.w / KOKU.w, s.h / KOKU.h);
+    kokuBody(ctx, look, worn, null);
+    ctx.translate(-1, 3);
+    kokuChalk(ctx);
+    face(ctx, worn);
+    ctx.restore();
+  },
   keshiShard(ctx, s, look) {
     const g = look.grow || 0;
     const w = 88;

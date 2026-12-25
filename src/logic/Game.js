@@ -587,19 +587,20 @@ export class Game {
     this._emit('trait', { type: 'hop', playerIndex: e.playerIndex, x: p.x, y: p.y, value: h.n });
   }
 
-  /** ネリゴンのかけら：止まった ところに ねばねばを 残す（古いのから 消える） */
-  _applyNebaspot() {
-    const m = this.turn.nebaspot;
+  /** ネリゴン・コクバーンのかけら：止まった ところに ねばねば／粉を 残す（古いのから 消える） */
+  _applySpot() {
+    const m = this.turn.spot;
     if (!m || m.done || this.phase !== 'moving') return;
     const e = this.erasers[this.turnIndex];
     if (!e.alive || e.body.speed > 0.8 || this.time - this.turn.flickAt < 200) return;
     m.done = true;
     const t = traitOf(e);
     const p = e.body.position;
-    this.waxZones.push({ x: p.x, y: p.y, r: t.r ?? 40, scale: t.scale ?? 2.6, owner: e.playerIndex, kind: 'neri', by: e.playerIndex });
-    const mine = this.waxZones.filter((z) => z.kind === 'neri' && z.by === e.playerIndex);
+    const kind = t.id === 'chalkspot' ? 'chalk' : 'neri';
+    this.waxZones.push({ x: p.x, y: p.y, r: t.r ?? 40, scale: t.scale ?? 2.6, owner: e.playerIndex, kind, by: e.playerIndex });
+    const mine = this.waxZones.filter((z) => z.kind === kind && z.by === e.playerIndex);
     if (mine.length > (t.max ?? 2)) this.waxZones.splice(this.waxZones.indexOf(mine[0]), 1);
-    this._emit('trait', { type: 'nebaspot', playerIndex: e.playerIndex, x: p.x, y: p.y });
+    this._emit('trait', { type: t.id, playerIndex: e.playerIndex, x: p.x, y: p.y });
   }
 
   /** モルッキー：止まる ときに まわりの 相手を まとめて 押す */
@@ -939,7 +940,7 @@ export class Game {
     // モルッキー：止まる ときに まとめて 押す
     if (t.id === 'molkky') this.turn.molkky = { done: false };
     // ネリゴンのかけら：止まった ところに ねばねばを 残す
-    if (t.id === 'nebaspot') this.turn.nebaspot = { done: false };
+    if (t.id === 'nebaspot' || t.id === 'chalkspot') this.turn.spot = { done: false };
     // ユキダマン：どれだけ 転がったか
     if (t.id === 'snowball') this.turn.snowFrom = { x: e.body.position.x, y: e.body.position.y };
     // ドミノン・バンブー：はじめて 弾いたとき
@@ -1825,7 +1826,7 @@ export class Game {
       this._applyBoomerang(dt);
       this._applyHop();
       this._applyMolkky();
-      this._applyNebaspot();
+      this._applySpot();
       this._applyDeskBrake(dt);
       this._applyFloat(dt);
       this._guardTunnel();
@@ -2064,6 +2065,12 @@ export class Game {
     return !!this.raid?.isBoss(e.playerIndex) && this.turnIndex !== e.playerIndex;
   }
 
+  // チョークの 粉で すべらない とき：自分（レイドでは 味方も）が まいた 粉・ボスの 番（ダッシュで 自分が 落ちない ように。
+  // ひとふきで とぶ 長さは 技の ほうで 決める＝予告と 同じに なる）。ボスの 粉でも、みんなの 番に 押されると ボスも すべる
+  _offChalk(e, z) {
+    return this.raid?.isBoss(z.by) ? this.turnIndex === z.by : !this.isFoe(z.by, e.playerIndex);
+  }
+
   // その場所のすべりやすさ（ワックスがけの中は小さくなる。クロケシは相手のワックスがきかない）
   _localFriction(e) {
     const { x, y } = e.body.position;
@@ -2073,6 +2080,7 @@ export class Game {
       if (!z.stage && this._guarded(e, z.owner)) continue; // 机の しかけは クロケシにも きく
       if ((z.kind === 'ice' || z.kind === 'milk') && z.by === e.playerIndex) continue; // アイスケシ・ギュウニュウは 自分の こおり・牛乳では すべらない
       if (z.kind === 'neri' && this._offNeba(e, z)) continue;
+      if (z.kind === 'chalk' && this._offChalk(e, z)) continue;
       if ((z.kind === 'sugar' || z.kind === 'pebble') && z.by === e.playerIndex && z.turn === this.turnCount) continue; // アゲパン：いま まいている 砂糖では 止まらない
       if (!this._inZone(z, x, y)) continue;
       if (z.scale < 1) lo = Math.min(lo, z.scale);
@@ -2712,6 +2720,16 @@ export class Game {
           this._emit('trait', { type: 'kingquake', playerIndex: e.playerIndex, x: pos.x, y: pos.y });
         }
         break;
+      case 'drillspin': // ギュイーンのかけら：自分の番に 強く 当てると、相手が 右へ ずれる。反動で 自分は 左へ
+        if (o && this.isFoe(e.playerIndex, o.playerIndex) && this._isShooter(e) && !this.turn.drillDone && !o.body.isStatic && power >= (t.minPower ?? 4)) {
+          this.turn.drillDone = true;
+          const a = away();
+          addPush(o, { x: -a.y, y: a.x }, t.push ?? 3);
+          addPush(e, { x: a.y, y: -a.x }, t.recoil ?? 1.2);
+          this._emit('trait', { type: 'drillspin', playerIndex: e.playerIndex, x: o.body.position.x, y: o.body.position.y });
+        }
+        break;
+      case 'chalkspot': // コクバーンのかけら：フェルトが やわらかいので 当てる力が 弱い
       case 'nebaspot': // ネリゴンのかけら：やわらかいので 当てる力が 弱い
         if (o && this.isFoe(e.playerIndex, o.playerIndex) && this._isShooter(e) && !o.body.isStatic) o.absorbNext = t.hitScale ?? 0.8;
         break;

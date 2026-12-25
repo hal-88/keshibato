@@ -463,4 +463,12 @@ export default {
   "ねりけしの怪獣 ネリゴンの かけら": "Un trozo del monstruo de goma moldeable, Masazilla",
   "ねばねばの あと": "Rastro pegajoso",
   "自分の 番に 止まった ところに、ねばねばを 残す（2つまで）。相手が ふむと 止まりやすい。でも やわらかいので 当てる力は 少し 弱い": "Deja una mancha pegajosa donde se detiene en tu turno (máximo 2). Los rivales que la pisan se frenan. Pero es blanda, así que golpea algo más flojo",
+  "ギュイーンのかけら": "Trozo de Zumbatrón",
+  "電動消しゴム ギュイーンの かけら": "Un trozo de la goma eléctrica, Zumbatrón",
+  "ギュルッと回転": "Giro zumbante",
+  "自分の 番に 強く 当てると、相手が 進む向きの 右へ ぐいっと ずれる。でも 反動で 自分も 左へ ずれる": "Un golpe fuerte en tu turno también empuja al rival hacia la derecha de tu trayectoria. Pero el retroceso te mueve a la izquierda",
+  "コクバーンのかけら": "Trozo de Borratiza",
+  "黒板消し コクバーンの かけら": "Un trozo del borrador de pizarra, Borratiza",
+  "粉の あと": "Rastro de tiza",
+  "自分の 番に 止まった ところに、チョークの 粉を 残す（2つまで）。相手が ふむと よく すべる。でも フェルトが やわらかいので 当てる力は 少し 弱い": "Deja polvo de tiza donde se detiene en tu turno (hasta 2). Los rivales resbalan mucho en él. Pero su fieltro blando hace tus golpes un poco más débiles",
 };

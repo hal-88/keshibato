@@ -70,8 +70,8 @@ export const BOSSES = [
     pushCap: { full: 2.2, worn: 26 },
     force: { 1: 1.1, 2: 1, 3: 1.25, 4: 1.45 },
     first: 'spit',
-    // ねばねば：scale … すべりにくさ（1 が ふつうの 机）・max … 机に 残る 数（こえたら 古い ものから きえる）
-    neba: { scale: 3, max: 12 },
+    // 机に 残す 床：scale … すべりにくさ（1 が ふつうの 机。大きいと 止まる・小さいと すべる）・max … 残る 数（こえたら 古い ものから きえる）
+    floor: { kind: 'neri', scale: 3, max: 12 },
     moves: {
       // ねばねばダッシュ：体当たりの 通った あとに、ねばねばを 残す（every ごとに 半径 r）
       charge: { name: T('ねばねばダッシュ'), warn: T('赤い道からにげろ！'), weight: 32, edgeRoom: 75, maxDist: 620, trail: { every: 120, r: 46 } },
@@ -79,6 +79,65 @@ export const BOSSES = [
       stretch: { name: T('のびるうで'), warn: T('うでの道からにげろ！'), weight: 52, arms: { 1: 4, 2: 4, 3: 6, 4: 8 }, reach: 470, half: 46, push: 500, minPush: 330 },
       // ねばねばとばし：みんなの いる ところ ＋ extra か所に ねばねばを おとす
       spit: { name: T('ねばねばとばし'), warn: T('丸いところからはなれろ！'), weight: 30, r: 66, extra: 3 },
+    },
+  },
+  {
+    id: 'raid-denki',
+    eraser: {
+      id: 'raid-denki',
+      boss: true,
+      rarity: 'normal',
+      name: T('ギュイーン'),
+      desc: T('巨大な電動消しゴム。モーター全開で近よるものをはじき飛ばす'),
+      shape: { type: 'rect', w: 98, h: 46, chamfer: 18 },
+      look: { art: 'denkiBoss', body: '#f6f3ea', sleeve: '#1f6fb5', sleeveText: '' },
+      stats: { power: 3, balance: 3, speed: 3 },
+    },
+    color: '#1f6fb5',
+    shard: 'shard-denki',
+    intro: T('近づくか、はなれるか。技で安全な場所が変わる'),
+    hp: { 1: 20, 2: 42, 3: 66, 4: 92 },
+    size: { full: 2.7, worn: 1 },
+    mass: { full: 13, worn: 1.0 },
+    pushCap: { full: 2.2, worn: 26 },
+    force: { 1: 1.05, 2: 0.88, 3: 1.05, 4: 1.2 },
+    first: 'ring',
+    moves: {
+      charge: { name: T('ドリルダッシュ'), warn: T('赤い道からにげろ！'), weight: 32, edgeRoom: 75, maxDist: 680 },
+      // 大回転：ボスの まわり（体の 大きさ + range）に いる 人を、まわる 向き（dir）の 横へ はじき飛ばす（side … 横向きの 強さ。1 で まっすぐ 横）
+      spin: { name: T('大回転'), warn: T('ボスからはなれろ！'), weight: 34, range: 235, push: 560, minPush: 300, side: 0.75 },
+      // ビリビリしんどう：ボスの まわりの 輪（体の 大きさ + inner から + outer まで）の 中だけ 外へ とばす。くっつくと 安全
+      ring: { name: T('ビリビリしんどう'), warn: T('ボスにくっつくか、遠くへにげろ！'), weight: 34, inner: 58, outer: 400, push: 400 },
+    },
+  },
+  {
+    id: 'raid-kokuban',
+    eraser: {
+      id: 'raid-kokuban',
+      boss: true,
+      rarity: 'normal',
+      name: T('コクバーン'),
+      desc: T('巨大な黒板消し。粉をまいて、机ごとふきそうじする'),
+      shape: { type: 'rect', w: 96, h: 54, chamfer: 9 },
+      look: { art: 'kokubanBoss', body: '#3f4a5c', sleeve: '#b5642e', sleeveText: '' },
+      stats: { power: 3, balance: 3, speed: 3 },
+    },
+    color: '#b5642e',
+    shard: 'shard-kokuban',
+    intro: T('粉の上にいると、ふかれて遠くまで飛ばされる'),
+    hp: { 1: 24, 2: 39, 3: 66, 4: 92 },
+    size: { full: 2.7, worn: 1 },
+    mass: { full: 13, worn: 1.0 },
+    pushCap: { full: 2.2, worn: 26 },
+    force: { 1: 1.35, 2: 0.82, 3: 1.1, 4: 1.35 },
+    first: 'powder',
+    floor: { kind: 'chalk', scale: 0.45, max: 10 },
+    moves: {
+      charge: { name: T('粉まみれタックル'), warn: T('赤い道からにげろ！'), weight: 30, edgeRoom: 75, maxDist: 620, trail: { every: 150, r: 48 } },
+      // ひとふき：机ぜんたいを 1つの 向きへ ふく。みんな push だけ すべる（粉の 上に いると push × slip）
+      wipe: { name: T('ひとふき'), warn: T('矢印と反対のほうへにげろ！'), weight: 42, push: 360, slip: 1.7 },
+      // 粉まき：みんなの いる ところ ＋ extra か所に よく すべる 粉を まく
+      powder: { name: T('粉まき'), warn: T('丸いところからはなれろ！'), weight: 28, r: 70, extra: 3 },
     },
   },
 ];

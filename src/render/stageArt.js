@@ -178,6 +178,56 @@ export function drawNeba(ctx, res, r, sd) {
   ctx.restore();
 }
 
+/** チョークの 粉：うっすら 白い 粉が ちらばって いる（ふむと よく すべる） */
+export function drawChalk(ctx, res, r, sd) {
+  const rand = mulberry(Math.round(Math.abs(sd) * 700) + 9);
+  ctx.setLineDash([6, 6]);
+  ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  // 粉の かたまり（白・ピンク・黄色）
+  const tint = ['255,255,255', '255,226,232', '255,246,206'];
+  for (let i = 0; i < 9; i++) {
+    const a = rand() * Math.PI * 2;
+    const d = i ? r * 0.6 * Math.sqrt(rand()) : 0;
+    const q = i ? r * (0.28 + rand() * 0.24) : r * 0.98;
+    const [x, y] = [Math.cos(a) * d, Math.sin(a) * d];
+    const g = ctx.createRadialGradient(x, y, 0, x, y, q);
+    const c = i ? tint[i % 3] : tint[0];
+    g.addColorStop(0, `rgba(${c},${i ? 0.6 : 0.62})`);
+    g.addColorStop(0.7, `rgba(${c},${i ? 0.24 : 0.42})`);
+    g.addColorStop(1, `rgba(${c},0)`);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, q, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // つぶ
+  for (let i = 0; i < 46; i++) {
+    const a = rand() * Math.PI * 2;
+    const d = r * 1.04 * Math.sqrt(rand());
+    ctx.fillStyle = `rgba(${tint[i % 3]},${0.55 + rand() * 0.4})`;
+    ctx.beginPath();
+    ctx.arc(Math.cos(a) * d, Math.sin(a) * d, r * (0.012 + rand() * 0.022), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // すべった あと
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 3; i++) {
+    const x = (rand() - 0.5) * r * 0.8;
+    const y = (rand() - 0.5) * r * 0.9;
+    ctx.beginPath();
+    ctx.moveTo(x - r * 0.3, y);
+    ctx.quadraticCurveTo(x, y - r * 0.12, x + r * 0.3, y - r * 0.04);
+    ctx.strokeStyle = 'rgba(150,120,86,0.35)';
+    ctx.lineWidth = r * 0.05;
+    ctx.stroke();
+  }
+}
+
 /** 水たまり：こぼれた 牛乳（milk）か、ぬれた 絵の具（色つき）。ふちが でこぼこで、ぷっくり もり上がる */
 export function drawPuddle(ctx, res, r, kind, color, sd) {
   const rand = mulberry(Math.round(Math.abs(sd) * 1000) + 11);

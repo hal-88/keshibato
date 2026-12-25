@@ -463,4 +463,12 @@ export default {
   "ねりけしの怪獣 ネリゴンの かけら": "A chunk of the kneaded-eraser monster, Kneadzilla",
   "ねばねばの あと": "Sticky Trail",
   "自分の 番に 止まった ところに、ねばねばを 残す（2つまで）。相手が ふむと 止まりやすい。でも やわらかいので 当てる力は 少し 弱い": "Leaves a sticky spot where you stop on your turn (up to 2). Rivals that touch it slow right down. But it is soft, so its hits are a bit weak",
+  "ギュイーンのかけら": "Whirrzilla Chunk",
+  "電動消しゴム ギュイーンの かけら": "A chunk of the electric eraser, Whirrzilla",
+  "ギュルッと回転": "Whirring Twist",
+  "自分の 番に 強く 当てると、相手が 進む向きの 右へ ぐいっと ずれる。でも 反動で 自分も 左へ ずれる": "A strong hit on your turn also shoves the opponent to the right of your path. But the recoil nudges you to the left",
+  "コクバーンのかけら": "Chalkboom Chunk",
+  "黒板消し コクバーンの かけら": "A chunk of the chalkboard eraser, Chalkboom",
+  "粉の あと": "Chalk Trail",
+  "自分の 番に 止まった ところに、チョークの 粉を 残す（2つまで）。相手が ふむと よく すべる。でも フェルトが やわらかいので 当てる力は 少し 弱い": "Leaves chalk dust where you stop on your turn (up to 2). Opponents slide easily on it. But its soft felt makes your hits a little weaker",
 };

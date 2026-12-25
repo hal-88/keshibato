@@ -168,6 +168,22 @@ export const sfx = {
   crumble() {
     noise({ dur: 0.45, gain: 0.3, freq: 600, freqEnd: 200, q: 0.8 });
   },
+  // 電動消しゴムの モーター
+  motor() {
+    tone({ freq: 90, freqEnd: 310, dur: 0.35, type: 'sawtooth', gain: 0.13 });
+    tone({ freq: 310, freqEnd: 120, dur: 0.4, type: 'sawtooth', gain: 0.1, delay: 0.33 });
+  },
+  zap() {
+    [0, 0.09, 0.18, 0.3].forEach((delay, i) => tone({ freq: 1500 - i * 230, freqEnd: 170, dur: 0.1, type: 'square', gain: 0.09, delay }));
+    noise({ dur: 0.4, gain: 0.2, freq: 3200, freqEnd: 900, q: 1.2 });
+  },
+  // 黒板を ふく「シューッ」と、粉の「ポフッ」
+  wipe() {
+    noise({ dur: 0.75, gain: 0.42, freq: 700, freqEnd: 2600, q: 0.7 });
+  },
+  puff() {
+    noise({ dur: 0.3, gain: 0.35, freq: 700, freqEnd: 240, q: 0.6, type: 'lowpass' });
+  },
   win() {
     K.play('win');
   },

@@ -9,7 +9,7 @@ import { T, FONT } from '../i18n.js';
 import { getShake } from '../ui/motion.js';
 import { GAME } from '../config/game.js';
 import { DeskArt, FloorArt } from './deskArt.js';
-import { drawBoard, drawTray, drawPuddle, drawNeba, drawSink, drawBooks, drawDict, drawGroove, drawBurner, drawMilkBottle, drawGasTap, drawBeaker, drawFlask, drawKnife } from './stageArt.js';
+import { drawBoard, drawTray, drawPuddle, drawNeba, drawChalk, drawSink, drawBooks, drawDict, drawGroove, drawBurner, drawMilkBottle, drawGasTap, drawBeaker, drawFlask, drawKnife } from './stageArt.js';
 
 // 立って いる 置物の 絵（stageArt.js）
 const POST_ART = { burner: drawBurner, tap: drawGasTap, beaker: drawBeaker, flask: drawFlask, bottle: drawMilkBottle, bottleOpen: (c, res, r, dir) => drawMilkBottle(c, res, r, dir, { fill: 0.42, cap: false }) };
@@ -342,7 +342,7 @@ export class CanvasRenderer {
       const pl = this._prevLand.get(e.pid) || 0;
       if (land > 0.8 && pl < 0.5) this.addEffect({ type: 'ring', x: e.x, y: e.y, color: 'rgba(160,130,90,0.55)', dur: 420, r: eraserExtent(e.def) * e.size * 0.7, grow: 26 });
       this._prevLand.set(e.pid, land);
-      drawEraser(ctx, e.def, e.x + jx + lift.x, e.y + jy + lift.y, artAngle(e, this.flip), { scale: e.size * air * this._popScale(e.pid, now), alpha, tv: artState(e), shadow: !e.trait.clear && !flying, solid: this._solid() });
+      drawEraser(ctx, e.def, e.x + jx + lift.x, e.y + jy + lift.y, artAngle(e, this.flip) + (e.boss ? this._bossTurn(now) : 0), { scale: e.size * air * this._popScale(e.pid, now), alpha, tv: artState(e), shadow: !e.trait.clear && !flying, solid: this._solid() });
       if (e.effects.shield) this._drawShield(ctx, e, now);
       if (e.effects.inked) this._drawInk(ctx, e); // ハゴイタンの 墨で ×
       if (e.trait.frozen && alpha > 0.5) this._drawFrozen(ctx, e); // 白の スピナーに こおらされた
@@ -577,7 +577,7 @@ export class CanvasRenderer {
         }
         ctx.restore();
       }
-    } else if (w.type === 'spit') {
+    } else if (w.type === 'spit' || w.type === 'powder') {
       const t = (now / 1000) % 1;
       for (const p of w.at || []) {
         ctx.setLineDash([16, 12]);
@@ -593,8 +593,103 @@ export class CanvasRenderer {
         ctx.arc(p.x, p.y, w.r * (1.35 - 1.1 * t), 0, Math.PI * 2);
         ctx.stroke();
       }
+    } else if (w.type === 'spin') {
+      ctx.beginPath();
+      ctx.arc(w.x, w.y, w.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // まわる 向きの 矢印（ふちの 内がわを ぐるぐる）
+      ctx.setLineDash([]);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 12;
+      ctx.translate(w.x, w.y);
+      ctx.scale(1, w.dir); // dir が -1 なら 左まわり
+      ctx.rotate(now / 700);
+      const q = w.r * 0.78;
+      for (let k = 0; k < 3; k++) {
+        ctx.rotate((Math.PI * 2) / 3);
+        ctx.beginPath();
+        ctx.arc(0, 0, q, -0.95, 0);
+        ctx.moveTo(q - 26, -20);
+        ctx.lineTo(q + 1, 4);
+        ctx.lineTo(q + 24, -24);
+        ctx.stroke();
+      }
+    } else if (w.type === 'ring') {
+      // ドーナツの 形：まん中（ボスの すぐ よこ）は 安全
+      ctx.beginPath();
+      ctx.arc(w.x, w.y, w.r2, 0, Math.PI * 2);
+      ctx.moveTo(w.x + w.r1, w.y);
+      ctx.arc(w.x, w.y, w.r1, 0, Math.PI * 2);
+      ctx.fill('evenodd');
+      ctx.stroke();
+      // 内から 外へ ひろがる ギザギザの 輪（電気）
+      ctx.setLineDash([]);
+      ctx.lineJoin = 'round';
+      for (const o of [0, 0.5]) {
+        const t = (now / 1500 + o) % 1;
+        ctx.globalAlpha = 0.8 * Math.sin(t * Math.PI);
+        this._zigzag(ctx, w.x, w.y, w.r1 + (w.r2 - w.r1) * t, 9);
+        ctx.stroke();
+      }
+    } else if (w.type === 'wipe') {
+      // ふきとばされて 落ちる 所：机から「ふかれる 分だけ ずらした 机」を ぬいた のこり
+      const edge = (push) => {
+        ctx.beginPath();
+        this._addDeskPath(ctx, desk.shape);
+        this._addDeskPath(ctx, desk.shape, -w.ux * push, -w.uy * push);
+      };
+      edge(w.push);
+      ctx.fill('evenodd');
+      this._deskPath(ctx, desk.shape, -w.ux * w.push, -w.uy * w.push);
+      ctx.stroke();
+      // 粉の 上は もっと 遠くまで すべる
+      for (const c of w.chalk || []) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+        ctx.clip();
+        edge(w.push * w.slip);
+        ctx.fill('evenodd');
+        ctx.restore();
+      }
+      // ふく 向きの 矢印（机 いっぱいに ながれる）
+      ctx.setLineDash([]);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 10;
+      ctx.rotate(Math.atan2(w.uy, w.ux));
+      const gap = 300;
+      const t = (now / 1300) % 1;
+      for (let row = -4; row <= 4; row++) {
+        for (let col = -4; col <= 3; col++) {
+          const x = (col + t + (row % 2 ? 0.5 : 0)) * gap;
+          ctx.globalAlpha = 0.5 * Math.min(1, Math.max(0, 1.3 - Math.abs(x) / 700));
+          ctx.beginPath();
+          ctx.moveTo(x - 62, row * 150);
+          ctx.lineTo(x, row * 150);
+          ctx.moveTo(x - 22, row * 150 - 20);
+          ctx.lineTo(x, row * 150);
+          ctx.lineTo(x - 22, row * 150 + 20);
+          ctx.stroke();
+        }
+      }
     }
     ctx.restore();
+  }
+
+  // ギザギザの 輪（ビリビリしんどう）
+  _zigzag(ctx, x, y, r, amp, turn = 0) {
+    const n = Math.max(20, Math.round(r / 7)) & ~1;
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const a = turn + (i / n) * Math.PI * 2;
+      const q = r + (i % 2 ? amp : -amp);
+      if (i) ctx.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q);
+      else ctx.moveTo(x + Math.cos(a) * q, y + Math.sin(a) * q);
+    }
+    ctx.closePath();
   }
 
   // ---- ステージの しかけ ----
@@ -956,6 +1051,7 @@ export class CanvasRenderer {
     if (z.kind === 'pebble') return this._drawPebble(ctx, z);
     if (z.kind === 'ice') return this._drawIce(ctx, z, now);
     if (z.kind === 'neri') return this._drawNeba(ctx, z);
+    if (z.kind === 'chalk') return this._drawChalk(ctx, z);
     if (z.kind === 'crumbs' || (z.scale && z.scale > 1)) return this._drawCrumbs(ctx, z);
     ctx.save();
     const g = ctx.createRadialGradient(z.x, z.y, 0, z.x, z.y, z.r);
@@ -987,6 +1083,13 @@ export class CanvasRenderer {
     const size = z.r * 2.7 + 16;
     const key = `neba|${z.r}|${Math.round(z.x)}|${Math.round(z.y)}`;
     this._stamp(ctx, this._sprite(key, size, size, (c, r) => drawNeba(c, r, z.r, z.x * 0.13 + z.y * 0.07)), z.x, z.y);
+  }
+
+  // 黒板消しの 粉（ふむと すべる）
+  _drawChalk(ctx, z) {
+    const size = z.r * 2.7 + 16;
+    const key = `chalk|${z.r}|${Math.round(z.x)}|${Math.round(z.y)}`;
+    this._stamp(ctx, this._sprite(key, size, size, (c, r) => drawChalk(c, r, z.r, z.x * 0.13 + z.y * 0.07)), z.x, z.y);
   }
 
   _drawCrumbs(ctx, z) {
@@ -1708,6 +1811,86 @@ export class CanvasRenderer {
   }
 
   // のびるうで：びよーんと のびて（はじめの 3割）、少し とまって、ちぢむ
+  // 大回転の あいだ、ボスの 絵を ぐるぐる 回す（ほんとうの 向きは かわらない）
+  _bossTurn(now) {
+    const fx = this.effects.find((f) => f.type === 'gale' && !f.small);
+    if (!fx) return 0;
+    const t = Math.min(1, Math.max(0, (now - fx.start) / fx.dur));
+    return fx.dir * Math.PI * 4 * (1 - (1 - t) ** 2.4);
+  }
+
+  // 大回転：うずまきの 風
+  _drawGale(ctx, fx, t) {
+    ctx.save();
+    ctx.translate(fx.x, fx.y);
+    ctx.scale(1, fx.dir);
+    ctx.rotate(t * 7);
+    ctx.lineCap = 'round';
+    for (const [w, c] of [[15, 'rgba(31,111,181,0.35)'], [7, 'rgba(255,255,255,0.95)']]) {
+      ctx.lineWidth = w;
+      ctx.strokeStyle = c;
+      for (let k = 0; k < 4; k++) {
+        ctx.beginPath();
+        for (let i = 0; i <= 14; i++) {
+          const a = (k / 4) * Math.PI * 2 - (i / 14) * 1.5;
+          const q = fx.r * (0.35 + 0.68 * Math.min(1, t * 1.5)) * (1 - (i / 14) * 0.35);
+          if (i) ctx.lineTo(Math.cos(a) * q, Math.sin(a) * q);
+          else ctx.moveTo(Math.cos(a) * q, Math.sin(a) * q);
+        }
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  // ビリビリしんどう：ひろがる 電気の 輪
+  _drawZap(ctx, fx, t) {
+    ctx.lineJoin = 'round';
+    for (const o of [0, 0.14, 0.28]) {
+      const k = Math.min(1, Math.max(0, (t - o) / 0.7));
+      if (!k || k === 1) continue;
+      const q = fx.r1 + (fx.r2 - fx.r1) * k;
+      const flick = Math.floor(t * 18) * 0.7 + o * 9;
+      for (const [w, c] of [[13, 'rgba(255,196,0,0.5)'], [5, '#fff7c2']]) {
+        this._zigzag(ctx, fx.x, fx.y, q, 13, flick);
+        ctx.lineWidth = w;
+        ctx.strokeStyle = c;
+        ctx.stroke();
+      }
+    }
+  }
+
+  // ひとふき：粉まじりの 風が 机を ふきぬける
+  _drawBlow(ctx, fx, t) {
+    ctx.save();
+    ctx.rotate(Math.atan2(fx.uy, fx.ux));
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 34; i++) {
+      const y = ((i * 97) % 34) / 34 * 1500 - 750;
+      const l = 90 + ((i * 53) % 130);
+      const x = -1100 + ((i * 71) % 420) + t * 2100;
+      ctx.beginPath();
+      ctx.moveTo(x - l, y);
+      ctx.quadraticCurveTo(x - l / 2, y + (i % 2 ? 9 : -9), x, y);
+      ctx.lineWidth = 5 + (i % 4) * 3;
+      ctx.strokeStyle = ['rgba(255,255,255,0.85)', 'rgba(255,255,255,0.6)', 'rgba(255,214,224,0.75)', 'rgba(255,241,186,0.75)'][i % 4];
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // 粉けむり：もくもく ふくらんで きえる
+  _drawPuff(ctx, fx, t) {
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.4 + 0.5;
+      const d = fx.r * (0.2 + 0.75 * t) * (i ? 0.55 + ((i * 37) % 45) / 100 : 0);
+      ctx.fillStyle = ['rgba(255,255,255,0.75)', 'rgba(255,226,232,0.7)', 'rgba(255,246,206,0.7)'][i % 3];
+      ctx.beginPath();
+      ctx.arc(fx.x + Math.cos(a) * d, fx.y + Math.sin(a) * d, fx.r * (0.24 + 0.24 * t), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
   _drawArms(ctx, fx, t) {
     const ext = t < 0.3 ? 1 - (1 - t / 0.3) ** 3 : t < 0.5 ? 1 : 1 - ((t - 0.5) / 0.5) ** 2;
     const from = fx.from || 0;
@@ -1784,6 +1967,14 @@ export class CanvasRenderer {
         ctx.stroke();
       } else if (fx.type === 'arms') {
         this._drawArms(ctx, fx, t);
+      } else if (fx.type === 'gale') {
+        this._drawGale(ctx, fx, t);
+      } else if (fx.type === 'zap') {
+        this._drawZap(ctx, fx, t);
+      } else if (fx.type === 'blow') {
+        this._drawBlow(ctx, fx, t);
+      } else if (fx.type === 'puff') {
+        this._drawPuff(ctx, fx, t);
       } else if (fx.type === 'glob') {
         // 飛んでいく ねばねばの 玉（まん中あたりで いちばん 高い）
         const x = fx.x + (fx.tx - fx.x) * t;
@@ -1794,8 +1985,8 @@ export class CanvasRenderer {
         ctx.beginPath();
         ctx.arc(x + 10 * up, y + 26 * up, r * 0.9, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#8fd0b4';
-        ctx.strokeStyle = '#2f8f74';
+        ctx.fillStyle = fx.fill || '#8fd0b4';
+        ctx.strokeStyle = fx.edge || '#2f8f74';
         ctx.lineWidth = 3;
         ctx.beginPath();
         ctx.arc(x, y, r, 0, Math.PI * 2);

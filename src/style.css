@@ -5539,6 +5539,17 @@ canvas.board {
   gap: 20px;
   width: min(900px, 100%);
 }
+.boss-choices.n1 {
+  width: min(440px, 100%);
+}
+.boss-choices.n3 {
+  grid-template-columns: repeat(3, 1fr);
+  width: min(1120px, 100%);
+}
+.boss-choices.n4 {
+  grid-template-columns: repeat(4, 1fr);
+  width: min(1220px, 100%);
+}
 .screen-in.has-scroll .boss-choices {
   align-content: safe center;
 }
@@ -5548,14 +5559,16 @@ canvas.board {
   gap: 8px;
   padding: 18px 16px;
 }
-.boss-choice.locked {
-  opacity: 1;
-  cursor: default;
-}
 .boss-choice-pic {
   width: 340px;
   height: 240px;
   max-width: 100%;
+}
+@media (max-width: 900px) and (orientation: portrait) {
+  .boss-choices.n3,
+  .boss-choices.n4 {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 @media (max-width: 700px), (max-height: 600px) {
   .boss-choices {
@@ -5580,10 +5593,6 @@ canvas.board {
   font-size: 22px;
   color: var(--boss, #7b3fa8);
 }
-.boss-choice.locked .choice-name,
-.boss-choice.locked .choice-desc {
-  color: #6b6157;
-}
 .boss-choice .choice-desc {
   font-size: 15px;
 }
@@ -5602,6 +5611,31 @@ canvas.board {
   width: 76px;
   height: 52px;
   flex: none;
+}
+/* スマホ：カードが 細いときは かけらの 絵と 文を たてに 重ねる */
+@media (max-width: 700px) and (orientation: portrait), (max-height: 480px) and (orientation: landscape) {
+  .boss-choices:is(.n3, .n4) .boss-choice {
+    padding: 8px 10px;
+  }
+  .boss-choices:is(.n3, .n4) .boss-choice-pic {
+    height: 92px;
+  }
+  .boss-choices:is(.n3, .n4) .choice-name {
+    font-size: 19px;
+  }
+  .boss-choices:is(.n3, .n4) .choice-desc {
+    font-size: 13px;
+  }
+  .boss-choices:is(.n3, .n4) .boss-shard {
+    flex-direction: column;
+    gap: 0;
+    font-size: 12px;
+    text-align: center;
+  }
+  .boss-choices:is(.n3, .n4) .boss-shard-pic {
+    width: 52px;
+    height: 34px;
+  }
 }
 /* 結果画面の ごほうび */
 .raid-prize {

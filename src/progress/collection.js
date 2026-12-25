@@ -202,6 +202,8 @@ export const collection = {
     const i = BOSSES.findIndex((b) => b.id === bossId);
     return i === 0 || collection.bossWins(bossId) > 0 || (i > 0 && collection.bossWins(BOSSES[i - 1].id) > 0);
   },
+  /** いま 戦える ボスたち（まだ 出ていない ボスは 予告も しない） */
+  openBosses: () => BOSSES.filter((b) => collection.bossOpen(b.id)),
   /** 持ち主に 見せる 消しゴム（ボスの かけらは たおした 回数で 見た目が 育つ） */
   mine(def) {
     const boss = def?.raid && BOSSES.find((b) => b.shard === def.id);

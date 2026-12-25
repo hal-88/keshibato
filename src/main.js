@@ -405,31 +405,27 @@ function shardLine(boss) {
   return `${T('たおした 回数：{0}回', wins)}<br>${next ? T('あと {0}回で かけらが 育つ', next - wins) : T('かけらは 最後まで 育った！')}`;
 }
 
+// 出ている ボスだけ ならべる（まだの ボスは 予告しない。たおすと 結果の 画面で 次の ボスが 現れる）
 function showBossSelect() {
+  const bosses = collection.openBosses();
   const el = screen(
-    `<h2 class="head">${T('どの ボスに いどむ？')}</h2>
-     <div class="choices boss-choices fit-scroll">
-       ${BOSSES.map((b, i) => {
-         const open = collection.bossOpen(b.id);
-         return `
-         <button class="choice boss-choice ${open ? '' : 'locked'}" data-id="${b.id}" style="--boss:${b.color}" ${open ? '' : 'disabled'}>
+    `<h2 class="head">${bosses.length > 1 ? T('どの ボスに いどむ？') : T('この ボスに いどむ？')}</h2>
+     <div class="choices boss-choices n${bosses.length} fit-scroll">
+       ${bosses.map((b) => `
+         <button class="choice boss-choice" data-id="${b.id}" style="--boss:${b.color}">
            <canvas class="boss-choice-pic"></canvas>
-           <div class="choice-name">${open ? b.eraser.name : '？？？'}</div>
-           <div class="choice-desc">${open ? b.intro : T('{0}を たおすと 出てくる', BOSSES[i - 1].eraser.name)}</div>
-           ${open ? `<div class="boss-shard"><canvas class="boss-shard-pic"></canvas><span>${shardLine(b)}</span></div>` : ''}
-         </button>`;
-       }).join('')}
+           <div class="choice-name">${b.eraser.name}</div>
+           <div class="choice-desc">${b.intro}</div>
+           <div class="boss-shard"><canvas class="boss-shard-pic"></canvas><span>${shardLine(b)}</span></div>
+         </button>`).join('')}
      </div>
      <button class="btn ghost" data-act="back">${T('戻る')}</button>`,
   );
   const cards = [...el.querySelectorAll('.boss-choice')];
   whenFonts(() =>
     cards.forEach((c, i) => {
-      const b = BOSSES[i];
-      const pic = c.querySelector('.boss-choice-pic');
-      const fit = { fit: 0.84, dy: 0.07 };
-      if (!collection.bossOpen(b.id)) return drawSilhouette(pic, b.eraser, -0.08, fit);
-      drawEraserPreview(pic, b.eraser, -0.08, fit);
+      const b = bosses[i];
+      drawEraserPreview(c.querySelector('.boss-choice-pic'), b.eraser, -0.08, { fit: 0.84, dy: 0.07 });
       const shard = findEraser(b.shard);
       const cv = c.querySelector('.boss-shard-pic');
       if (collection.owns(shard.id)) drawEraserPreview(cv, collection.mine(shard));
@@ -1176,7 +1172,7 @@ function showRaidResult(result, players) {
   const R = result.raid;
   const prize = R.win ? collection.winRaid(setup.raid.bossId) : null;
   const next = prize?.unlocked; // はじめて たおして 出てきた 次の ボス
-  const pickBoss = !next && BOSSES.filter((b) => collection.bossOpen(b.id)).length > 1;
+  const pickBoss = !next && collection.openBosses().length > 1;
   const view = raidResultView(result, players, {
     extra: prize ? raidPrizeHTML(prize) : '',
     buttons: `
@@ -1440,7 +1436,7 @@ function showZukan(tab = 'eraser') {
     { id: 'gacha', label: T('文房具'), items: STATIONERY_ERASERS },
     { id: 'spinner', label: T(`{0}スピナー`, ic('spinner')), items: SPINNER_ERASERS },
     { id: 'champion', label: T(`{0}優勝`, ic('trophy')), items: CHAMPION_ERASERS },
-    { id: 'raid', label: T(`{0}ボス`, ic('crown')), items: RAID_ERASERS },
+    { id: 'raid', label: T(`{0}ボス`, ic('crown')), items: collection.openBosses().map((b) => findEraser(b.shard)) }, // まだ 出ていない ボスの 分は 見せない
     { id: 'card', label: T('カード'), items: CARDS },
   ];
   const count = (t) =>

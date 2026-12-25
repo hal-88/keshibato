@@ -19,7 +19,7 @@ let ng = 0;
 const check = (name, pass, note = '') => { pass ? ok++ : ng++; console.log(pass ? 'ok ' : 'NG ', name, note); };
 
 // ── ごほうび ──
-const [K, N] = BOSSES;
+const [K, N, D, C] = BOSSES;
 check('ボスごとに かけらが ある', BOSSES.every((b) => RAID_ERASERS.some((e) => e.id === b.shard)));
 check('はじめは ケシキングだけ', collection.bossOpen(K.id) && !collection.bossOpen(N.id));
 check('かけらは はじめ 持っていない', !collection.owns(K.shard) && !collection.owns(N.shard));
@@ -33,6 +33,11 @@ const mine = collection.mine(base);
 check('育っても 強さは 同じ', JSON.stringify([mine.stats, mine.trait, mine.shape]) === JSON.stringify([base.stats, base.trait, base.shape]) && mine.look.grow === SHARD_STEPS.length - 1);
 check('ほかの 消しゴムは そのまま', collection.mine(ERASERS[0]) === ERASERS[0]);
 check('知らない ボスは 何も おきない', collection.winRaid('nani') === null);
+
+// ── 倒したら 次の ボスが 現れる（画面に 出すのは openBosses だけ） ──
+const opened = [collection.openBosses().map((b) => b.id).join()];
+for (const b of [N, D, C]) { const w = collection.winRaid(b.id); opened.push(`${w.unlocked?.id ?? 'なし'}:${collection.openBosses().length}`); }
+check('倒すと 次が 1体ずつ 現れる', opened.join(' ') === `${K.id},${N.id} ${D.id}:3 ${C.id}:4 なし:4`, opened.join(' '));
 
 // ── オンライン：同じ 試合（gid）は 1回だけ 数える・部屋の 設定から ボスが わかる ──
 const w0 = collection.bossWins(BOSSES[1].id);
@@ -87,6 +92,38 @@ const mineF = g._localFriction(g.erasers[0]);
 put(g, 0, z.x + 300, z.y);
 const foeF = g._localFriction(g.erasers[1]);
 check('相手だけ すべりにくい', foeF > mineF && mineF === 1, `自分 ${mineF}・相手 ${foeF}`);
+
+// ギュイーンの かけら：当てた 相手が 右へ、自分は 左へ（上へ 弾く → 右は x が 大きい ほう）
+const denki = findEraser(D.shard);
+const duel = (eraser, s) => {
+  const t = new Game({ desk: findDesk('giant'), players: [human(eraser, 'A'), human(plain, 'B')] });
+  let n = 0;
+  t.on('trait', (e) => { if (e.type === 'drillspin') n++; });
+  put(t, 0, 0, 130); put(t, 1, 0, 0);
+  t.turnIndex = 0; t.phase = 'aim';
+  t.flick(0, 0, -1, s);
+  run(t);
+  return { n, me: t.erasers[0].body.position.x, foe: t.erasers[1].body.position.x };
+};
+const d1 = duel(denki, 0.7);
+const d0 = duel(denki, 0.1);
+const dp = duel(plain, 0.7);
+check('強く 当てると 相手は 右・自分は 左', d1.n === 1 && d1.foe > dp.foe + 10 && d1.me < dp.me - 2, `相手 ${d1.foe.toFixed(0)}（なし ${dp.foe.toFixed(0)}）・自分 ${d1.me.toFixed(0)}`);
+check('そっと 当てたら ずれない', d0.n === 0);
+
+// コクバーンの かけら：粉は 相手だけ すべる・2つまで。ボスの 粉は ボスの 番には 効かない
+const koku = findEraser(C.shard);
+const h = new Game({ desk: findDesk('giant'), players: [human(koku, 'A'), human(plain, 'B')] });
+const chalk = () => h.waxZones.filter((q2) => q2.kind === 'chalk');
+const cc = [];
+for (let k = 0; k < 4; k++) { h.turnIndex = 0; h.phase = 'aim'; h.flick(0, k % 2 ? 1 : -1, 0, 0.2); run(h); cc.push(chalk().length); }
+check('止まった 所に 粉・2つまで', cc.join() === '1,2,2,2', cc.join());
+const zc = chalk().at(-1);
+put(h, 0, zc.x, zc.y); put(h, 1, zc.x, zc.y);
+const meC = h._localFriction(h.erasers[0]);
+put(h, 0, zc.x + 300, zc.y);
+const foeC = h._localFriction(h.erasers[1]);
+check('粉は 相手だけ すべる', foeC < meC && meC === 1, `自分 ${meC}・相手 ${foeC}`);
 
 // ── ボスとの 対戦でも うごく（ボスは 味方の かけらで ずれない・エラーが 出ない） ──
 for (const b of BOSSES) for (const s of RAID_ERASERS) {
