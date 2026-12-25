@@ -59,7 +59,7 @@ export function openHowTo(parent, { onCards, raid = 0, boss = null } = {}) {
         T(`最後まで 机に 残った 人の 勝ち`),
       ];
   const shrink = raid
-    ? T(`{0}周目から 机の ふちが 少しずつ けずれる`, RAID.suddenDeath.startLap)
+    ? T(`{0}周目から 机の ふちが 少しずつ けずれる（ボスは 内側へ よけて 落ちない）`, RAID.suddenDeath.startLap)
     : T(`{0}ターン目から 机の ふちが 少しずつ けずれる`, GAME.suddenDeath.startTurn);
   const ov = document.createElement('div');
   ov.className = 'overlay fixed show';

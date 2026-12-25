@@ -5,7 +5,7 @@
 import Matter from 'matter-js';
 import { PHYSICS } from '../config/physics.js';
 import { RAID, BOSSES, findBoss } from '../config/raid.js';
-import { deskSize, distanceToEdge, edgeClearance } from './geometry.js';
+import { clampInside, deskSize, distanceToEdge, edgeClearance } from './geometry.js';
 
 const { Body, Query } = Matter;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -137,7 +137,8 @@ export class Raid {
   }
 
   /** 物理の 1コマの あと：けずれた 分を 体に 反映・押されすぎを おさえる */
-  afterStep() {
+  afterStep(dt = 0) {
+    this._applySlide(dt);
     // 机ゆらし・ばくはつの とちゅうは ふんばる（とばした 消しゴムに 押されて 自分が 落ちない ように）
     if (this.isBoss(this.game.turnIndex) && this.last !== 'charge' && this.game.phase === 'moving' && this.bossPiece.alive) {
       Body.setVelocity(this.bossPiece.body, { x: 0, y: 0 });
@@ -583,6 +584,37 @@ export class Raid {
     return { startTurn: (startLap - 1) * (this.humans + 1) + 1, shrinkPerTurn: shrinkPerLap / (this.humans + 1) };
   }
 
+  /**
+   * 机が けずれた（Game._finishShot から）。足もとが なくなっても ボスは 落ちずに 内がわへ ずれる。ずれる とき true
+   * （2026-12-26：前は 勝ちの 半分くらいが「机が けずれて ボスが 勝手に 落ちた」だった。落とすのは いつも 人の 弾き）
+   */
+  onShrink() {
+    const b = this.bossPiece;
+    if (!b?.alive) return false;
+    const { x, y } = b.body.position;
+    const to = clampInside(this.game.desk, x, y, RAID.suddenDeath.bossMargin);
+    if (Math.hypot(to.x - x, to.y - y) < 0.01) return false;
+    const others = this.game._insidePieces().filter((e) => e !== b); // ずれる ボスに 押されて 落ちない ように
+    this._slide = { x, y, to, t: 0, others };
+    return true;
+  }
+  /** 内がわへ ずれて いる とちゅう（この あいだ ボスは 落ちない・次の 番へ 進まない） */
+  get sliding() {
+    return !!this._slide;
+  }
+  _applySlide(dt) {
+    const s = this._slide;
+    if (!s) return;
+    s.t = Math.min(1, s.t + dt / RAID.suddenDeath.slideMs);
+    const k = s.t * s.t * (3 - 2 * s.t); // ゆっくり 出て ゆっくり 止まる
+    const { body } = this.bossPiece;
+    Body.setPosition(body, { x: lerp(s.x, s.to.x, k), y: lerp(s.y, s.to.y, k) });
+    Body.setVelocity(body, { x: 0, y: 0 });
+    Body.setAngularVelocity(body, 0);
+    this.game._keepInside(s.others);
+    if (s.t >= 1) this._slide = null;
+  }
+
   // ---- オンライン：みんなの 端末で そろえる ----
   /** 番の おわりに 送る 分（Game.exportState から）。max・人数・ボスの 番号は players から きまる */
   export() {
@@ -604,6 +636,7 @@ export class Raid {
     this.falls = list(st?.falls);
     this._pending = 0;
     this._pendingAt = null;
+    this._slide = null;
     this._hitAt.clear();
     this._touchAt.clear();
   }

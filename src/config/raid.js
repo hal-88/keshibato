@@ -161,8 +161,9 @@ export const RAID = {
   // はじめの 席（机の 広さに 対する 場所）。角度は 90 が 手前
   seat: { w: 0.31, h: 0.34, angles: { 1: [90], 2: [135, 45], 3: [90, 210, 330], 4: [135, 225, 315, 45] } },
 
-  // 長引いたら 机が けずれはじめる（この 周から）
-  suddenDeath: { startLap: 8, shrinkPerLap: 100 },
+  // 長引いたら 机が けずれはじめる（この 周から）。けずれても ボスは 自分では 落ちない：
+  // 縁から bossMargin より 外に なったら、slideMs かけて 内がわへ ずれる
+  suddenDeath: { startLap: 12, shrinkPerLap: 100, bossMargin: 15, slideMs: 320 },
 
   // レイドでは 配らない カード（ボスを いきなり 落とせる・味方が こまる・きかない もの）
   bannedCards: [

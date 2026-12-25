@@ -9,7 +9,7 @@ import { T, FONT } from '../i18n.js';
 import { getShake } from '../ui/motion.js';
 import { GAME } from '../config/game.js';
 import { DeskArt, FloorArt } from './deskArt.js';
-import { EraserLayer, deskEnv, drawSpinMarks } from './gl/eraserRelief.js';
+import { EraserLayer, deskEnv, drawSpinMarks, getRelief } from './gl/eraserRelief.js';
 import { pace } from './gl/pace.js';
 import { drawBoard, drawTray, drawPuddle, drawNeba, drawChalk, drawSink, drawBooks, drawDict, drawGroove, drawBurner, drawMilkBottle, drawGasTap, drawBeaker, drawFlask, drawKnife } from './stageArt.js';
 
@@ -51,6 +51,9 @@ function airHeight(t) {
   return Math.max(0.08 * q, 1 - q * q * (3 - 2 * q)); // ゆっくり おりる（はじめも おわりも ゆるやか）
 }
 
+// レイドの 予告の 赤（ぬり・点線）。こさは 点めつで かわる
+const WARN_INK = { fill: 'rgb(230 40 40)', line: 'rgb(200 20 20)' };
+
 export class CanvasRenderer {
   constructor(canvas) {
     this.canvas = canvas;
@@ -67,6 +70,7 @@ export class CanvasRenderer {
     this.floorArt = new FloorArt(); // 床の もよう
     this.layer = new EraserLayer(); // 消しゴムの 立体（WebGL。使えない 端末では 2D の まま）
     this._sprites = new Map(); // 動かない ものの 絵（まな板・流し・本 など）
+    this._warnArt = { key: '', fill: null, line: null }; // レイドの 予告の 大きな 形（_warnShape）
     this._prevLand = new Map(); // 着地の ほこりを 1回だけ 出す
     this._floatFx = new Map(); // ふわっと 浮く ときの 風の 輪を 出した 時間
     this.shakeUntil = 0;
@@ -646,13 +650,69 @@ export class CanvasRenderer {
     ctx.closePath();
   }
 
+  /**
+   * 予告の 大きな 形（赤い ぬり ＋ 点線）。大きな 形を 毎コマ かくと 重いので、1回 絵に して はる。
+   * 点めつは はる ときの こさ（ink.fill・ink.line）で 出すので、見た目は じかに かくのと 同じ。
+   * GPU が ない 端末（getRelief が null）では 絵を はる ほうが おそいので、いつも じかに かく。
+   * key … 形が 同じ 間は 同じ 文字。ボスが すべって いる 間など 毎コマ かわる ときは 絵に せず じかに かく
+   * box … 形の はんい [左, 上, 右, 下]。paths … { fill, line（なければ fill と 同じ）, rule }
+   */
+  _warnShape(ctx, key, box, ink, { fill, line = fill, rule = 'nonzero' }) {
+    const art = this._warnArt;
+    const pad = 4; // 点線の はみ出し
+    const [x, y, w, h] = [box[0] - pad, box[1] - pad, box[2] - box[0] + pad * 2, box[3] - box[1] + pad * 2];
+    // 絵の こまかさ：画面と 同じ。ズームは 0.5きざみ（カメラが 動く たびに かき直さない）。1まい 2048px まで
+    const zoom = Math.min(2, Math.max(1, Math.ceil(this.cam.zoom * 2 - 0.1) / 2));
+    const res = Math.min(this.dpr * this.view.scale * zoom, 2048 / w, 2048 / h);
+    const id = `${key}|${box.map((v) => v.toFixed(1))}|${res.toFixed(3)}`;
+    const paint = (c, part) => {
+      c.beginPath();
+      (part === 'fill' ? fill : line)(c);
+      if (part === 'fill') c.fill(rule);
+      else c.stroke();
+    };
+    if (art.key !== id || !getRelief()) {
+      art.key = id;
+      art.ready = false;
+      paint(ctx, 'fill');
+      paint(ctx, 'line');
+      return;
+    }
+    if (!art.ready) {
+      for (const part of ['fill', 'line']) {
+        const c = (art[part] ||= document.createElement('canvas'));
+        c.width = Math.ceil(w * res); // 大きさを 入れると 中身も 消える
+        c.height = Math.ceil(h * res);
+        const g = c.getContext('2d');
+        g.scale(res, res);
+        g.translate(-x, -y);
+        g.fillStyle = WARN_INK.fill;
+        g.strokeStyle = WARN_INK.line;
+        g.lineWidth = ctx.lineWidth;
+        g.setLineDash(ctx.getLineDash());
+        paint(g, part);
+      }
+      art.ready = true;
+    }
+    for (const part of ['fill', 'line']) {
+      const c = art[part];
+      ctx.globalAlpha = ink[part];
+      ctx.drawImage(c, x, y, c.width / res, c.height / res);
+    }
+    ctx.globalAlpha = 1;
+  }
+
   _drawRaidWarning(ctx, desk, w, now) {
     const blink = 0.5 + 0.5 * Math.sin(now / 200);
-    const fillColor = `rgba(230, 40, 40, ${0.12 + 0.16 * blink})`;
-    const lineColor = `rgba(200, 20, 20, ${0.45 + 0.4 * blink})`;
+    const ink = { fill: 0.12 + 0.16 * blink, line: 0.45 + 0.4 * blink };
+    const fillColor = WARN_INK.fill.replace(')', ` / ${ink.fill})`);
+    const lineColor = WARN_INK.line.replace(')', ` / ${ink.line})`);
     ctx.save();
-    // 机の 外には かかない
-    this._deskPath(ctx, desk.shape);
+    // 机の 外には かかない（四角い 机は まっすぐ 切る。角の 丸みに そって 切ると それだけで 1コマ 約4ms かかる）
+    if (desk.shape.type === 'rect') {
+      ctx.beginPath();
+      ctx.rect(-desk.shape.w / 2, -desk.shape.h / 2, desk.shape.w, desk.shape.h);
+    } else this._deskPath(ctx, desk.shape);
     ctx.clip();
     ctx.lineWidth = 4;
     ctx.setLineDash([16, 12]);
@@ -663,10 +723,7 @@ export class CanvasRenderer {
         const reach = w.len + w.front;
         ctx.translate(w.x, w.y);
         ctx.rotate(Math.atan2(w.uy, w.ux));
-        ctx.beginPath();
-        ctx.rect(0, -w.half, reach, w.half * 2);
-        ctx.fill();
-        ctx.stroke();
+        this._warnShape(ctx, 'charge', [0, -w.half, reach, w.half], ink, { fill: (c) => c.rect(0, -w.half, reach, w.half * 2) });
         // すすむ 向きの 矢じり（先へ ながれる）
         ctx.setLineDash([]);
         ctx.lineCap = 'round';
@@ -703,23 +760,29 @@ export class CanvasRenderer {
         const d = Math.max(0, distanceToEdge(desk, 0, 0, u[0], u[1]) - w.push);
         safe.push([u[0] * d, u[1] * d]);
       }
-      const ring = () => {
-        safe.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-        ctx.closePath();
+      const ring = (c) => {
+        safe.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+        c.closePath();
       };
-      ctx.beginPath();
-      this._addDeskPath(ctx, desk.shape);
-      ring();
-      ctx.fill('evenodd');
-      ctx.beginPath();
-      ring();
-      ctx.stroke();
+      const { w: dw, h: dh } = deskSize(desk);
+      this._warnShape(ctx, `quake|${w.push}`, [-dw / 2, -dh / 2, dw / 2, dh / 2], ink, {
+        fill: (c) => {
+          this._addDeskPath(c, desk.shape);
+          ring(c);
+        },
+        line: ring,
+        rule: 'evenodd',
+      });
     } else if (w.type === 'stretch') {
       // うでの 道：まん中から arms 本（先が まるい。重なっても 1つの 形で ぬる）
-      ctx.beginPath();
-      for (let k = 0; k < w.arms; k++) this._addArm(ctx, w.x, w.y, w.a + (k / w.arms) * Math.PI * 2, w.len, w.half);
-      ctx.fill();
-      ctx.stroke();
+      ctx.save();
+      ctx.translate(w.x, w.y);
+      this._warnShape(ctx, `stretch|${w.arms}|${w.a}|${w.half}`, [-w.len, -w.len, w.len, w.len], ink, {
+        fill: (c) => {
+          for (let k = 0; k < w.arms; k++) this._addArm(c, 0, 0, w.a + (k / w.arms) * Math.PI * 2, w.len, w.half);
+        },
+      });
+      ctx.restore();
       // 外へ すすむ 矢じり
       ctx.setLineDash([]);
       ctx.lineWidth = 7;
@@ -782,12 +845,17 @@ export class CanvasRenderer {
       }
     } else if (w.type === 'ring') {
       // ドーナツの 形：まん中（ボスの すぐ よこ）は 安全
-      ctx.beginPath();
-      ctx.arc(w.x, w.y, w.r2, 0, Math.PI * 2);
-      ctx.moveTo(w.x + w.r1, w.y);
-      ctx.arc(w.x, w.y, w.r1, 0, Math.PI * 2);
-      ctx.fill('evenodd');
-      ctx.stroke();
+      ctx.save();
+      ctx.translate(w.x, w.y);
+      this._warnShape(ctx, `ring|${w.r1}`, [-w.r2, -w.r2, w.r2, w.r2], ink, {
+        fill: (c) => {
+          c.arc(0, 0, w.r2, 0, Math.PI * 2);
+          c.moveTo(w.r1, 0);
+          c.arc(0, 0, w.r1, 0, Math.PI * 2);
+        },
+        rule: 'evenodd',
+      });
+      ctx.restore();
       // 内から 外へ ひろがる ギザギザの 輪（電気）
       ctx.setLineDash([]);
       ctx.lineJoin = 'round';
@@ -799,22 +867,25 @@ export class CanvasRenderer {
       }
     } else if (w.type === 'wipe') {
       // ふきとばされて 落ちる 所：机から「ふかれる 分だけ ずらした 机」を ぬいた のこり
-      const edge = (push) => {
-        ctx.beginPath();
-        this._addDeskPath(ctx, desk.shape);
-        this._addDeskPath(ctx, desk.shape, -w.ux * push, -w.uy * push);
+      // （ずらした 机は 机の 外へ はみ出すが、そこは 見えないので 絵は 机の 大きさで よい）
+      const edge = (c, push) => {
+        this._addDeskPath(c, desk.shape);
+        this._addDeskPath(c, desk.shape, -w.ux * push, -w.uy * push);
       };
-      edge(w.push);
-      ctx.fill('evenodd');
-      this._deskPath(ctx, desk.shape, -w.ux * w.push, -w.uy * w.push);
-      ctx.stroke();
+      const { w: dw, h: dh } = deskSize(desk);
+      this._warnShape(ctx, `wipe|${w.ux}|${w.uy}|${w.push}`, [-dw / 2, -dh / 2, dw / 2, dh / 2], ink, {
+        fill: (c) => edge(c, w.push),
+        line: (c) => this._addDeskPath(c, desk.shape, -w.ux * w.push, -w.uy * w.push),
+        rule: 'evenodd',
+      });
       // 粉の 上は もっと 遠くまで すべる
       for (const c of w.chalk || []) {
         ctx.save();
         ctx.beginPath();
         ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
         ctx.clip();
-        edge(w.push * w.slip);
+        ctx.beginPath();
+        edge(ctx, w.push * w.slip);
         ctx.fill('evenodd');
         ctx.restore();
       }

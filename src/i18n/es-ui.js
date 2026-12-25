@@ -582,7 +582,7 @@ export default {
   "最後は 机から 落とせば 勝ち！": "Al final, ¡tíralo de la mesa para ganar!",
   "落ちても {0}回まで もどれる。そのあと 落ちたら 負け": "Puedes volver {0} veces. Si caes después, pierdes",
   "落ちたら 1周 お休みして もどる。全員 落ちたら 負け": "Si caes, descansas una ronda y vuelves. Si caen todos, se pierde",
-  "{0}周目から 机の ふちが 少しずつ けずれる": "Desde la ronda {0}, los bordes de la mesa se van gastando",
+  "{0}周目から 机の ふちが 少しずつ けずれる（ボスは 内側へ よけて 落ちない）": "Desde la ronda {0}, los bordes de la mesa se van gastando (el jefe se mete hacia dentro y no se cae)",
   "{0}が 現れた！": "¡Aparece {0}!",
   "たおしに 行く！": "¡A por él!",
   "ケシキング": "Rey Gomón",

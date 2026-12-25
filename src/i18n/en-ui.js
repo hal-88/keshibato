@@ -581,7 +581,7 @@ export default {
   "最後は 机から 落とせば 勝ち！": "Finally, knock it off the desk to win!",
   "落ちても {0}回まで もどれる。そのあと 落ちたら 負け": "You can come back {0} times. Fall after that and you lose",
   "落ちたら 1周 お休みして もどる。全員 落ちたら 負け": "Fall and you sit out one round, then return. If everyone is down, you lose",
-  "{0}周目から 机の ふちが 少しずつ けずれる": "From round {0}, the desk edges wear away little by little",
+  "{0}周目から 机の ふちが 少しずつ けずれる（ボスは 内側へ よけて 落ちない）": "From round {0}, the desk edges wear away little by little (the boss moves inward and won't fall)",
   "{0}が 現れた！": "{0} appears!",
   "たおしに 行く！": "Let's take it down!",
   "ケシキング": "Rubber King",

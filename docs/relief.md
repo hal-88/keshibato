@@ -22,8 +22,8 @@
 - `src/render/gl/pace.js`。対戦中に コマが おそい 時間が つづいたら、立体を「そのまま → あらい → 平らな 絵」と 下げる。平らに しても 速く ならない ときは 立体の せいでは ないので もとに もどす。数字は `src/config/game.js` の `relief`
 - テスト：`node scripts/test-pace.mjs`（8 ok）
 
-## 重さ（PC で 測った。iPad は まだ）
+## 重さ（PC で 測った。iPad の ふつうの 対戦は 問題なし）
 
 - 1コマの 描画で 増えたのは 約0.4ms
 - Claude の 確認用ブラウザでは 対戦も タイトルも コマの 間かくが 約33ms。前の 版（488f26d）を ならべて 測っても 同じ＝今回の せいでは ない
-- 前からの 別件：ボス2の 技の 予告の 大きな 輪（`CanvasRenderer.js` の `_drawRaidWarning`。点線）が 1コマ 約14ms
+- ボスの 技の 予告（`CanvasRenderer.js` の `_drawRaidWarning`。大きな 赤い ぬりと 点線）は、形が 同じ 間は 1回だけ 絵に して はる（`_warnShape`）。1コマ 約4〜12ms → 約0.2〜1.8ms。GPU の ない 端末では はる ほうが おそいので じかに かく

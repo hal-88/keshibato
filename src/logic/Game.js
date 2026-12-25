@@ -1793,6 +1793,7 @@ export class Game {
     const ps = this._allPieces().filter(solid);
     const walls = this.pencils.filter((pc) => pc.alive && pc.body);
     const push = (b, x, y) => !b.isStatic && Body.translate(b, { x, y });
+    const inside = this.raid ? this._insidePieces() : [];
     for (let round = 0; round < 8; round++) {
       let moved = false;
       const fix = (a, b) => {
@@ -1811,6 +1812,18 @@ export class Game {
         for (const w of walls) fix(ps[i].body, w.body);
       }
       if (!moved) break;
+    }
+    this._keepInside(inside); // レイド：はなした だけで 机から 落ちない
+  }
+  /** いま 机の 上に いる 駒（空中は のぞく） */
+  _insidePieces() {
+    return this._allPieces().filter((e) => e.alive && !e.airborne && isInsideDesk(this.desk, e.body.position.x, e.body.position.y));
+  }
+  /** だれも 弾いて いないのに 押されて 縁から 出た 駒を、縁の すぐ 内がわに もどす */
+  _keepInside(pieces) {
+    for (const e of pieces) {
+      const { x, y } = e.body.position;
+      if (e.alive && !isInsideDesk(this.desk, x, y)) Body.setPosition(e.body, clampInside(this.desk, x, y, 2));
     }
   }
 
@@ -1837,7 +1850,7 @@ export class Game {
       this._iceTrail();
       this._updateGhosts();
       this._updateAir();
-      this.raid?.afterStep();
+      this.raid?.afterStep(dt);
       this._checkFalls();
     }
     this._updateFalls(dt);
@@ -1860,7 +1873,7 @@ export class Game {
         else this._finishShot();
         if (this.phase === 'aim') this._unjam(); // 番の おわりに すり抜けが もどってから はなす
       }
-    } else if (this.phase === 'shrinking' && fallsDone && !this._floating()) {
+    } else if (this.phase === 'shrinking' && fallsDone && !this._floating() && !this.raid?.sliding) {
       if (!this._checkOver()) this._advance();
       if (this.phase === 'aim') this._unjam();
     }
@@ -2981,6 +2994,7 @@ export class Game {
     let fell = false;
     for (const e of this._allPieces()) {
       if (!e.alive || e.airborne) continue; // ジャンプ中は 空中なので まだ落ちない
+      if (this.raid?.sliding && this.raid.isBoss(e.playerIndex)) continue; // 机が けずれて 内がわへ ずれて いる ボス
       const p = e.body.position;
       const bh = this.blackHole;
       const inHole = (bh && Math.hypot(p.x - bh.x, p.y - bh.y) < bh.r) || this._inStageHole(p.x, p.y);
@@ -3418,8 +3432,9 @@ export class Game {
       this.pendingShrink = null;
       this._emit('shrink', { shape: this.desk.shape });
       this._dropPencilsOutside();
-      if (this._checkFalls() || this._floating()) {
-        this.phase = 'shrinking'; // 落ちる演出（と ケリハネが 浮いて もどるの）が終わってから次へ
+      const slides = this.raid?.onShrink(); // レイドの ボスは 落ちずに 内がわへ ずれる
+      if (this._checkFalls() || this._floating() || slides) {
+        this.phase = 'shrinking'; // 落ちる演出（と ケリハネが 浮いて もどるの・ボスが ずれるの）が終わってから次へ
         return;
       }
     }
