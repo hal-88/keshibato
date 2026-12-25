@@ -14,7 +14,9 @@ import { pace } from './gl/pace.js';
 import { drawBoard, drawTray, drawPuddle, drawNeba, drawChalk, drawSink, drawBooks, drawDict, drawGroove, drawBurner, drawMilkBottle, drawGasTap, drawBeaker, drawFlask, drawKnife } from './stageArt.js';
 
 // 立って いる 置物の 絵（stageArt.js）
-const POST_ART = { burner: drawBurner, tap: drawGasTap, beaker: drawBeaker, flask: drawFlask, bottle: drawMilkBottle, bottleOpen: (c, res, r, dir) => drawMilkBottle(c, res, r, dir, { fill: 0.42, cap: false }) };
+const POST_ART = { burner: drawBurner, tap: drawGasTap, beaker: drawBeaker, flask: drawFlask, bottle: drawMilkBottle, bottleOpen: (c, res, r, dir, o) => drawMilkBottle(c, res, r, dir, { ...o, fill: 0.42, cap: false }) };
+// 立って いる 置物（フラスコ・牛乳びん など）。背が 高いので、消しゴムと まぜて 奥から 順に かく
+const standing = (p) => !p.effects && p.kind in POST_ART;
 
 const WORLD_MARGIN = 70; // 机のまわりに見せる床の広さ
 
@@ -61,6 +63,7 @@ export class CanvasRenderer {
     this.cam = { x: 0, y: 0, zoom: 1 }; // スロー演出のズーム
     this.effects = [];
     this.deskArt = new DeskArt(); // 机の 絵（1回 かいて おぼえておく）
+    this._fade = new Map(); // 牛乳びんの すけぐあい（_postAlpha）
     this.floorArt = new FloorArt(); // 床の もよう
     this.layer = new EraserLayer(); // 消しゴムの 立体（WebGL。使えない 端末では 2D の まま）
     this._sprites = new Map(); // 動かない ものの 絵（まな板・流し・本 など）
@@ -296,7 +299,8 @@ export class CanvasRenderer {
     this._drawDesk(ctx, state.desk);
     this._drawStageUnder(ctx, state.desk.features);
     for (const zone of state.waxZones) this._drawWax(ctx, zone, now);
-    for (const p of state.posts || []) this._drawPost(ctx, p);
+    // ねて いる 置物（本・包丁）は ここで。立って いる ものは かげだけ 先に、本体は 消しゴムと 奥から 順に
+    for (const p of state.posts || []) this._drawPost(ctx, p, standing(p) ? 'shade' : undefined);
     // ペタン：ねらっている間は「まんなか ボーナス」の 輪を 見せる
     {
       const cur = state.erasers[state.turnIndex];
@@ -343,6 +347,12 @@ export class CanvasRenderer {
     }
 
     for (const e of poses ? this._order : this._drawOrder(state)) {
+      if (standing(e)) {
+        ctx.globalAlpha = this._postAlpha(e, state);
+        this._drawPost(ctx, e, 'body');
+        ctx.globalAlpha = 1;
+        continue;
+      }
       if (!e.effects) {
         this.layer.stamp(ctx, poses.get(e).job.body); // 鉛筆・定規・ブロック・外れた パーツ
         continue;
@@ -419,6 +429,7 @@ export class CanvasRenderer {
         put(e, e.angle + (tall ? Math.PI / 2 : 0), (Math.max(sh.w, sh.h) / 2) * e.size - r, r);
       } else put(e, 0, 0, sh.radius * e.size);
     }
+    for (const p of state.posts || []) if (standing(p)) put(p, 0, 0, p.r);
     if (things) {
       for (const p of state.pencils) if (p.alive) put(p, p.angle, (p.length - p.width) / 2, p.width / 2);
       for (const j of state.junk || []) if (j.alive) put(j, j.angle + (j.h > j.w ? Math.PI / 2 : 0), Math.abs(j.w - j.h) / 2, Math.min(j.w, j.h) / 2);
@@ -496,6 +507,7 @@ export class CanvasRenderer {
     for (const j of state.junk || []) if (!j.alive && j.fallProgress < 1) out.set(j, { job: junk(j, falling(j.fallProgress)) });
     this._order = this._drawOrder(state, true);
     for (const e of this._order) {
+      if (standing(e)) continue; // 置物は 立体では なく 絵（_drawPost）
       if (!e.effects) {
         out.set(e, { job: e.kind ? junk(e, { now }) : pencil(e, { now }), shadeAlpha: 1 });
         continue;
@@ -905,9 +917,30 @@ export class CanvasRenderer {
     ctx.closePath();
   }
 
+  // 牛乳びんの うしろに 消しゴムが いる ときは、びんを すけさせる（小さい 消しゴムは まるごと かくれて しまう ため）。
+  // ガラスの ビーカー・フラスコと、細い バーナー・ガス栓は そのまま
+  _postAlpha(p, state) {
+    if (p.kind !== 'bottle' && p.kind !== 'bottleOpen') return 1;
+    const rot = this.view.rot || 0;
+    const behind = state.erasers.some((e) => {
+      if (!e.alive) return false;
+      const dx = e.x - p.x;
+      const dy = e.y - p.y;
+      const up = -(dx * Math.sin(rot) + dy * Math.cos(rot)); // 画面で びんの 根もとより どれだけ 上か
+      return up > 0 && up < p.r * 3 && Math.abs(dx * Math.cos(rot) - dy * Math.sin(rot)) < p.r * 1.3;
+    });
+    const key = `${p.x}|${p.y}`;
+    const to = behind ? 0.5 : 1;
+    const from = this._fade.get(key) ?? 1;
+    const a = Math.abs(to - from) < 0.01 ? to : from + (to - from) * 0.18;
+    this._fade.set(key, a);
+    return a;
+  }
+
   // 机の 置物（動かない じゃまもの）
   //  包丁は 机に ねている（上から見た絵）。ほかは 立っているので、横から見た絵を 画面の上むきに かく
-  _drawPost(ctx, p) {
+  //  part＝'shade' なら かげだけ・'body' なら 本体だけ（立って いる もの）
+  _drawPost(ctx, p, part) {
     ctx.save();
     ctx.translate(p.x, p.y);
     if (p.kind === 'knife' || p.kind === 'books' || p.kind === 'dict') {
@@ -927,8 +960,8 @@ export class CanvasRenderer {
       // かげは 右手前へ（光は 左の まどから）。画面が 回って いたら かげの 向きも 回す
       const dir = [0.6 * Math.cos(rot) - 0.8 * Math.sin(rot), 0.6 * Math.sin(rot) + 0.8 * Math.cos(rot)];
       const size = (r * 3.4 + 14) * 2;
-      this._stamp(ctx, this._sprite(`${p.kind}|${r}|${Math.round(rot * 100)}`, size, size, (c, res) => art(c, res, r, dir)));
-      if (p.kind === 'burner') this._drawFlame(ctx, r);
+      this._stamp(ctx, this._sprite(`${p.kind}|${r}|${Math.round(rot * 100)}|${part || ''}`, size, size, (c, res) => art(c, res, r, dir, { part })));
+      if (p.kind === 'burner' && part !== 'shade') this._drawFlame(ctx, r);
     } else {
       ctx.fillStyle = 'rgba(0,0,0,0.28)';
       ctx.beginPath();
@@ -2231,7 +2264,8 @@ export class CanvasRenderer {
       // ふわっと 浮いている ときは、名前の 札も いっしょに 上がる（札が 消しゴムに かぶらない ように）
       const flying = e.effects.flying ?? e.effects.airborne;
       const fh = flying ? airHeight(e.effects.airT ?? 0.5) : 0;
-      const q = flying ? this.poses?.get(e) : null;
+      // 立体の ときは 上の 面が 上に ずれて いるので、その ぶんも 上げる（札の 先が 消しゴムに かぶらない ように）
+      const q = this.poses?.get(e);
       const rise = q?.job ? this.worldToScreen(e.x + q.job.top.x, e.y + q.job.top.y).y - p.y : (e.effects.floaty ? -52 : -26) * fh;
       const y = p.y - eraserExtent(e.def) * e.size * z * (1 + (e.effects.floaty ? 0.85 : 0.7) * fh) - 18 + bob + rise;
       // しるし（アイコン と 短い 文字）

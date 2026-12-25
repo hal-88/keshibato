@@ -224,20 +224,18 @@ function legSpots(desk, V, parts) {
 }
 
 // ---------- 学校の 机：箱（教科書を 入れる ところ） ----------
-const BOOKS = ['#4f86c6', '#e08a3c', '#5aa469', '#d95d5d', '#e3c04b', '#8a6bb8'];
-function drawBox(ctx, V, part, seed) {
+// ほぼ 真上から 見て いるので、箱の 中は 見えない。天板の 奥に 引っこんだ 箱の、下の ふちだけが かげの 中に 見える
+function drawBox(ctx, V, part) {
   const { P, K, T } = V;
-  const rand = mulberry(seed);
   const x0 = part.cx - part.w / 2 + 44 * K;
   const x1 = part.cx + part.w / 2 - 44 * K;
   if (x1 - x0 < 60) return;
-  const y1 = V.h / 2 - 12 * K;
+  const y1 = V.h / 2 - (V.side ? 12 : 27) * K;
   const d0 = T - 4;
   const d1 = T + 92 * K;
   const metal = [168, 178, 182];
   prism(ctx, V, x0, x1, -V.h / 2 + 40, y1, d0, d1, metal);
   const F = (u, v) => P(lerp(x0, x1, u), y1, lerp(d0, d1, v)); // 手前の 面の 上の 点（0〜1）
-  const px = 1 / (x1 - x0);
   if (V.side) {
     // 横から 見た ところ：板の 折りすじと、手さげを かける フック
     const [a, b] = [F(0.06, 0.8), F(0.94, 0.8)];
@@ -260,49 +258,11 @@ function drawBox(ctx, V, part, seed) {
     }
     return;
   }
-  // 口（中は 暗い）
-  const m = 7 * K * px;
-  const [a, b, c, e] = [F(m, 0.02), F(1 - m, 0.02), F(1 - m, 0.88), F(m, 0.88)];
-  quad(ctx, a, b, c, e, grad(ctx, a[0], a[1], e[0], e[1], [[0, '#120e0a'], [0.6, '#2a231c'], [1, '#463c31']]));
-  ctx.save();
-  ctx.beginPath();
-  ctx.moveTo(...a);
-  ctx.lineTo(...b);
-  ctx.lineTo(...c);
-  ctx.lineTo(...e);
-  ctx.closePath();
-  ctx.clip();
-  // 中に 重ねた 教科書・ノートと、ふでばこ
-  let u = 0.05 + rand() * 0.03;
-  const stack = (u0, wide, n) => {
-    let v = 0.88;
-    for (let i = 0; i < n; i++) {
-      const t = 0.12 + rand() * 0.07;
-      const o = (rand() - 0.5) * 0.02;
-      const col = rgb(BOOKS[Math.floor(rand() * BOOKS.length)]);
-      const [p, q, r, s] = [F(u0 + o, v - t), F(u0 + wide + o, v - t), F(u0 + wide + o, v), F(u0 + o, v)];
-      quad(ctx, p, q, r, s, css(tone(col, -0.12)));
-      // 紙の ところ（表紙に はさまれて 白い）
-      const [p2, q2, r2, s2] = [F(u0 + o + 0.004, v - t * 0.76), F(u0 + wide + o, v - t * 0.76), F(u0 + wide + o, v - t * 0.24), F(u0 + o + 0.004, v - t * 0.24)];
-      quad(ctx, p2, q2, r2, s2, '#cfc8b8');
-      v -= t;
-    }
-  };
-  stack(u, 0.32, 3);
-  u += 0.38;
-  stack(u, 0.26, 2);
-  const [p, r] = [F(0.79, 0.52), F(0.94, 0.88)];
-  const pc = rgb(BOOKS[Math.floor(rand() * BOOKS.length)]);
-  ctx.beginPath();
-  roundRectPath(ctx, p[0], p[1], r[0] - p[0], r[1] - p[1], 4 * K);
-  ctx.fillStyle = grad(ctx, p[0], p[1], p[0], r[1], [[0, css(tone(pc, 0.25))], [0.35, css(pc)], [1, css(tone(pc, -0.45))]]);
-  ctx.fill();
-  // 天板の かげが 口の 上に かかる
-  quad(ctx, a, b, F(1 - m, 0.55), F(m, 0.55), grad(ctx, a[0], a[1], a[0], F(m, 0.55)[1], [[0, 'rgba(0,0,0,0.75)'], [1, 'rgba(0,0,0,0)']]));
-  ctx.restore();
-  // 口の 下の ふち（折りまげた 鉄板の てり）
-  const [l0, l1] = [F(0.01, 0.9), F(0.99, 0.9)];
-  ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+  // 口は 天板の かげで まっ暗。下の ふち（折りまげた 鉄板）だけ 少し てる
+  const [a, b, c, e] = [F(0, 0), F(1, 0), F(1, 0.9), F(0, 0.9)];
+  quad(ctx, a, b, c, e, '#1d1813');
+  const [l0, l1] = [F(0, 0.9), F(1, 0.9)];
+  ctx.strokeStyle = 'rgba(255,255,255,0.45)';
   ctx.lineWidth = 1 * K;
   ctx.beginPath();
   ctx.moveTo(l0[0], l0[1]);
@@ -526,7 +486,7 @@ export function drawDeskBase(ctx, desk, V, res, seed) {
   if (Math.min(V.w, V.h) > 90) {
     if (base === 'box') {
       drawPipeLegs(ctx, V, spots);
-      parts.forEach((p, i) => drawBox(ctx, V, p, seed + i * 71));
+      for (const p of parts) drawBox(ctx, V, p);
     } else if (base === 'shelf') drawShelf(ctx, V, spots, [172, 181, 187]);
     else if (base === 'legs') drawWoodLegs(ctx, V, spots, mixRgb(rgb(L.edge), rgb(L.top), 0.3));
     else if (base === 'cabinet') drawCabinet(ctx, V);

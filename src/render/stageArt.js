@@ -617,6 +617,7 @@ export function drawGroove(ctx, g) {
 // ---------- 立って いる 置物（理科室）と 包丁 ----------
 // 立って いる ものは、横から 見た 形を 画面の 上むきに かく。足もとが (0, 0)。r＝当たる 丸の 半径。
 // dir＝かげが のびる 向き（光は 左の まどから。画面が 回って いたら かげも 回る）
+// part＝'shade' なら 机に おちる かげだけ、'body' なら 本体だけ（消しゴムと 奥から 順に かく ため、かげは 先に かく）
 
 /** 立って いる ものの かげ。sil()＝立って いる 形の パス（上が マイナス）を 机の 上に たおして ぼかす */
 function castShadow(ctx, res, sil, dir, len, alpha, blur) {
@@ -666,26 +667,29 @@ function ell(ctx, x, y, rx, ry, a0 = 0, a1 = Math.PI * 2, ccw = false) {
 }
 
 /** ガスバーナー（ほのおは 別に かく）：鋳物の 丸い 台・クロムの つつ・真ちゅうの ねじ 2つ・ホースの 口 */
-export function drawBurner(ctx, res, r, dir) {
+export function drawBurner(ctx, res, r, dir, { part } = {}) {
   const top = -r * 2.3;
   const bw = r * 0.3;
   const bt = r * 0.24; // 台の 厚み
   const ey = r * 0.42;
-  castShadow(
-    ctx,
-    res,
-    () => {
-      ctx.beginPath();
-      ctx.rect(-bw, top, bw * 2, -top);
-      ctx.rect(-bw * 1.5, -r * 1.3, bw * 3, r * 0.9);
-      ctx.rect(-r * 0.95, -bt * 1.6, r * 1.9, bt * 1.6);
-    },
-    dir,
-    0.78,
-    0.4,
-    2.5,
-  );
-  contactShadow(ctx, res, r * 1.1, ey * 1.15, dir, 0.55);
+  if (part !== 'body') {
+    castShadow(
+      ctx,
+      res,
+      () => {
+        ctx.beginPath();
+        ctx.rect(-bw, top, bw * 2, -top);
+        ctx.rect(-bw * 1.5, -r * 1.3, bw * 3, r * 0.9);
+        ctx.rect(-r * 0.95, -bt * 1.6, r * 1.9, bt * 1.6);
+      },
+      dir,
+      0.78,
+      0.4,
+      2.5,
+    );
+    contactShadow(ctx, res, r * 1.1, ey * 1.15, dir, 0.55);
+  }
+  if (part === 'shade') return;
   // 台：よこの 面
   ctx.fillStyle = cyl(ctx, -r * 1.05, r * 1.05, IRON);
   ctx.beginPath();
@@ -772,21 +776,24 @@ export function drawBurner(ctx, res, r, dir) {
 }
 
 /** ガス栓：ステンレスの 座・真ちゅうの 柱・ホースの 口・黄色い コック */
-export function drawGasTap(ctx, res, r, dir) {
-  castShadow(
-    ctx,
-    res,
-    () => {
-      ctx.beginPath();
-      ctx.rect(-r * 0.45, -r * 1.7, r * 0.9, r * 1.7);
-      ctx.rect(-r * 0.3, -r * 2.15, r * 1.5, r * 0.42);
-    },
-    dir,
-    0.78,
-    0.4,
-    2,
-  );
-  contactShadow(ctx, res, r, r * 0.42, dir, 0.5);
+export function drawGasTap(ctx, res, r, dir, { part } = {}) {
+  if (part !== 'body') {
+    castShadow(
+      ctx,
+      res,
+      () => {
+        ctx.beginPath();
+        ctx.rect(-r * 0.45, -r * 1.7, r * 0.9, r * 1.7);
+        ctx.rect(-r * 0.3, -r * 2.15, r * 1.5, r * 0.42);
+      },
+      dir,
+      0.78,
+      0.4,
+      2,
+    );
+    contactShadow(ctx, res, r, r * 0.42, dir, 0.5);
+  }
+  if (part === 'shade') return;
   // 座（丸い 金ぞくの 板）
   ctx.fillStyle = '#4c555f';
   ell(ctx, 0, 0.6, r * 0.98, r * 0.38);
@@ -877,7 +884,7 @@ function caustic(ctx, res, dir, dist, rx, ry, color) {
 }
 
 /** ビーカー：ガラスの つつ（はしほど こく 見える）・水・目もり・そそぎ口 */
-export function drawBeaker(ctx, res, r, dir) {
+export function drawBeaker(ctx, res, r, dir, { part } = {}) {
   const top = -r * 2.1;
   const ey = r * 0.24;
   const lv = top * 0.5;
@@ -890,20 +897,23 @@ export function drawBeaker(ctx, res, r, dir) {
     ctx.ellipse(0, top, r, ey, 0, 0, Math.PI, true);
     ctx.closePath();
   };
-  castShadow(
-    ctx,
-    res,
-    () => {
-      ctx.beginPath();
-      ctx.rect(-r, top, r * 2, -top);
-    },
-    dir,
-    0.78,
-    0.2,
-    3,
-  );
-  caustic(ctx, res, dir, r * 0.75, r * 0.6, r * 0.3, 'rgba(160,220,255,0.55)');
-  contactShadow(ctx, res, r * 1.02, ey * 1.2, dir, 0.4);
+  if (part !== 'body') {
+    castShadow(
+      ctx,
+      res,
+      () => {
+        ctx.beginPath();
+        ctx.rect(-r, top, r * 2, -top);
+      },
+      dir,
+      0.78,
+      0.2,
+      3,
+    );
+    caustic(ctx, res, dir, r * 0.75, r * 0.6, r * 0.3, 'rgba(160,220,255,0.55)');
+    contactShadow(ctx, res, r * 1.02, ey * 1.2, dir, 0.4);
+  }
+  if (part === 'shade') return;
   // 奥の ガラス
   ctx.fillStyle = 'rgba(205,228,246,0.14)';
   body();
@@ -992,7 +1002,7 @@ export function drawBeaker(ctx, res, r, dir) {
 }
 
 /** 三角フラスコ：細い 首・広い 底・緑の 液 */
-export function drawFlask(ctx, res, r, dir) {
+export function drawFlask(ctx, res, r, dir, { part } = {}) {
   const nw = r * 0.3;
   const top = -r * 2.6;
   const neckEnd = -r * 1.75;
@@ -1009,26 +1019,29 @@ export function drawFlask(ctx, res, r, dir) {
     ctx.ellipse(0, top, nw, nw * 0.36, 0, 0, Math.PI, true);
     ctx.closePath();
   };
-  castShadow(
-    ctx,
-    res,
-    () => {
-      ctx.beginPath();
-      ctx.moveTo(-nw, top);
-      ctx.lineTo(-nw, neckEnd);
-      ctx.lineTo(-r, 0);
-      ctx.lineTo(r, 0);
-      ctx.lineTo(nw, neckEnd);
-      ctx.lineTo(nw, top);
-      ctx.closePath();
-    },
-    dir,
-    0.78,
-    0.22,
-    3,
-  );
-  caustic(ctx, res, dir, r * 0.55, r * 0.62, r * 0.3, 'rgba(150,245,190,0.55)');
-  contactShadow(ctx, res, r * 1.02, ey * 1.2, dir, 0.4);
+  if (part !== 'body') {
+    castShadow(
+      ctx,
+      res,
+      () => {
+        ctx.beginPath();
+        ctx.moveTo(-nw, top);
+        ctx.lineTo(-nw, neckEnd);
+        ctx.lineTo(-r, 0);
+        ctx.lineTo(r, 0);
+        ctx.lineTo(nw, neckEnd);
+        ctx.lineTo(nw, top);
+        ctx.closePath();
+      },
+      dir,
+      0.78,
+      0.22,
+      3,
+    );
+    caustic(ctx, res, dir, r * 0.55, r * 0.62, r * 0.3, 'rgba(150,245,190,0.55)');
+    contactShadow(ctx, res, r * 1.02, ey * 1.2, dir, 0.4);
+  }
+  if (part === 'shade') return;
   ctx.fillStyle = 'rgba(205,228,246,0.14)';
   body();
   ctx.fill();
@@ -1178,7 +1191,7 @@ export function drawKnife(ctx, res, w, h) {
  * 牛乳びん（給食の 200mL の ガラスびん）。fill＝牛乳の 量（1＝いっぱい・0.4＝のみかけ）。
  * cap＝false だと ふた（紫の フードと 紙の ふた）が ない
  */
-export function drawMilkBottle(ctx, res, r, dir, { fill = 1, cap = true } = {}) {
+export function drawMilkBottle(ctx, res, r, dir, { fill = 1, cap = true, part } = {}) {
   const H = r * 3.3;
   const ey = r * 0.26;
   const y1 = -H * 0.5; // 胴の 上
@@ -1215,9 +1228,12 @@ export function drawMilkBottle(ctx, res, r, dir, { fill = 1, cap = true } = {}) 
   const lv = -H * 0.86 * fill; // 牛乳の 面
   const lr = radAt(lv) * 0.93;
 
-  castShadow(ctx, res, sil, dir, 0.8, 0.26, 3);
-  if (fill < 0.7) caustic(ctx, res, dir, r * 1.5, r * 0.5, r * 0.22, 'rgba(255,255,255,0.4)');
-  contactShadow(ctx, res, r * 1.04, ey * 1.25, dir, 0.5);
+  if (part !== 'body') {
+    castShadow(ctx, res, sil, dir, 0.8, 0.26, 3);
+    if (fill < 0.7) caustic(ctx, res, dir, r * 1.5, r * 0.5, r * 0.22, 'rgba(255,255,255,0.4)');
+    contactShadow(ctx, res, r * 1.04, ey * 1.25, dir, 0.5);
+  }
+  if (part === 'shade') return;
 
   // 奥の ガラス
   ctx.fillStyle = 'rgba(206,228,240,0.3)';
