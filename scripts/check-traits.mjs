@@ -76,5 +76,7 @@ console.log(`${ERASERS.length} こ × ${N} 試合（${NP}人）= ${total} 試合
 for (const b of bad) console.log(JSON.stringify(b));
 rates.sort((a, b) => b[2] - a[2]);
 const line = (x) => `${x[0]}(${x[1]}) ${x[2]}% 自滅${x[3]} 最長${x[4]}ms`;
+// OUT=ファイル名 を つけると、全部の 勝率を JSON で 書き出す（直す 前と 後を くらべる ため）
+if (process.env.OUT) (await import('node:fs')).writeFileSync(process.env.OUT, JSON.stringify(rates));
 console.log('勝率 高い 12こ:\n  ' + rates.slice(0, 12).map(line).join('\n  '));
 console.log('勝率 低い 12こ:\n  ' + rates.slice(-12).map(line).join('\n  '));

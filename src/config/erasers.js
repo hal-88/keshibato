@@ -78,7 +78,7 @@ export const ERASERS = [
     shape: { type: 'rect', w: 86, h: 18, chamfer: 6 },
     look: { art: 'knock', body: '#7e57c2' },
     stats: { power: 5, balance: 1, speed: 3 },
-    trait: { id: 'spinny', name: T('くるくる'), desc: T('回転がかかりやすく、長く回る'), spinScale: 1.7, damping: 0.3 },
+    trait: { id: 'spinny', name: T('くるくる'), desc: T('回転がかかりやすく、長く回る'), spinScale: 1.7, spinFriction: 1.2 },
   },
   {
     id: 'sunakeshi', rarity: 'normal',
@@ -190,7 +190,7 @@ export const ERASERS = [
     shape: { type: 'rect', w: 66, h: 22, chamfer: 8 },
     look: { art: 'electric', body: '#455a64' },
     stats: { power: 2, balance: 3, speed: 4 },
-    trait: { id: 'vibrate', name: T('振動'), desc: T('止まりかけても、震えて少し前に進む'), accel: 0.06, ms: 600 },
+    trait: { id: 'vibrate', name: T('振動'), desc: T('止まりかけても、震えて少し前に進む'), accel: 0.12, ms: 600 },
   },
   {
     id: 'kachikochi', rarity: 'normal',
@@ -492,7 +492,7 @@ export const ERASERS = [
     shape: { type: 'circle', radius: 26 },
     look: { art: 'donut', body: '#e0a96d', icing: '#f48fb1' },
     stats: { power: 3, balance: 2, speed: 4 },
-    trait: { id: 'spinny', name: T('くるりん'), desc: T('軽くて、いつも くるくる回りながら ぶつかる'), spinScale: 1.5, damping: 0.25, autoSpin: 0.2 },
+    trait: { id: 'spinny', name: T('くるりん'), desc: T('軽くて、いつも くるくる回りながら ぶつかる'), spinScale: 1.5, spinFriction: 0.78, autoSpin: 0.2 },
   },
   {
     id: 'blocken', rarity: 'superrare', gacha: true, kind: 'special',
@@ -510,7 +510,7 @@ export const ERASERS = [
     shape: { type: 'rect', w: 66, h: 24, chamfer: 10 },
     look: { art: 'rocket', body: '#eceff1' },
     stats: { power: 3, balance: 3, speed: 3 },
-    trait: { id: 'rocket', name: T('ブースト'), desc: T('ぐーっと強く 引っぱって弾くと（8割以上）、真っすぐ ロケット突進'), minPower: 0.8, accel: 0.12, ms: 380 },
+    trait: { id: 'rocket', name: T('ブースト'), desc: T('ぐーっと強く 引っぱって弾くと（8割以上）、真っすぐ ロケット突進'), minPower: 0.8, accel: 0.1, ms: 380 },
   },
   {
     id: 'ninjakeshi', rarity: 'superrare', gacha: true, kind: 'special',
@@ -942,7 +942,7 @@ export const ERASERS = [
     shape: { type: 'rect', w: 52, h: 34, chamfer: 10 },
     look: { art: 'kendama', body: '#a1887f' },
     stats: { power: 3, balance: 3, speed: 3 },
-    trait: { id: 'kendama', name: T('2回ヒット'), desc: T('自分の番に 当てると、糸で つながった 玉が 少し おくれて もう1回 当たる。でも 縁の近くでは 玉に 引っぱられて 落ちやすい'), push: 2.4, delayMs: 200, edge: 30, pull: 0.12 },
+    trait: { id: 'kendama', name: T('2回ヒット'), desc: T('自分の番に 当てると、糸で つながった 玉が 少し おくれて もう1回 当たる。でも 縁の近くでは 玉に 引っぱられて 落ちやすい'), push: 2.4, delayMs: 200, edge: 30, pull: 0.28 },
   },
   {
     id: 'daruman', rarity: 'superrare', gacha: true, kind: 'mukashi',
@@ -1130,7 +1130,7 @@ export const ERASERS = [
       color: 'green', name: T('カゼスピナー'), rarity: 'normal', body: '#43a047', img: T('かぜ'),
       stats: { power: 3, balance: 2, speed: 4 },
       tname: T('かぜの 回転'), tdesc: T('回りながら 動くと、風で 近くの 相手を 少しずつ 押す。でも 軽くて 飛ばされやすい'),
-      p: { range: 110, wind: 0.05, weight: 0.85, fly: 1.15 },
+      p: { range: 110, wind: 0.065, weight: 0.85, fly: 1.15 },
     },
     {
       color: 'white', name: T('コオリスピナー'), rarity: 'rare', body: '#e3f2fd', img: T('こおり'),

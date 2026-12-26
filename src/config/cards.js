@@ -203,7 +203,7 @@ export const CARDS = [
   {
     id: 'tilt', name: T('傾き'), icon: 'tilt', type: 'fun', rarity: 'normal',
     desc: T('机が 一番落ちそうな相手のほうへ 傾く（2ターン）。みんな少しずつ 滑る'),
-    params: { turns: 2, push: 2.6, drift: 0.03 },
+    params: { turns: 2, push: 2.6, drift: 0.045 },
   },
   {
     id: 'blackout', name: T('停電'), icon: 'blackout', type: 'fun', rarity: 'normal',
@@ -222,7 +222,7 @@ export const CARDS = [
   {
     id: 'blackhole', name: T('ブラックホール'), icon: 'blackhole', type: 'fun', rarity: 'ultra',
     desc: T('机の真ん中に2ターン 穴が開く。近くの消しゴムを 吸い込む（自分も！）'),
-    params: { turns: 2, radius: 24, range: 190, pull: 0.09, push: 3.5 },
+    params: { turns: 2, radius: 24, range: 190, pull: 0.27, push: 3.5 },
   },
   {
     id: 'seating', name: T('席替え'), icon: 'seating', type: 'fun', rarity: 'legend',

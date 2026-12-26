@@ -15,7 +15,7 @@
 //   this.junk       … 外れたパーツ・カバー（だれのものでもない。机の上にころがっていて、ぶつかれる）
 
 import Matter from 'matter-js';
-import { PHYSICS } from '../config/physics.js';
+import { PHYSICS, kickSpeed, unkickSpeed } from '../config/physics.js';
 import { GAME } from '../config/game.js';
 import { drawRandomCard, drawChoiceCards, findCard } from '../config/cards.js';
 import { findEraser, REGULAR_ERASERS } from '../config/erasers.js';
@@ -33,6 +33,11 @@ const BASE_DT = 1000 / 60;
 const GUARDED_CARDS = ['skip', 'swap', 'fan', 'quake', 'guruguru', 'reverse', 'shrinkbeam', 'tilt', 'shuffle'];
 
 const traitOf = (e) => e.def?.trait || {};
+// はね返りの 割合（0〜1）は、ぶつかった 2つの うち「やわらかい ほう」で きまる（やわらかい ほうが 勢いを すいとる）。
+//   Matter.js は 動かない もの（置物・鉛筆）の はね返りを 0 に して しまい、2つの「大きい ほう」を 使うので、
+//   置物ごとの 数字（desks.js の bounce）が きいて いなかった（2026-12-26）。ここで 決めなおす。
+//   plugin.rest が ない 動かない ものは「かたい」（＝相手の 数字が そのまま 出る）
+const restOf = (b) => b.plugin?.rest ?? (b.isStatic ? 1 : b.restitution);
 // 駒が 入れかわる とき（タマゴンの ふ化・パカッターの 分裂）に 引きつぐ、カードや 相手の とくせいの 効果
 const CARRY_KEYS = ['confused', 'hold', 'holdUntil', 'grip', 'gripPending', 'gripScale', 'anchorPending', 'clear',
   'invisLeft', 'shield', 'extraLife', 'reverseNext', 'powerNext', 'curTurnPos', 'prevTurnPos', 'inked', 'wobbly', 'happy'];
@@ -133,9 +138,10 @@ export class Game {
     for (const p of this.desk.features?.posts || []) {
       if (!isInsideDesk(this.desk, p.x, p.y)) continue;
       // 丸（ガスバーナー・ビーカーなど）か 四角（包丁。w・h・angle）
-      const opt = { isStatic: true, restitution: p.bounce ?? 0.9, friction: 0.05, angle: p.angle ?? 0 };
+      const opt = { isStatic: true, angle: p.angle ?? 0 };
       const body = p.w != null ? Bodies.rectangle(p.x, p.y, p.w, p.h, opt) : Bodies.circle(p.x, p.y, p.r, opt);
       body.label = 'pencil'; // 当たったときの音は えんぴつと同じ（かたい）
+      body.plugin = { rest: p.bounce ?? 1 }; // はね返りは _onCollision で 決める（restOf）
       Composite.add(this.engine.world, body);
       this.posts.push({ ...p, body });
     }
@@ -231,10 +237,11 @@ export class Game {
   /** 消しゴム1つ（かたまり）をつくって机に置く */
   _makePiece(def, playerIndex, x, y, angle, massScale = 1) {
     const s = def.shape;
-    const frictionAir = PHYSICS.speedToFrictionAir[def.stats.speed] * this.desk.frictionScale;
+    const slideMul = PHYSICS.speedToFriction[def.stats.speed]; // スピードが 高いほど 小さい（よく すべる）
+    const frictionAir = PHYSICS.frictionAir * slideMul * this.desk.frictionScale;
     const opts = {
       frictionAir,
-      restitution: PHYSICS.restitution,
+      restitution: PHYSICS.materials?.[def.material ?? PHYSICS.materialOf?.[def.id]] ?? PHYSICS.restitution, // 素材で きまる はね返り
       friction: PHYSICS.friction,
       frictionStatic: 0.1,
     };
@@ -261,6 +268,7 @@ export class Game {
       isExtra: false,
       maxSpeed: PHYSICS.powerToMaxSpeed[def.stats.power] * PHYSICS.flickSpeedScale,
       baseFrictionAir: frictionAir,
+      baseBrake: slideMul, // 机の ブレーキ（kineticDecel）に かける、この 消しゴムの 倍率
       baseMass: PHYSICS.balanceToMass[def.stats.balance] * massScale, // 重さはバランスだけで決める
       size: 1,
       // 重さ・すべりの倍率（とくせい・カード）
@@ -521,7 +529,7 @@ export class Game {
     const t = traitOf(e);
     // すべる きょりを、机の ブレーキと 同じ 計算で 見つもる
     const ph = this.getEraserPhysics(i);
-    let v = strength * ph.maxSpeed;
+    let v = ph.speedOf(strength);
     let S = 0;
     for (let n = 0; n < 600 && v > 0.2; n++) {
       v *= 1 - ph.frictionAir;
@@ -620,13 +628,14 @@ export class Game {
       const dy = o.body.position.y - p.y;
       const d = Math.hypot(dx, dy) || 1;
       if (d > R) continue;
-      const k = (t.push ?? 2.2) * (1 - d / R + 0.3);
+      const k = kickSpeed((t.push ?? 2.2) * (1 - d / R + 0.3), o.body.speed);
       Body.setVelocity(o.body, { x: o.body.velocity.x + (dx / d) * k, y: o.body.velocity.y + (dy / d) * k });
       n++;
     }
     // 回転の せいで 止まる 場所が 少し ずれる
     const a = Math.random() * Math.PI * 2;
-    Body.setVelocity(e.body, { x: e.body.velocity.x + Math.cos(a) * (t.nudge ?? 1), y: e.body.velocity.y + Math.sin(a) * (t.nudge ?? 1) });
+    const nudge = kickSpeed(t.nudge ?? 1);
+    Body.setVelocity(e.body, { x: e.body.velocity.x + Math.cos(a) * nudge, y: e.body.velocity.y + Math.sin(a) * nudge });
     this._emit('trait', { type: 'molkky', playerIndex: e.playerIndex, x: p.x, y: p.y, value: n });
   }
 
@@ -679,7 +688,7 @@ export class Game {
         const dy = o.body.position.y - c.y;
         const d = Math.hypot(dx, dy) || 1;
         if (d > this.pieceExtent(o) + 30) continue;
-        const k = t.push ?? 3;
+        const k = kickSpeed(t.push ?? 3, o.body.speed);
         Body.setVelocity(o.body, { x: o.body.velocity.x + (dx / d) * k, y: o.body.velocity.y + (dy / d) * k });
       }
       this._emit('trait', { type: 'domino', playerIndex: owner ? owner.playerIndex : 0, x: c.x, y: c.y });
@@ -918,7 +927,9 @@ export class Game {
       this._spinState(e);
       this._emit('trait', { type: 'respin', playerIndex, x: e.body.position.x, y: e.body.position.y });
     }
-    const v = s * e.maxSpeed * this.turn.powerMul * this._spinPower(e) * (e.dicePower || 1) * (t.id === 'yut' ? e.yutPower || 1 : 1) * (t.id === 'shagai' ? this._shagaiFace(e).power ?? 1 : 1); // ユンノの 目・シャガインの 面
+    // 弾く 速さ（前の まさつでの 数字 vOld → 同じ きょりだけ 飛ぶ 今の 速さ v）
+    const vOld = s * e.maxSpeed * this.turn.powerMul * this._spinPower(e) * (e.dicePower || 1) * (t.id === 'yut' ? e.yutPower || 1 : 1) * (t.id === 'shagai' ? this._shagaiFace(e).power ?? 1 : 1); // ユンノの 目・シャガインの 面
+    const v = kickSpeed(vOld);
     Body.setVelocity(e.body, { x: ux * v, y: uy * v });
     const spinScale = t.id === 'spinny' ? t.spinScale ?? 1.7 : 1;
     // 回転：弱く 弾いても かかる（minPowerShare）。のこりは 弾く 強さに 比例
@@ -933,7 +944,7 @@ export class Game {
       const side = spin < 0 ? -1 : 1;
       w = 0;
       if (t.id === 'knight') this.turn.knight = { sx: e.body.position.x, sy: e.body.position.y, side, done: false };
-      else this.turn.boom = { side, until: this.time + (t.ms ?? 3000), R: this.boomRadius(playerIndex, v / (e.maxSpeed * this.turn.powerMul || 1)) };
+      else this.turn.boom = { side, until: this.time + (t.ms ?? 3000), R: this.boomRadius(playerIndex, vOld / (e.maxSpeed * this.turn.powerMul || 1)) };
     }
     // ケンパー：ぴょんぴょん はねる
     if (t.id === 'hopscotch') this.turn.hop = { sx: e.body.position.x, sy: e.body.position.y, n: 0, next: t.first ?? 70 };
@@ -1334,7 +1345,7 @@ export class Game {
           const dy = o.body.position.y - e.body.position.y;
           const d = Math.hypot(dx, dy) || 1;
           if (d > range) continue;
-          const v = Math.max(prm.minSpeed ?? 1.5, (prm.maxSpeed ?? 7.5) * (1 - d / range));
+          const v = kickSpeed(Math.max(prm.minSpeed ?? 1.5, (prm.maxSpeed ?? 7.5) * (1 - d / range)));
           Body.setVelocity(o.body, { x: (dx / d) * v, y: (dy / d) * v });
         }
         this._startMotion('settling');
@@ -1375,7 +1386,7 @@ export class Game {
         for (const o of this._allPieces()) {
           if (!affected(o)) continue;
           const a = Math.random() * Math.PI * 2;
-          const v = (prm.minSpeed ?? 2) + Math.random() * ((prm.maxSpeed ?? 5.5) - (prm.minSpeed ?? 2));
+          const v = kickSpeed((prm.minSpeed ?? 2) + Math.random() * ((prm.maxSpeed ?? 5.5) - (prm.minSpeed ?? 2)));
           Body.setVelocity(o.body, { x: Math.cos(a) * v, y: Math.sin(a) * v });
           Body.setAngularVelocity(o.body, (Math.random() - 0.5) * 0.15);
         }
@@ -1430,7 +1441,7 @@ export class Game {
         const dist = Math.hypot(pos.x, pos.y);
         if (dist > 5 && !e.body.isStatic) {
           const d = Math.min(dist * (prm.ratio ?? 0.5), prm.maxDist ?? 170);
-          const v = Math.sqrt(2 * PHYSICS.kineticDecel * this.desk.frictionScale * d) * 1.15;
+          const v = kickSpeed(Math.sqrt(2 * PHYSICS.legacy.kineticDecel * this.desk.frictionScale * d) * 1.15); // 進む きょりは 前と 同じ
           Body.setVelocity(e.body, { x: (-pos.x / dist) * v, y: (-pos.y / dist) * v });
           this._startMotion('settling');
         }
@@ -1453,7 +1464,7 @@ export class Game {
         this.tilt = { x: tp.x / l, y: tp.y / l, untilTurn: this.turnCount + (prm.turns ?? 2), drift: prm.drift ?? 0.03 };
         for (const o of this._allPieces()) {
           if (!affected(o)) continue;
-          const k = (prm.push ?? 2.6) * (0.8 + Math.random() * 0.4);
+          const k = kickSpeed((prm.push ?? 2.6) * (0.8 + Math.random() * 0.4), o.body.speed);
           Body.setVelocity(o.body, { x: o.body.velocity.x + this.tilt.x * k, y: o.body.velocity.y + this.tilt.y * k });
         }
         this._startMotion('settling');
@@ -1493,7 +1504,7 @@ export class Game {
           if (!o.alive || o.body.isStatic) continue;
           const d = Math.hypot(o.body.position.x, o.body.position.y);
           if (d > this.blackHole.R || d < 1) continue;
-          const v = (prm.push ?? 3.5) * (1 - d / this.blackHole.R);
+          const v = kickSpeed((prm.push ?? 3.5) * (1 - d / this.blackHole.R));
           Body.setVelocity(o.body, { x: (-o.body.position.x / d) * v, y: (-o.body.position.y / d) * v });
         }
         this._startMotion('settling');
@@ -1656,8 +1667,6 @@ export class Game {
     const body = Bodies.rectangle(x, y, length, width, {
       isStatic: true,
       angle,
-      restitution: 0.6,
-      friction: 0.05,
       chamfer: { radius: 4 },
     });
     body.label = 'pencil';
@@ -1677,7 +1686,7 @@ export class Game {
   _addJunk({ x, y, angle = 0, w, h, color, kind, vx = 0, vy = 0, av = 0, jid }) {
     const body = Bodies.rectangle(x, y, w, h, {
       angle,
-      frictionAir: 0.05,
+      frictionAir: 0.02,
       restitution: 0.4,
       friction: 0.3,
       chamfer: { radius: Math.min(3, Math.min(w, h) / 2 - 0.5) },
@@ -1904,7 +1913,7 @@ export class Game {
     let vx = b.velocity.x + ax * k;
     let vy = b.velocity.y + ay * k;
     const sp = Math.hypot(vx, vy);
-    const max = e.maxSpeed * 1.1;
+    const max = kickSpeed(e.maxSpeed * 1.1);
     if (sp > max) {
       vx *= max / sp;
       vy *= max / sp;
@@ -1952,17 +1961,32 @@ export class Game {
         e.spinNext = null;
       }
       if (e.hitScale) {
-        // 当たり方（まん中・はし・回転）で 押される 強さが かわる
-        Body.setVelocity(b, { x: b.velocity.x * e.hitScale, y: b.velocity.y * e.hitScale });
+        // 当たり方（まん中・はし・回転）で 押される 強さが かわる。
+        // 押される きょりは 前の まさつの ときと 同じに する：かわいた まさつでは「速さが 半分だと きょりは 4分の1」に なって
+        // 重い ものが 強く なりすぎる ので、当てた 側の 速さ（hitFrom）との 割合を 前の 数字の 上で かけて、今の 速さに もどす
+        const sp = b.speed;
+        if (sp > 0) {
+          const from = e.hitFrom || 0;
+          const old = from > sp ? (sp / from) * unkickSpeed(from) : unkickSpeed(sp);
+          const r = kickSpeed(old * e.hitScale) / sp;
+          Body.setVelocity(b, { x: b.velocity.x * r, y: b.velocity.y * r });
+        }
         e.hitScale = 0;
+        e.hitFrom = 0;
       }
       if (e.absorbNext) {
-        Body.setVelocity(b, { x: b.velocity.x * e.absorbNext, y: b.velocity.y * e.absorbNext });
+        // とくせいの「いきおいを 吸う・よく 飛ぶ」も、前の 数字の 上で かける（きょりの 変わり方が 前と 同じ）
+        const sp = b.speed;
+        const r = sp > 0 ? kickSpeed(unkickSpeed(sp) * e.absorbNext) / sp : e.absorbNext;
+        Body.setVelocity(b, { x: b.velocity.x * r, y: b.velocity.y * r });
         Body.setAngularVelocity(b, b.angularVelocity * e.absorbNext);
         e.absorbNext = 0;
       }
       if (e.pushNext) {
-        Body.setVelocity(b, { x: b.velocity.x + e.pushNext.x, y: b.velocity.y + e.pushNext.y });
+        // 「押す 速さ」は 前の まさつで 決めた 数字なので、同じ きょりだけ 押せる ように 換算する
+        const pl = Math.hypot(e.pushNext.x, e.pushNext.y);
+        const kk = pl > 0 ? kickSpeed(pl, b.speed) / pl : 1;
+        Body.setVelocity(b, { x: b.velocity.x + e.pushNext.x * kk, y: b.velocity.y + e.pushNext.y * kk });
         e.pushNext = null;
       }
     }
@@ -1984,7 +2008,8 @@ export class Game {
       // つらぬき：当てたあとも いきおいを たもつ
       if (e.pierceUntil > this.time && e.pierceDir) {
         const left = (e.pierceUntil - this.time) / (e.pierceMs || 600);
-        let want = e.pierceSpeed * (e.pierceKeep || 0.9) * (0.4 + 0.6 * left);
+        // pierceSpeed は「前の まさつでの 数字」。同じ きょりだけ 進む 今の 速さに 換算して たもつ
+        let want = kickSpeed(e.pierceSpeed * (e.pierceKeep || 0.9) * (0.4 + 0.6 * left));
         if (e.pierceEdge > 0) {
           // カードの 貫き：ふちの 手前で 止まれる 速さまでしか たもたない（押しながら 自分も 落ちる のを ふせぐ）
           const room = distanceToEdge(this.desk, e.body.position.x, e.body.position.y, e.pierceDir.x, e.pierceDir.y) - e.pierceEdge;
@@ -2022,7 +2047,7 @@ export class Game {
         const sp = e.body.speed;
         if (sp > 0.5) {
           const a = (et.accel ?? 0.32) * k;
-          const v2 = Math.min(e.maxSpeed * 1.35, sp + a) / sp;
+          const v2 = Math.min(kickSpeed(e.maxSpeed * 1.35), sp + a) / sp;
           Body.setVelocity(e.body, { x: e.body.velocity.x * v2, y: e.body.velocity.y * v2 });
         }
         Body.setAngularVelocity(e.body, 0);
@@ -2035,7 +2060,7 @@ export class Game {
           const dx = o.body.position.x - e.body.position.x;
           const dy = o.body.position.y - e.body.position.y;
           const d = Math.hypot(dx, dy) || 1;
-          const p = et.push ?? 3.2;
+          const p = kickSpeed(et.push ?? 3.2, o.body.speed);
           Body.setVelocity(o.body, { x: o.body.velocity.x + (dx / d) * p, y: o.body.velocity.y + (dy / d) * p });
           this._emit('trait', { type: et.id === 'kendama' ? 'kendama' : 'tail', playerIndex: e.playerIndex, x: o.body.position.x, y: o.body.position.y });
         }
@@ -2143,58 +2168,68 @@ export class Game {
         if (t.color === 'yellow' && e.dashEnd && this.time > e.dashEnd && this._isShooter(e)) local *= t.afterBrake ?? 1.7; // 黄：すぐ 遅くなる
       }
       if (e.frozen) local *= e.frozen; // 白の スピナーに こおらされた
-      // 回転：回っていると よく すべる（速く 回っているほど ブレーキが へる）
-      const gFrom = PHYSICS.spin.glideFrom ?? 0;
-      const spinRatio = Math.max(0, Math.min(1, (Math.abs(b.angularVelocity) - gFrom) / (PHYSICS.spin.maxAngular - gFrom)));
-      const glide = 1 - (PHYSICS.spin.glide ?? 0) * spinRatio;
-      b.frictionAir = Math.min(0.5, e.baseFrictionAir * local * glide);
-      const brake = k * this.desk.frictionScale * local * glide;
+      // ---- 机との まさつ（かわいた まさつ。数字は physics.js の kineticDecel・frictionAir・spin）----
+      const S = PHYSICS.spin;
+      b.frictionAir = Math.min(0.5, e.baseFrictionAir * local);
+      const brake = k * this.desk.frictionScale * local * (e.baseBrake ?? 1);
 
       let vx = b.velocity.x;
       let vy = b.velocity.y;
       const w = b.angularVelocity;
       const s = Math.hypot(vx, vy);
       if (s > 0.2 && Math.abs(w) > 0.001) {
-        const a = PHYSICS.spin.curve * w * k;
+        const a = S.curve * w * k;
         const c = Math.cos(a);
         const sn = Math.sin(a);
         [vx, vy] = [vx * c - vy * sn, vx * sn + vy * c];
       }
+      // すべりと 回転は 机の まさつを 分け合う（実物と 同じ）：
+      //   速く 回って いるほど 進む ほうの ブレーキが へり（よく すべる）、
+      //   速く すべって いるほど 回転の ブレーキが へる（すべって いる 間は 回りつづけ、止まる ころに 回転も 止まる）
+      const R = this._spinRadius(b);
+      const rim = Math.abs(w) * R; // 回って いる ふちの 速さ
       if (s > 0) {
-        const r = Math.max(0, s - PHYSICS.kineticDecel * brake) / s;
+        const share = rim > 0 ? s / Math.hypot(s, rim * (S.glide ?? 0)) : 1;
+        const r = Math.max(0, s - PHYSICS.kineticDecel * brake * share) / s;
         Body.setVelocity(b, { x: vx * r, y: vy * r });
       }
       if (w !== 0) {
-        // Matter.js は回転にも frictionAir をかけるので、その分を spin.damping の割合まで弱める
-        const damping = t.id === 'spinny' ? t.damping ?? 0.3 : PHYSICS.spin.damping;
-        const fa = b.frictionAir;
-        const keep = (1 - fa * damping) / (1 - fa);
-        // 進むのが 止まったら、回転も すぐ 止める（その場で 回りつづけて 番が 長く ならないように）
-        const still = s < (PHYSICS.spin.stillSpeed ?? 0) ? PHYSICS.spin.stillBrake ?? 1 : 1;
-        const w2 = Math.sign(w) * Math.max(0, Math.abs(w) - PHYSICS.angularDecel * brake * still) * keep;
-        Body.setAngularVelocity(b, w2);
+        // Matter.js は 回転にも frictionAir を かけるので、その分は 打ち消す（回転の ブレーキは 下の 1つだけ）
+        const keep = 1 / (1 - b.frictionAir);
+        const share = rim / Math.hypot(rim, s * (S.slideEase ?? 0));
+        const size = S.sizeRef / Math.max(S.sizeMin, Math.min(S.sizeMax, R)); // 小さい ものほど 早く 止まる
+        const drag = S.friction * size * brake * share * (t.id === 'spinny' ? t.spinFriction ?? 1 : 1);
+        Body.setAngularVelocity(b, Math.sign(w) * Math.max(0, Math.abs(w) - drag) * keep);
       }
     }
     // 外れたパーツ・カバーも、こすれて止まる（ワックスの上はよくすべる）
     for (const j of this.junk) {
       if (!j.alive) continue;
       const b = j.body;
-      const brake = k * this.desk.frictionScale * this._localFriction(j) * 1.5;
+      const brake = k * this.desk.frictionScale * this._localFriction(j) * 0.6; // 小さくて 軽い パーツは 消しゴムより すべる
       const s = b.speed;
       if (s > 0) {
         const r = Math.max(0, s - PHYSICS.kineticDecel * brake) / s;
         Body.setVelocity(b, { x: b.velocity.x * r, y: b.velocity.y * r });
       }
       const w = b.angularVelocity;
-      if (w !== 0) Body.setAngularVelocity(b, Math.sign(w) * Math.max(0, Math.abs(w) - PHYSICS.angularDecel * brake * 2));
+      if (w !== 0) Body.setAngularVelocity(b, Math.sign(w) * Math.max(0, Math.abs(w) - PHYSICS.spin.friction * brake));
     }
+  }
+
+  /** 回る ときの 大きさ（まん中から「回る ふち」までの 長さ）。形と 大きさから きまる（丸なら 半径と 同じ） */
+  _spinRadius(body) {
+    // Matter.js は 回りにくさ（inertia）を 本当の 4倍に して 持って いるので、もどして 計算する
+    return Math.sqrt(body.inertia / (2 * body.mass));
   }
 
   _onCollision(ev) {
     for (const pair of ev.pairs) {
       const a = pair.bodyA;
       const b = pair.bodyB;
-      const power = Math.max(a.speed || 0, b.speed || 0);
+      pair.restitution = Math.min(restOf(a), restOf(b)); // やわらかい ほうで きまる
+      // 当たりの 強さ：速い ほうの 速さ。とくせい・ゆれ・音の 分かれ目は「前の まさつでの 数字」で 決めて あるので、もどして 使う
+      const power = unkickSpeed(Math.max(a.speed || 0, b.speed || 0));
       if (power < 1.2) {
         // レイド：そっと ふれた だけ でも ボスは 少し けずれる
         const at = pair.collision?.supports?.[0] || a.position;
@@ -2216,6 +2251,13 @@ export class Game {
       // とくせい
       const pa = a.plugin?.piece;
       const pb = b.plugin?.piece;
+      // 置物・鉛筆などに 当たって はね返る ときも、はね返った あとに 進む きょりを 前の まさつの ときと 同じに する
+      // （hitFrom＝ぶつかる 前の 自分の 速さ。つぎの コマで _applyTraitsBeforeStep が 換算する）
+      for (const [p, body, wall] of [[pa, a, b], [pb, b, a]]) {
+        if (!p || !wall.isStatic || body.isStatic) continue;
+        p.hitScale = p.hitScale || 1;
+        p.hitFrom = Math.max(p.hitFrom || 0, body.speed || 0);
+      }
       // ドミノン：ドミノに 当たったら 倒れる
       if (a.plugin?.domino && pb) this._dominoHit(a, pb);
       if (b.plugin?.domino && pa) this._dominoHit(b, pa);
@@ -2264,9 +2306,13 @@ export class Game {
     let scale = (H.edgePower + (H.centerPower - H.edgePower) * center) * (1 - H.spinPushLoss * spin);
     scale = Math.max(H.minScale, Math.min(H.maxScale, scale));
     tp.hitScale = Math.max(H.minScale, Math.min(H.maxScale, (tp.hitScale || 1) * scale));
+    tp.hitFrom = Math.max(tp.hitFrom || 0, st.speed || 0); // 当てた 側の ぶつかる 前の 速さ
     // 弱い 当たり（はし・回転）では、当てた 側の 勢いも 同じだけ へる（そのまま 追いかけて もう1回 押して しまわないように）
     const sp = st.plugin.piece;
     if (scale < 1) sp.hitScale = Math.max(H.minScale, (sp.hitScale || 1) * scale);
+    // 当てた 側が ぶつかった あとに 進む きょりも、前の まさつの ときと 同じに する（強く 当てると 自分も 前へ 出る）
+    sp.hitScale = sp.hitScale || 1;
+    sp.hitFrom = Math.max(sp.hitFrom || 0, st.speed || 0);
     if (spin > 0.05) {
       // 回転が うつる：相手は 逆向きに 回る（歯車と 同じ）。こすれて 相手を よこへ はじく。
       // ぶつかった しゅんかんは まだ くっついているので、少し はなれてから きかせる（spinDelayMs）
@@ -2393,9 +2439,9 @@ export class Game {
         if (me.playerIndex !== shooter || o.playerIndex === shooter || me.pierceUntil > this.time) continue;
         const sp = me.body.speed;
         if (sp < 1) continue;
-        me.pierceSpeed = sp;
+        me.pierceSpeed = unkickSpeed(sp);
         me.pierceDir = { x: me.body.velocity.x / sp, y: me.body.velocity.y / sp };
-        me.pierceMs = findCard('pierce')?.params?.ms ?? 600;
+        me.pierceMs = (findCard('pierce')?.params?.ms ?? 600) * (PHYSICS.holdTime ?? 1);
         me.pierceKeep = findCard('pierce')?.params?.keep ?? 0.9;
         me.pierceEdge = findCard('pierce')?.params?.edgeStop ?? 0;
         me.pierceUntil = this.time + me.pierceMs;
@@ -2408,9 +2454,9 @@ export class Game {
       if (t.id !== 'tube' || me.playerIndex !== shooter || o.playerIndex === shooter) continue;
       const sp = me.body.speed;
       if (sp < 1) continue;
-      me.pierceSpeed = Math.max(sp, me.pierceUntil > this.time ? me.pierceSpeed * 0.85 : 0);
+      me.pierceSpeed = Math.max(unkickSpeed(sp), me.pierceUntil > this.time ? me.pierceSpeed * 0.85 : 0);
       me.pierceDir = { x: me.body.velocity.x / sp, y: me.body.velocity.y / sp };
-      me.pierceMs = t.ms ?? 450;
+      me.pierceMs = (t.ms ?? 450) * (PHYSICS.holdTime ?? 1);
       me.pierceKeep = t.keep ?? 0.85;
       if (!this.turn.pierce) me.pierceEdge = 0; // とくせいの 貫きは ふちでも 止まらない
       me.pierceUntil = this.time + me.pierceMs;
@@ -2461,7 +2507,7 @@ export class Game {
         // トンボン：着地する 場所が 少し ランダム
         e.copterLand = false;
         const a = Math.random() * Math.PI * 2;
-        const d = traitOf(e).drift ?? 1.6;
+        const d = kickSpeed(traitOf(e).drift ?? 1.6, e.body.speed);
         Body.setVelocity(e.body, { x: e.body.velocity.x + Math.cos(a) * d, y: e.body.velocity.y + Math.sin(a) * d });
       }
       this._emit('cardFx', { type: 'land', playerIndex: e.playerIndex, x: e.body.position.x, y: e.body.position.y });
@@ -3998,11 +4044,15 @@ export class Game {
     if (t.id === 'brake') local *= t.scale ?? 1;
     if (t.slide && t.id !== 'crown' && t.id !== 'glow') local *= t.slide;
     const fa = e.baseFrictionAir * local;
+    const max = e.maxSpeed * (i === this.turnIndex ? this.turn.powerMul : 1);
     return {
-      maxSpeed: e.maxSpeed * (i === this.turnIndex ? this.turn.powerMul : 1),
+      maxSpeed: max, // 全力の 速さ（前の まさつでの 数字。本当の 速さは speedOf）
+      speedOf: (strength) => kickSpeed(strength * max), // 強さ（0〜1）で 弾いた ときの はじめの 速さ
+      strengthOf: (v) => unkickSpeed(v) / max, // はじめの 速さ v を 出す ための 強さ
       frictionAir: fa,
-      brake: local, // ブレーキの強さの倍率
+      brake: local * (e.baseBrake ?? 1), // ブレーキの強さの倍率（PHYSICS.kineticDecel × 机の すべりやすさ に かける）
       mass: e.body.isStatic ? Infinity : e.body.mass,
+      rest: e.body.plugin?.rest ?? e.body.restitution, // はね返り（素材）
       extent: this.extentOf(i),
     };
   }

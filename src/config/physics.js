@@ -13,25 +13,44 @@ export const PHYSICS = {
   // 消しゴムの大きさには関係なく、この数字で重さが決まる（大きさで強さがかたよらないように）
   balanceToMass: { 1: 3.9, 2: 4.25, 3: 4.6, 4: 4.95, 5: 5.3 },
 
-  // スピード → 机とのまさつ（frictionAir）。小さいほどよくすべる
-  speedToFrictionAir: { 1: 0.045, 2: 0.0425, 3: 0.04, 4: 0.038, 5: 0.0365 },
+  // ---- 机との まさつ（2026-12-26 見直し：実物の ゴムに 近づけた）----
+  // 実物の 消しゴムは「速さに 関係なく 同じ 強さの ブレーキ」が かかる（かわいた まさつ）。
+  // だから 氷の 上の ように すーっと 長く すべらず、すっと 進んで ピタッと 止まる。
+  //   kineticDecel … その ブレーキ（1コマごとに 速さから 引く）。これが 主役
+  //   frictionAir  … 速い ときだけ 少し きく ぶん（ゴムの ねばり）。速さに 比例
+  // 全力で 飛ぶ きょりは 前（kineticDecel 0.06・frictionAir 0.04）と 同じに してある（シロカクで 約291）。
+  // かわったのは 止まり方：止まる 前の 0.2秒で 進む きょり 5 → 18、止まるまで 1.02秒 → 0.73秒、
+  // 弱く 弾いた ときは 前より 進まない（50%で 123 → 89）。測るのは node scripts/physics-report.mjs slide
+  kineticDecel: 0.25,
+  frictionAir: 0.0169,
 
-  // 机とこすれてブレーキがかかる量（1コマごとに速さから引く）。
-  // frictionAir だけだと最後にじわじわ動き続けるので、これでピタッと止める
-  kineticDecel: 0.06,
-  angularDecel: 0.001, // 回転のブレーキ（小さいほど長く回る）
+  // スピード → まさつの 倍率（小さいほど よく すべる）。kineticDecel と frictionAir の 両方に かける
+  speedToFriction: { 1: 1.104, 2: 1.052, 3: 1, 4: 0.958, 5: 0.927 },
+
+  // 前の まさつの 数字。この ゲームの「速さ」の 数字（弾く 速さ powerToMaxSpeed・とくせいや カードの 押す 速さ）は
+  // 前の まさつで 決めた もの。ゲームの 中で「前と 同じ きょりだけ 進む 速さ」に 換算して 使う（下の kickSpeed）。
+  // だから 引いた 長さ → 飛ぶ きょり、押される きょりは 前と 同じで、かわるのは 進み方（すっと 進んで ピタッと 止まる）だけ
+  legacy: { kineticDecel: 0.06, frictionAir: 0.04 },
+  // 貫き（カード・ショウジョウヅツ）が いきおいを たもつ 時間の 倍率。
+  // 新しい まさつでは 同じ きょりを 約8割の 時間で 進むので、たもつ 時間も 同じだけ 短く する
+  holdTime: 0.8,
 
   // 回転（消しゴムの中心からずらして弾く）
   spin: {
     maxAngular: 0.6, // いちばん端を弾いたときの回転の速さ（2026-11-16：0.45 → 0.6）
     minPowerShare: 0.4, // 弱く 弾いても、回転は この割合まで かかる（のこりは 弾く 強さに 比例）
     deadZone: 0.15, // 中心のこの割合の範囲なら回転なし（まっすぐ）
-    curve: 0.025, // 回転しているとき、進む向きが曲がる強さ（0.03 → 0.025。回転が 長く つづく ぶん 弱めた）
-    damping: 0.3, // 回転の止まりにくさ。frictionAir の何倍で回転を弱めるか（小さいほど長く回る。0.5 → 0.3）
-    stillSpeed: 0.3, // これより おそく なったら「止まった」あつかいで、回転も すぐ 止める（番が 長く ならないように）
-    stillBrake: 12, // 止まった あとの 回転の ブレーキの 倍率
-    glide: 0.15, // 回っていると よく すべる（いちばん 速く 回っていると ブレーキが この割合 へる）
-    glideFrom: 0.12, // これより おそい 回転では すべり方は かわらない（ぶつかって 少し 回った だけでは すべらない）
+    curve: 0.025, // 回転しているとき、進む向きが曲がる強さ
+    // ---- 回転と すべりは 机の まさつを 分け合う（2026-12-26：実物と 同じ しくみに）----
+    //   速く すべって いる 間は 回転が 止まりにくい／速く 回って いると よく すべる／止まる ときは だいたい いっしょ。
+    //   「回る ふちの 速さ」＝ 回転の 速さ × 消しゴムの 大きさ（形から 計算。Game.js の _spinRadius）
+    friction: 0.015, // その場で 回って いる ときの 回転の ブレーキ（1コマごとに 回転から 引く。大きさ sizeRef の 消しゴムで）
+    sizeRef: 29, // ↑の 基準の 大きさ（シロカク）。小さい 消しゴムほど 回転が 早く 止まり、大きいほど 長く 回る
+    sizeMin: 20, // 大きさの 差が ききすぎない ように、この 間に おさめて 計算する
+    sizeMax: 45,
+    slideEase: 5.5, // すべって いる 間は 回転の ブレーキが 弱まる（大きいほど 弱まる。実物は 2 くらいだが、飛んで いる 間 ずっと 回る 持ち味を 残す ため 大きめ）
+    glide: 0.3, // 回って いると 机の ブレーキが へる（大きいほど よく すべる。実物は 1 くらいだが、ぶつかって 回った だけで 遠くへ 行きすぎるので 弱め）
+    // 測った 数字（シロカク・全力＋回転いっぱい）：前へ 320（まっすぐ 295）・よこへ 74・4.1回転・1.2秒。その場で 回すと 1.3回転
     hitKick: 0.25, // ぶつかったとき、くるっと回る強さ。当たった 場所が まん中から ずれているほど 大きい（まん中なら 回らない）
     hitDeflect: 0.1, // 回りながら ぶつかると、自分が よこへ それる 強さ（回転の 速さ × 大きさ × これ）
     hitSpinKeep: 0.5, // ぶつかった あとに のこる 回転の 割合
@@ -41,19 +60,36 @@ export const PHYSICS = {
   //   まん中を まっすぐ つく → 押す 力が いちばん 強い／はしに 当たる → 弱い／
   //   回転を かけて 当てる → 押す 力は 弱く なるが、相手が 回って よこへ それる
   hit: {
-    centerPower: 1.06, // まん中を まっすぐ ついた ときの 押す 力の 倍率（相手の 速さに かける）
-    edgePower: 0.88, // いちばん はしに 当たった ときの 倍率（まん中との 間は なめらかに かわる）
-    spinPushLoss: 0.4, // 回転いっぱいで 当てた ときに へる 押す 力の 割合（回転の 速さに 比例）
+    centerPower: 1.03, // まん中を まっすぐ ついた ときの 押す 力の 倍率（相手の 速さに かける）
+    edgePower: 0.86, // いちばん はしに 当たった ときの 倍率（まん中との 間は なめらかに かわる）
+    spinPushLoss: 0.55, // 回転いっぱいで 当てた ときに へる 押す 力の 割合（回転の 速さに 比例）
     spinTransfer: 0.9, // 当てた 側の 回転が 相手に うつる 割合（相手は 逆向きに 回る。歯車と 同じ）
     spinThrow: 0.12, // 回転で 相手を よこへ はじく 強さ（回転の 速さ × 大きさ × これ）
     spinDelayMs: 100, // 回転が うつるまでの 時間（ぶつかった しゅんかんは くっついているので、はなれてから）
-    minScale: 0.6, // 倍率の 下限・上限（1回の ぶつかりで）
+    minScale: 0.5, // 倍率の 下限・上限（1回の ぶつかりで）
     maxScale: 1.15,
     justCenter: 0.9, // 「ジャスト！」と 出す まん中の 近さ（1 が ど真ん中）
     justPower: 6, // 「ジャスト！」と 出す ぶつかる 強さ
   },
 
-  restitution: 0.4, // ぶつかったときのはね返り（0〜1）
+  // ぶつかったときのはね返り（0〜1）。ふつうの 消しゴム（プラスチック消しゴム）の 数字。
+  // 2つが ぶつかった ときは「やわらかい ほう」（小さい ほう）で きまる
+  restitution: 0.45,
+  // 素材ごとの はね返り。soft＝ねりけし・布・食べ物の ように やわらかい もの（ぶつかっても あまり はねない）、
+  // hard＝金ぞく・ガラス・木・かたい プラスチック（かたい もの どうしだと カチンと よく はねる）
+  materials: { soft: 0.3, hard: 0.6 },
+  // どの 消しゴムが どの 素材か（書いて いない ものは ふつうの 消しゴム）。erasers.js に material: 'soft' と 書いても よい
+  materialOf: {
+    // やわらかい
+    nerikeshi: 'soft', 'shard-neri': 'soft', otedama: 'soft', purin: 'soft', yukidaman: 'soft', softmen: 'soft', agepan: 'soft', 'shard-kokuban': 'soft',
+    // かたい：文房具
+    stapler: 'hard', enpitsu: 'hard', sharpen: 'hard', hasami: 'hard', clip: 'hard', nori: 'hard', compass: 'hard', bundoki: 'hard', tape: 'hard', marker: 'hard', cap: 'hard', kachikochi: 'hard',
+    // かたい：金ぞく・ガラス・こおり
+    korocoin: 'hard', kinmedal: 'hard', torophin: 'hard', oukan: 'hard', korobee: 'hard', hajiking: 'hard', kagamin: 'hard', icekeshi: 'hard', reitoumikan: 'hard', petan: 'hard', kaarin: 'hard',
+    // かたい：木・プラスチックの おもちゃ
+    saikoron: 'hard', blocken: 'hard', dominon: 'hard', komawaru: 'hard', kendaman: 'hard', mollucky: 'hard', banbuu: 'hard', homerun: 'hard', shagain: 'hard', yunno: 'hard', mancalan: 'hard', matoryo: 'hard', 'shard-denki': 'hard',
+    'spinner-red': 'hard', 'spinner-blue': 'hard', 'spinner-yellow': 'hard', 'spinner-green': 'hard', 'spinner-white': 'hard', 'spinner-black': 'hard', 'spinner-silver': 'hard', 'spinner-gold': 'hard',
+  },
   friction: 0.4, // 消しゴムどうしがこすれるときのまさつ（大きいと、こすれて回りやすい）
 
   // 止まったとみなす速さ。これより遅い状態が stopFrames コマ続いたらターン終了
@@ -71,3 +107,37 @@ export const PHYSICS = {
 
   timeStep: 1000 / 60,
 };
+
+/** 速さ v で すべりはじめた ときに 進む きょり（まさつの 倍率 1・机の 上。frictionAir k・kineticDecel c） */
+function slideDist(v, k, c) {
+  return v <= 0 ? 0 : v / k - (c / (k * k)) * Math.log(1 + (k * v) / c);
+}
+
+/**
+ * 押す 速さの 換算。とくせい・カードの「押す 速さ」（前の まさつで 決めた 数字）p を、
+ * 今の まさつで 同じ きょりだけ 進む 速さに 直す。
+ * @param p    押す 速さ（前の まさつでの 数字）
+ * @param from 押される 前の 速さ（もう 動いて いる 相手を 押す とき。止まって いれば 0）
+ * @returns    足す 速さ
+ */
+export function kickSpeed(p, from = 0) {
+  if (!(p > 0)) return p;
+  const L = PHYSICS.legacy;
+  const k = PHYSICS.frictionAir;
+  const c = PHYSICS.kineticDecel;
+  const want = slideDist(from, k, c) + slideDist(from + p, L.frictionAir, L.kineticDecel) - slideDist(from, L.frictionAir, L.kineticDecel);
+  // slideDist(x) = want に なる x を さがす（ニュートン法。かたむきは x / (c + k x)）
+  let x = Math.max(from + p, Math.sqrt(2 * c * want));
+  for (let i = 0; i < 8; i++) x -= ((slideDist(x, k, c) - want) * (c + k * x)) / x;
+  return Math.max(0, x - from);
+}
+
+/** kickSpeed の 逆：今の まさつでの 速さ v を、前の まさつでの 数字に もどす（CPU が 弾く 強さを 決める ときに 使う） */
+export function unkickSpeed(v) {
+  if (!(v > 0)) return 0;
+  const L = PHYSICS.legacy;
+  const want = slideDist(v, PHYSICS.frictionAir, PHYSICS.kineticDecel);
+  let x = v;
+  for (let i = 0; i < 8; i++) x -= ((slideDist(x, L.frictionAir, L.kineticDecel) - want) * (L.kineticDecel + L.frictionAir * x)) / x;
+  return Math.max(0, x);
+}

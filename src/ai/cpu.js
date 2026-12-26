@@ -78,21 +78,22 @@ function shotFor(game, me, best, margin) {
   const need = best.edge + margin;
   const vTarget = search((v) => slide(v, tPhys.frictionAir, decel * (tPhys.brake ?? 1), Infinity).dist >= need);
   // ぶつかったときの勢いの受け渡し（重さとはね返りから計算）
-  const vHit = (vTarget * (myPhys.mass + tPhys.mass)) / (myPhys.mass * (1 + PHYSICS.restitution));
+  const rest = Math.min(myPhys.rest ?? PHYSICS.restitution, tPhys.rest ?? PHYSICS.restitution); // はね返りは やわらかい ほうで きまる
+  const vHit = (vTarget * (myPhys.mass + tPhys.mass)) / (myPhys.mass * (1 + rest));
   // ぶつかるまでに進む距離ぶん、減速を見こんで足す
   const gap = (myPhys.extent + eraserExtent(best.t.def) * best.t.size) * 0.6;
   const travel = Math.max(0, best.D - gap);
   const v0 = search((v) => slide(v, myPhys.frictionAir, myDecel, travel).speed >= vHit);
-  const strength = v0 / myPhys.maxSpeed;
+  const strength = myPhys.strengthOf(v0);
 
   // 自分が 落ちないか（まっすぐ 当たった として 計算）
   const fallAt = (s) => {
-    const v = Math.min(1, s) * myPhys.maxSpeed;
+    const v = myPhys.speedOf(Math.min(1, s));
     const at = slide(v, myPhys.frictionAir, myDecel, travel);
     const m1 = myPhys.mass;
     const m2 = tPhys.mass;
     // ぶつかった あとの 自分の 速さ（重い 相手なら はね返る＝0）
-    const after = m2 === Infinity ? 0 : Math.max(0, (at.speed * (m1 - PHYSICS.restitution * m2)) / (m1 + m2));
+    const after = m2 === Infinity ? 0 : Math.max(0, (at.speed * (m1 - rest * m2)) / (m1 + m2));
     const hx = my.x + best.ux * travel;
     const hy = my.y + best.uy * travel;
     const room = game.distanceToEdge(hx, hy, best.ux, best.uy);
@@ -158,7 +159,7 @@ function raidDodge(game, me, cfg) {
     const ux = Math.cos(a);
     const uy = Math.sin(a);
     for (const st of [0.3, 0.4, 0.5, 0.65, 0.8, 1]) {
-      const d = slide(st * ph.maxSpeed, ph.frictionAir, decel, Infinity).dist;
+      const d = slide(ph.speedOf(st), ph.frictionAir, decel, Infinity).dist;
       const x = my.x + ux * d;
       const y = my.y + uy * d;
       if (game.distanceToEdge(my.x, my.y, ux, uy) < d + 50 || raid.inDanger(x, y, ph.extent + 12)) continue;
@@ -474,7 +475,7 @@ export function planCpuCard(game, me, cfg) {
       const shot = planCpuShot(game, me, cfg);
       const ph = game.getEraserPhysics(me);
       const decel = PHYSICS.kineticDecel * game.desk.frictionScale * (ph.brake ?? 1);
-      let v = shot.strength * ph.maxSpeed;
+      let v = ph.speedOf(shot.strength);
       let fly = 0;
       for (let ms = 0; ms < (def.params?.airMs ?? 420) && v > 0; ms += PHYSICS.timeStep) {
         v = Math.max(0, v - decel) * (1 - ph.frictionAir);

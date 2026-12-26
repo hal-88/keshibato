@@ -454,7 +454,7 @@ export class Raid {
     const at = { ...b.body.position };
     g.turn.flicked = true;
     g.turn.flickAt = g.time;
-    const decel = (e) => PHYSICS.kineticDecel * g.desk.frictionScale * (e.grip || 1) * (e.frictionMul || 1);
+    const decel = (e) => PHYSICS.kineticDecel * g.desk.frictionScale * (e.grip || 1) * (e.frictionMul || 1) * (e.baseBrake ?? 1);
     const shove = (e, ux, uy, dist) => {
       if (e.body.isStatic || dist <= 0) return;
       const v = speedFor(dist, e.baseFrictionAir, decel(e));

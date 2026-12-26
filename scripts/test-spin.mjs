@@ -36,6 +36,10 @@ const shoot = (g, strength, spin) => {
   let peakB = 0;
   let rot = 0;
   let prev = g.erasers[0].body.angle;
+  let hitY = null; // はじめて ぶつかった ときの 自分の よこの 位置
+  g.on('hit', () => {
+    if (hitY === null) hitY = g.erasers[0].body.position.y;
+  });
   while (g.phase !== 'aim' && g.phase !== 'over' && ms < 20000) {
     g.step(PHYSICS.timeStep);
     ms += PHYSICS.timeStep;
@@ -45,7 +49,7 @@ const shoot = (g, strength, spin) => {
     prev = g.erasers[0].body.angle;
   }
   const [a, b] = g.erasers.map((e) => ({ x: e.body.position.x, y: e.body.position.y }));
-  return { w0, ms, peakB, turns: rot / (2 * Math.PI), a, b };
+  return { w0, ms, peakB, turns: rot / (2 * Math.PI), a, b, side: hitY === null ? 0 : a.y - hitY };
 };
 
 // ---- かけ方 ----
@@ -81,7 +85,8 @@ const shoot = (g, strength, spin) => {
   // 回りながら 当たると、自分が よこへ それる（回転の 向きで 反対へ）
   const r = shoot(make(-150, 0), 0.7, 1);
   const l = shoot(make(-150, 0), 0.7, -1);
-  check('回りながら 当たると 自分が よこへ それる', Math.abs(r.a.y - c.a.y) > 8 && Math.sign(r.a.y - c.a.y) === -Math.sign(l.a.y - c.a.y), `まっすぐ${c.a.y.toFixed(0)} 右回り${r.a.y.toFixed(0)} 左回り${l.a.y.toFixed(0)}`);
+  // ぶつかる 前の カーブと まざらない ように、ぶつかった 場所から よこへ どれだけ 動いたかで 見る
+  check('回りながら 当たると 自分が よこへ それる', Math.abs(r.side - c.side) > 5 && Math.abs(l.side - c.side) > 5 && Math.sign(r.side - c.side) === -Math.sign(l.side - c.side), `まっすぐ${c.side.toFixed(0)} 右回り${r.side.toFixed(0)} 左回り${l.side.toFixed(0)}`);
   // 同じ 入力なら 同じ 結果
   const again = [0, 1, 2].map(() => shoot(make(-150, 14), 0.8, 0.6));
   const same = again.every((x) => x.a.x === again[0].a.x && x.a.y === again[0].a.y && x.b.x === again[0].b.x && x.b.y === again[0].b.y);

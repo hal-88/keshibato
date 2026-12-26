@@ -12,6 +12,8 @@
 // autoCamera  … 大きい机で、カメラが消しゴムのいるあたりにズームする
 // suddenDeath … サドンデスの数値をこの机だけ変える（game.js の suddenDeath と同じ形）
 // badge       … 選ぶ画面の右上に出る文字
+// features.posts の bounce … 置物の はね返り（0〜1）。消しゴム（ふつう 0.4）と くらべて 小さい ほうが 使われる
+//   （金ぞく・中身の 入った びん＝かたい 1／水の 入った ガラス 0.34／軽い びん 0.3／包丁 0.36・本 0.34・辞書 0.3。四角は 面で 当たると 数字より 弱く はね返る）
 // floor       … 床の 種類（classroom＝教室の フローリングブロック〈なければ これ〉/ lab＝理科室の Pタイル / kitchen＝家庭科室の Pタイル / workshop＝図工室 / carpet＝図書室。絵は render/deskArt.js）
 // look.scale  … 木目・床の もようを 何倍に かくか（巨人の机＝2。自分が 小さく なった ように 見える）
 import { T } from '../i18n.js';
@@ -31,7 +33,7 @@ export const DESKS = [
     name: T('給食台'),
     desc: T('細長くて、すぐ落ちる'),
     shape: { type: 'rect', w: 780, h: 250 },
-    frictionScale: 1.0,
+    frictionScale: 0.95, // ステンレスの 台は 木の 机より 少し すべる（家庭科室の 調理台と 同じ 素材）
     seatTilt: 0.95, // 細長いので、手前の左と むこうの右に ななめに すわる（まっすぐ上下だと近すぎる）
     // 3〜4人：ふちに 近すぎたので 席を 決める（4人は ジグザグ。1人目は手前、そこから時計回り）
     seats: {
@@ -112,10 +114,10 @@ export const DESKS = [
     features: {
       // 置物（動かない）。kind で絵がかわる。ガス栓とバーナーは ゴムホースでつながる
       posts: [
-        { kind: 'burner', x: 0, y: 0, r: 24, bounce: 0.9 },
-        { kind: 'tap', x: 60, y: -190, r: 15, bounce: 0.8 },
-        { kind: 'beaker', x: -150, y: -140, r: 20, bounce: 0.5 },
-        { kind: 'flask', x: 170, y: 140, r: 22, bounce: 0.5 },
+        { kind: 'burner', x: 0, y: 0, r: 24, bounce: 1 },
+        { kind: 'tap', x: 60, y: -190, r: 15, bounce: 1 },
+        { kind: 'beaker', x: -150, y: -140, r: 20, bounce: 0.34 },
+        { kind: 'flask', x: 170, y: 140, r: 22, bounce: 0.34 },
       ],
       holes: [
         { kind: 'sink', x: -300, y: 0, w: 56, h: 110 },
@@ -163,8 +165,8 @@ export const DESKS = [
       ],
       // まな板の上の 包丁（動かない。四角）
       posts: [
-        { kind: 'knife', x: -90, y: 30, w: 96, h: 16, angle: -0.35, bounce: 0.6 },
-        { kind: 'knife', x: 90, y: -15, w: 96, h: 16, angle: 0.35, bounce: 0.6 },
+        { kind: 'knife', x: -90, y: 30, w: 96, h: 16, angle: -0.35, bounce: 0.36 },
+        { kind: 'knife', x: 90, y: -15, w: 96, h: 16, angle: 0.35, bounce: 0.36 },
       ],
     },
   },
@@ -180,8 +182,8 @@ export const DESKS = [
     features: {
       // 牛乳びん（当たると はね返る。席から 遠い 2つの 角。bottleOpen＝ふたを あけた のみかけ）
       posts: [
-        { kind: 'bottle', x: -245, y: -138, r: 20, bounce: 0.6 },
-        { kind: 'bottleOpen', x: 245, y: 138, r: 20, bounce: 0.6 },
+        { kind: 'bottle', x: -245, y: -138, r: 20, bounce: 1 },
+        { kind: 'bottleOpen', x: 245, y: 138, r: 20, bounce: 0.3 },
       ],
       spills: { every: 3, r: 50, scale: 0.35, max: 3 }, // 3ターンに1回 牛乳がこぼれる
     },
@@ -199,9 +201,9 @@ export const DESKS = [
     features: {
       // 本（動かない。四角）。ふちに ならんだ本は かべになる。まん中に ぶあつい じしょ
       posts: [
-        { kind: 'books', x: -170, y: -205, w: 250, h: 26, bounce: 0.55 },
-        { kind: 'books', x: 170, y: 205, w: 250, h: 26, bounce: 0.55 },
-        { kind: 'dict', x: 0, y: 0, w: 64, h: 46, angle: 0.3, bounce: 0.35 },
+        { kind: 'books', x: -170, y: -205, w: 250, h: 26, bounce: 0.34 },
+        { kind: 'books', x: 170, y: 205, w: 250, h: 26, bounce: 0.34 },
+        { kind: 'dict', x: 0, y: 0, w: 64, h: 46, angle: 0.3, bounce: 0.3 },
       ],
     },
   },

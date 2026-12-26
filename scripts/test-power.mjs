@@ -4,6 +4,7 @@ import { Game } from '../src/logic/Game.js';
 import { findDesk } from '../src/config/desks.js';
 import { findEraser } from '../src/config/erasers.js';
 import { findCard } from '../src/config/cards.js';
+import { unkickSpeed } from '../src/config/physics.js';
 import Matter from 'matter-js';
 
 let ok = 0;
@@ -57,7 +58,9 @@ const pct = (g, s, spin = 0) => Math.round(g.aimPower(0, s, spin) * 100);
   const shown = g.aimPower(0, 0.8);
   const e = g.erasers[0];
   g.flick(0, 1, 0, 0.8, 0);
-  check('表示の ％と 本当の 速さが 合う', Math.abs(e.body.speed / e.maxSpeed - shown) < 0.01, `表示${Math.round(shown * 100)}% / 実際${Math.round((e.body.speed / e.maxSpeed) * 100)}%`);
+  // 速さは「同じ きょりだけ 進む 今の 速さ」に 換算して 弾くので、もとの 数字に もどして くらべる
+  const real = unkickSpeed(e.body.speed) / e.maxSpeed;
+  check('表示の ％と 本当の 速さが 合う', Math.abs(real - shown) < 0.01, `表示${Math.round(shown * 100)}% / 実際${Math.round(real * 100)}%`);
 }
 
 console.log(`\n${ok} ok / ${ng} ng`);

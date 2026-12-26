@@ -3,7 +3,7 @@
 import { Game } from '../src/logic/Game.js';
 import { findDesk } from '../src/config/desks.js';
 import { findEraser, SPINNER_ERASERS } from '../src/config/erasers.js';
-import { PHYSICS } from '../src/config/physics.js';
+import { PHYSICS, unkickSpeed } from '../src/config/physics.js';
 import Matter from 'matter-js';
 
 const { Body } = Matter;
@@ -164,7 +164,7 @@ const hitDistance = (id, stopped) => {
   const g2 = make('white-standard');
   // 同じ パワー4 の 消しゴム（チビケシ… の かわりに 同じ 数字で くらべる）
   g.flick(0, 0, 1, 0.8);
-  const v = g.erasers[0].body.speed;
+  const v = unkickSpeed(g.erasers[0].body.speed); // 換算する 前の 数字に もどして くらべる
   const dash = g.erasers[0].def.trait.dash;
   check(`黄：弾いた 直後は 一瞬 速い（${dash}倍）`, dash > 1 && Math.abs(v / (0.8 * g.erasers[0].maxSpeed) - dash) < 0.02, `${(v / (0.8 * g.erasers[0].maxSpeed)).toFixed(2)}倍`);
   void g2;
