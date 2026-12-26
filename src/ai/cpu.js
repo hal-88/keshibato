@@ -97,10 +97,10 @@ function shotFor(game, me, best, margin) {
     const hx = my.x + best.ux * travel;
     const hy = my.y + best.uy * travel;
     const room = game.distanceToEdge(hx, hy, best.ux, best.uy);
-    const rest = slide(after, myPhys.frictionAir, myDecel, Infinity).dist;
-    const hitFall = rest - room;
+    const coast = slide(after, myPhys.frictionAir, myDecel, Infinity).dist; // ぶつかった あとに すべる きょり（上の rest＝はね返り とは 別）
+    const hitFall = coast - room;
     // 止まった 場所から 一番 近い ふちまで（近いと 次の 番に 押し出されやすい）
-    const endClear = game.edgeClearance(hx + best.ux * Math.min(rest, room), hy + best.uy * Math.min(rest, room));
+    const endClear = game.edgeClearance(hx + best.ux * Math.min(coast, room), hy + best.uy * Math.min(coast, room));
     // はずれた とき（相手に 当たらず そのまま すべる）
     const missFall = slide(v, myPhys.frictionAir, myDecel, Infinity).dist - game.distanceToEdge(my.x, my.y, best.ux, best.uy);
     return { hitFall, missFall, endClear };

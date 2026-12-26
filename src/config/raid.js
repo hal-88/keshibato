@@ -2,7 +2,7 @@
 //
 // ・ボスは はじめ 大きくて 重い。当てるたびに けずれて、小さく・軽く なる。机から 落としたら みんなの 勝ち
 // ・みんなが 1回ずつ 弾いたら ボスの 番。次の 技は 1つ前に 予告する
-// ・落ちた人は 1回 休んで もどってくる。全員が 同時に 落ちていたら 負け
+// ・2〜4人は 1人 1機（落ちたら その 試合は もどれない）。全員 落ちたら 負け。ひとりの ときは 1回だけ もどれる
 // ・ボスを 足す ときは BOSSES に 1つ 足す（技の 動きは logic/raid.js、絵は render/raidArt.js）
 import { T } from '../i18n.js';
 import { HIT_SHAPES } from './hitShapes.js';
@@ -12,7 +12,7 @@ import { HIT_SHAPES } from './hitShapes.js';
  *   eraser … ボスの 消しゴム（図鑑や ガチャには 入らない）
  *   shard  … たおすと もらえる「かけら」（erasers.js の id）
  *   intro  … ボスえらびの 画面で 出す ひとこと
- *   hp     … 体力（けずれる 量）。1回 しっかり 当てると 10 くらい。人数ごと
+ *   hp     … 体力（けずれる 量）。1回 しっかり 当てると 10 くらい（全力で 15 くらい）。人数ごと。2026-12-26 に 2倍に した（ゆぐ「HPが 低すぎる」）
  *   size・mass … 体の 大きさ・重さ（元気 → ぜんぶ けずれた）
  *   pushCap … ボスの 番 以外で ボスが 出せる 速さの 上限（重さを 無視して 動かす とくせい・カードが あっても、元気な うちは 落とせない）
  *   force  … 体当たり 以外の 技の 強さの 倍率（人数ごと）
@@ -35,7 +35,7 @@ export const BOSSES = [
     color: '#7b3fa8',
     shard: 'shard-keshiking',
     intro: T('体当たりと机ゆらしで落としにくる'),
-    hp: { 1: 20, 2: 42, 3: 66, 4: 92 },
+    hp: { 1: 40, 2: 84, 3: 132, 4: 184 },
     size: { full: 2.7, worn: 1 },
     mass: { full: 13, worn: 1.0 },
     pushCap: { full: 2.2, worn: 26 },
@@ -65,11 +65,12 @@ export const BOSSES = [
     color: '#2f8f74',
     shard: 'shard-neri',
     intro: T('ねばねばをふむと止まってしまう'),
-    hp: { 1: 20, 2: 42, 3: 66, 4: 92 },
+    hp: { 1: 40, 2: 84, 3: 132, 4: 184 },
     size: { full: 2.7, worn: 1 },
     mass: { full: 13, worn: 1.0 },
     pushCap: { full: 2.2, worn: 26 },
-    force: { 1: 1.1, 2: 1, 3: 1.25, 4: 1.45 },
+    // 3〜4人の 倍率は 1人 1機に した ときに 下げた（前は 1.25・1.45。もどれない ので、うで 6〜8本で 全員 とばされて 終わって いた）
+    force: { 1: 1.1, 2: 1, 3: 1.1, 4: 1.15 },
     first: 'spit',
     // 机に 残す 床：scale … すべりにくさ（1 が ふつうの 机。大きいと 止まる・小さいと すべる）・max … 残る 数（こえたら 古い ものから きえる）
     floor: { kind: 'neri', scale: 3, max: 12 },
@@ -97,7 +98,7 @@ export const BOSSES = [
     color: '#1f6fb5',
     shard: 'shard-denki',
     intro: T('近づくか、はなれるか。技で安全な場所が変わる'),
-    hp: { 1: 20, 2: 42, 3: 66, 4: 92 },
+    hp: { 1: 40, 2: 84, 3: 132, 4: 184 },
     size: { full: 2.7, worn: 1 },
     mass: { full: 13, worn: 1.0 },
     pushCap: { full: 2.2, worn: 26 },
@@ -126,7 +127,7 @@ export const BOSSES = [
     color: '#b5642e',
     shard: 'shard-kokuban',
     intro: T('粉の上にいると、ふかれて遠くまで飛ばされる'),
-    hp: { 1: 24, 2: 39, 3: 66, 4: 92 },
+    hp: { 1: 48, 2: 78, 3: 132, 4: 184 },
     size: { full: 2.7, worn: 1 },
     mass: { full: 13, worn: 1.0 },
     pushCap: { full: 2.2, worn: 26 },
@@ -158,9 +159,17 @@ export const RAID = {
   // minPower より 弱い 当たり（そっと ふれた）は、1つの 消しゴムで 1番に 1回だけ。どんなに 弱くても touch は けずれる
   wear: { minPower: 2, touch: 1, justMul: 1.3, sameHitMs: 150, maxPerHit: 22 },
 
-  // 落ちた人が 休む 回数／ひとりで 遊ぶ ときに もどれる 回数
+  // 落ちた あと（2026-12-26 ゆぐ「ひとりは 1回 もどれる・2〜4人は 1人 1機」）
+  //   ひとりの とき … soloRetries 回 もどれる（休まずに すぐ）
+  //   2〜4人の とき … teamRevive が false なら 1人 1機（落ちたら その 試合は もどれない）。
+  //                    true に すると 前の 形（restTurns 周 休んで、何度でも もどる）
+  soloRetries: 1,
+  teamRevive: false,
   restTurns: 1,
-  soloRetries: 2,
+
+  // ボスは 元気な うち（体力が 残って いる あいだ）、自分の 番に 机から 出ない：
+  // ふちまで edgeHold より 近づいたら その場で ふんばる（体当たりが はね返されたり すべりすぎたり して、自分で 落ちて いた）
+  edgeHold: 18,
 
   // はじめの 席（机の 広さに 対する 場所）。角度は 90 が 手前
   seat: { w: 0.31, h: 0.34, angles: { 1: [90], 2: [135, 45], 3: [90, 210, 330], 4: [135, 225, 315, 45] } },

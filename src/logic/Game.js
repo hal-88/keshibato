@@ -3545,10 +3545,11 @@ export class Game {
       next = (next + 1) % n;
       if (!this.erasers[next].alive) {
         if (!this.raid) continue;
-        // レイド：落ちた人は 1周 休んで もどってくる
-        if (this.raid.comeBack(next) === 'rest') {
+        // レイド：落ちた人は 1周 休んで もどってくる（2〜4人の 1人 1機の ときは 'out'＝もう もどらない。番だけ 数えて とばす）
+        const back = this.raid.comeBack(next);
+        if (back !== 'back') {
           this.turnCount++;
-          this._emit('raidRest', { playerIndex: next });
+          if (back === 'rest') this._emit('raidRest', { playerIndex: next });
           continue;
         }
       }

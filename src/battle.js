@@ -244,7 +244,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
         const t = def.trait;
         return `<button class="ebar-chip ${i === game.turnIndex ? 'now' : ''} ${e && !e.alive ? 'out' : ''}" data-i="${i}" style="--c:${p.color}">
             <canvas class="ebar-pic" width="76" height="56"></canvas>
-            <b>${esc(p.name)}</b><span>${esc(def.name)}</span><small>${game.raid && e && !e.alive ? T('お休み中') : t ? `${ic('sparkle')}${esc(t.name)}` : T('とくせい なし')}</small>
+            <b>${esc(p.name)}</b><span>${esc(def.name)}</span><small>${game.raid && e && !e.alive ? (game.raid.noRevive ? T('脱落') : T('お休み中')) : t ? `${ic('sparkle')}${esc(t.name)}` : T('とくせい なし')}</small>
           </button>`;
       })
       .join('');

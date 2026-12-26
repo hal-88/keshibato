@@ -139,6 +139,7 @@ export class Raid {
   /** 物理の 1コマの あと：けずれた 分を 体に 反映・押されすぎを おさえる */
   afterStep(dt = 0) {
     this._applySlide(dt);
+    this._holdEdge();
     // 机ゆらし・ばくはつの とちゅうは ふんばる（とばした 消しゴムに 押されて 自分が 落ちない ように）
     if (this.isBoss(this.game.turnIndex) && this.last !== 'charge' && this.game.phase === 'moving' && this.bossPiece.alive) {
       Body.setVelocity(this.bossPiece.body, { x: 0, y: 0 });
@@ -165,11 +166,29 @@ export class Raid {
     }
   }
 
+  /** 元気な うちは、自分の 番に 机から 出ない（ふちの 手前で ふんばる）。けずりきった あとは ふつうに 落ちる */
+  _holdEdge() {
+    const g = this.game;
+    const b = this.bossPiece;
+    if (!b?.alive || this.hp <= 0 || !this.isBoss(g.turnIndex) || this._slide || b.body.isStatic) return;
+    const { x, y } = b.body.position;
+    const v = b.body.velocity;
+    const s = Math.hypot(v.x, v.y);
+    if (s < 0.01 || distanceToEdge(g.desk, x, y, v.x / s, v.y / s) > RAID.edgeHold + s) return;
+    Body.setVelocity(b.body, { x: 0, y: 0 });
+    Body.setAngularVelocity(b.body, 0);
+  }
+
   // ---- 落ちる・もどる・勝ち負け ----
   onFall(i) {
     if (this.isBoss(i)) return;
     this.falls[i]++;
     this.down[i] = this.humans === 1 ? 0 : RAID.restTurns;
+  }
+
+  /** 2〜4人で 1人 1機の とき、落ちた 人は もう もどれない */
+  get noRevive() {
+    return this.humans > 1 && !RAID.teamRevive;
   }
 
   aliveHumans() {
@@ -184,9 +203,10 @@ export class Raid {
     return { win: false };
   }
 
-  /** 番が 回ってきた i が 落ちている とき。'rest' … 休み／'back' … もどってきた */
+  /** 番が 回ってきた i が 落ちている とき。'rest' … 休み／'back' … もどってきた／'out' … もう もどれない（1人 1機） */
   comeBack(i) {
     const g = this.game;
+    if (this.noRevive) return 'out';
     if (this.down[i] > 0) {
       this.down[i]--;
       return 'rest';
@@ -645,6 +665,7 @@ export class Raid {
     return {
       boss: this.boss, hp: this.hp, max: this.max, worn: this.worn, lap: this.lap, next: this.next?.type ?? null,
       warning: this.warning(), danger: this.danger(), down: this.down, retries: this.retries, damage: this.damage, falls: this.falls,
+      noRevive: this.noRevive,
     };
   }
 }

@@ -3,6 +3,8 @@
 //   ボスを えらぶ：BOSS=raid-neri node scripts/sim-raid.mjs …（なければ ケシキング）
 //   数字を かえて ためす：RAID='{"hp":{"1":30}}' node scripts/sim-raid.mjs …（ボスの 数字は その ボスに 入る）
 //   消しゴムid を all に すると 全部の 消しゴムを 順番に 1人目で 使う
+//   人の つもりで 測る：HUMAN=1（しんちょう）か HUMAN=2（せめる） node scripts/sim-raid.mjs …（下の humanShot）
+//   体力を 何倍かに して ためす：HPX=2.5
 import { Game } from '../src/logic/Game.js';
 import { planCpuShot, planCpuCard, chooseCpuPiece, cpuSteer } from '../src/ai/cpu.js';
 import { findDesk } from '../src/config/desks.js';
@@ -24,6 +26,27 @@ const cid = process.argv[6];
 const POOL = ERASERS.filter((e) => !e.raid); // ボスの かけらは まだ 持って いない 人の つもり
 const random = () => POOL[Math.floor(Math.random() * POOL.length)];
 const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
+
+// 人の つもり：CPU は ボスに 2割ほど しか 当てない ので、人の 手ごたえに 近い 数字を 見る ため
+//   HUMAN=1 しんちょう … あぶない 場所に いる ときは にげる。そうで なければ ボスへ まっすぐ 強く
+//   HUMAN=2 せめる     … とどく ときは いつも ボスへ まっすぐ 強く。とどかない ときだけ にげる・近づく
+// けずりきったら CPU（つよい）の ねらい方で 落としに いく。本当の 人は この 2つの あいだ
+const HUMAN = Number(process.env.HUMAN || 0);
+function humanShot(g, me) {
+  const my = g.getState().erasers[me];
+  const ph = g.getEraserPhysics(me);
+  const dodge = () => planCpuShot(g, me, { ...GAME.cpu.hard, dodge: 0.9 });
+  if (g.raid.hp <= 0) return dodge();
+  const b = g.raid.bossPiece.body.position;
+  const gap = Math.hypot(b.x - my.x, b.y - my.y) - g.pieceExtent(g.raid.bossPiece) - ph.extent;
+  const danger = g.raid.inDanger(my.x, my.y, ph.extent);
+  if (danger && (HUMAN === 1 || gap > 200)) return dodge();
+  const a = Math.atan2(b.y - my.y, b.x - my.x) + ((Math.random() - 0.5) * 6 * Math.PI) / 180;
+  return { dirX: Math.cos(a), dirY: Math.sin(a), strength: 0.85 + Math.random() * 0.15, spin: 0 };
+}
+
+// 体力を まとめて 何倍かに して ためす：HPX=2.5
+if (process.env.HPX) for (const k in boss.hp) boss.hp[k] = Math.round(boss.hp[k] * Number(process.env.HPX));
 
 for (const n of counts) {
   const S = { win: 0, laps: [], winLaps: [], left: [], acts: {}, caught: {}, falls: 0, self: 0, err: 0, unfinished: 0, shrinks: 0, bossByOwn: 0, own: {}, brokenLeft: 0, ms: [], shots: 0, hits: 0, dmg: 0, broke: [], after: [] };
@@ -73,7 +96,7 @@ for (const n of counts) {
         run();
         if (g.phase !== 'aim' || g.turnIndex !== me) continue;
         chooseCpuPiece(g, me);
-        const p = planCpuShot(g, me, cfg);
+        const p = HUMAN ? humanShot(g, me) : planCpuShot(g, me, cfg);
         S.shots++;
         hitNow = false;
         g.flick(me, p.dirX, p.dirY, p.strength, p.spin);
