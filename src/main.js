@@ -61,7 +61,7 @@ const setup = {
   // レイド（みんなで ボスを たおす）の 参加者。1台でみんなで とは べつに おぼえる
   raid: {
     bossId: BOSSES[0].id, // いま いどむ ボス
-    count: 2,
+    count: 1, // 入口が「一人で レイド」なので はじめは 1人（人数は 次の 画面で 4人まで ふやせる）
     slots: GAME.playerNames.map((name, i) => ({ name, type: i < 2 ? 'human' : 'cpu', level: 'normal' })),
   },
   local: {
@@ -386,13 +386,43 @@ function showModeSelect() {
     b.onclick = () => {
       setup.mode = b.dataset.id;
       if (setup.mode === 'local') showPlayerSetup();
-      else if (setup.mode === 'raid') showBossSelect();
+      else if (setup.mode === 'raid') showRaidMenu();
       else if (setup.mode === 'online') online.showMenu();
       else if (setup.mode === 'tournament') pickTournamentEraser();
       else showDeskSelect();
     };
   });
   el.querySelector('[data-act=back]').onclick = showTitle;
+}
+
+// ---------- 2.3 一人で？ みんなで？（レイド） ----------
+/** 一人で＝1台版（ボスえらびへ）／みんなで＝オンラインの 部屋を 作る・合言葉で 入る 画面へ */
+function showRaidMenu() {
+  const el = screen(
+    `<h2 class="head">${ic('crown')} ${T('レイドバトル')}</h2>
+     <div class="online-modes mode-grid">
+       <button class="om-tile om-cpu" data-act="solo">
+         <span class="om-icon">${ic('solo')}</span>
+         <b>${T('一人で レイド')}</b>
+         <small>${T('この 1台で いどむ<br>CPUの 仲間も 呼べる')}</small>
+       </button>
+       <button class="om-tile om-random" data-act="team">
+         <span class="om-icon">${ic('friends')}</span>
+         <b>${T('みんなで レイド')}</b>
+         <small>${T('オンラインで 2〜4人<br>部屋を 作る・参加する')}</small>
+       </button>
+     </div>
+     <button class="btn ghost" data-act="back">${T(`戻る`)}</button>`,
+  );
+  el.querySelector('[data-act=solo]').onclick = () => {
+    setup.mode = 'raid';
+    showBossSelect();
+  };
+  el.querySelector('[data-act=team]').onclick = () => {
+    setup.mode = 'online';
+    online.showRaidMenu();
+  };
+  el.querySelector('[data-act=back]').onclick = showModeSelect;
 }
 
 // ---------- 2.4 どのボスに いどむ？（レイド） ----------
@@ -438,7 +468,7 @@ function showBossSelect() {
       showPlayerSetup();
     };
   });
-  el.querySelector('[data-act=back]').onclick = showModeSelect;
+  el.querySelector('[data-act=back]').onclick = showRaidMenu;
 }
 
 // ---------- 2.5 だれが遊ぶ？（1台でみんなで・レイド） ----------
@@ -1905,6 +1935,7 @@ const online = setupOnline({
   whenFonts,
   showTitle,
   showModeSelect,
+  showRaidMenu,
   showEraserSelect,
   confetti,
   // 相手が 来ない ときの CPU戦（CPUと 1対1 と 同じ 入口）

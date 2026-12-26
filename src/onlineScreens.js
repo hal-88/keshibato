@@ -31,7 +31,7 @@ const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 /**
- * @param ui main.js の部品 { screen, whenFonts, showTitle, showModeSelect, showEraserSelect, confetti, setBattle }
+ * @param ui main.js の部品 { screen, whenFonts, showTitle, showModeSelect, showRaidMenu, showEraserSelect, confetti, setBattle }
  */
 // オンラインの 名前に 入れられない 文字：数字・@・URL の 記号（電話番号・SNS・サイトを 名前に 書いて 連絡先を 知らせない ため）
 const NAME_BLOCK = /[0-9０-９@＠:：/／.．。#＃]/g;
@@ -43,6 +43,7 @@ export function setupOnline(ui) {
     name: '',
     eraserId: null,
     deskId: DESKS[0].id,
+    raidOnly: false, // 「みんなで レイド」から 来た とき：メニューは レイドの 部屋を 作る・合言葉で 入る だけ
   };
   try {
     st.name = cleanOnlineName(localStorage.getItem('keshigomu-online-name'));
@@ -117,8 +118,9 @@ export function setupOnline(ui) {
     if (!st.eraserId || !collection.owns(st.eraserId)) st.eraserId = owned[0].id;
     const eraser = findEraser(st.eraserId);
     const invite = st.inviteCode;
+    const raidOnly = st.raidOnly && !invite;
     const el = screen(
-      `<h2 class="head">${T(`{0} オンライン`, ic('globe'))}</h2>
+      `<h2 class="head">${raidOnly ? `${ic('crown')} ${T('みんなで レイド')}` : T(`{0} オンライン`, ic('globe'))}</h2>
        ${testBadge()}
        ${invite ? `<div class="invite-banner">${T(`{0} 合言葉`, ic('mail'))} <b>${esc(invite)}</b> ${T(`の 部屋に さそわれたよ！`)}<br><small>${T(`名前を 入れて「この部屋に 入る」を 押してね`)}</small></div>` : ''}
        <div class="online-card">
@@ -139,7 +141,13 @@ export function setupOnline(ui) {
                 <button class="btn big primary" data-act="joinInvite">${T(`この部屋に 入る`)}</button>
               </div>
               <button class="btn ghost" data-act="noInvite">${T(`ほかの 遊び方`)}</button>`
-           : `<div class="online-modes">
+           : raidOnly
+             ? `<div class="online-modes">
+                <button class="om-tile om-create" data-act="createRaid"><span class="om-icon">${ic('house')}</span><b>${T(`部屋を 作る`)}</b><small>${T(`友だちと 2〜4人`)}</small></button>
+                <button class="om-tile om-join" data-act="join"><span class="om-icon">${ic('keys')}</span><b>${T(`合言葉で 入る`)}</b><small>${T(`数字を 入れる`)}</small></button>
+              </div>
+              <button class="btn ghost" data-act="back">${T(`戻る`)}</button>`
+             : `<div class="online-modes">
                 <button class="om-tile om-random" data-act="random"><span class="om-rate">${ic(tierOf(rating.get()).icon)} ${rating.get()}</span><span class="om-icon">${ic('dice')}</span><b>${T(`ランダムマッチ`)}</b><small>${T(`だれかと 1対1`)}</small></button>
                 <button class="om-tile om-create" data-act="create"><span class="om-icon">${ic('house')}</span><b>${T(`部屋を 作る`)}</b><small>${T(`友だちと 2〜4人`)}</small></button>
                 <button class="om-tile om-join" data-act="join"><span class="om-icon">${ic('keys')}</span><b>${T(`合言葉で 入る`)}</b><small>${T(`数字を 入れる`)}</small></button>
@@ -213,8 +221,13 @@ export function setupOnline(ui) {
         showMenu(errorText(err));
       }
     };
-    el.querySelector('[data-act=create]').onclick = () => makeRoom(st.deskId);
     el.querySelector('[data-act=createRaid]').onclick = () => makeRoom(raidRoomId());
+    el.querySelector('[data-act=join]').onclick = () => {
+      if (needName()) showJoin();
+    };
+    el.querySelector('[data-act=back]').onclick = raidOnly ? ui.showRaidMenu : ui.showModeSelect;
+    if (raidOnly) return;
+    el.querySelector('[data-act=create]').onclick = () => makeRoom(st.deskId);
     el.querySelector('[data-act=createTour]').onclick = async () => {
       if (!needName()) return;
       try {
@@ -225,12 +238,8 @@ export function setupOnline(ui) {
         showMenu(errorText(err));
       }
     };
-    el.querySelector('[data-act=join]').onclick = () => {
-      if (needName()) showJoin();
-    };
     // ランダムマッチは 名前なしでも OK（相手には「相手」としか 出ない ので）
     el.querySelector('[data-act=random]').onclick = () => showRandomSearch();
-    el.querySelector('[data-act=back]').onclick = ui.showModeSelect;
   }
 
   function errorText(err) {
@@ -856,6 +865,13 @@ export function setupOnline(ui) {
   return {
     showMenu: () => {
       getDb().catch(() => {});
+      st.raidOnly = false;
+      showMenu();
+    },
+    /** レイドの「みんなで」：部屋を 作る・合言葉で 入る だけの メニュー（部屋から 出た ときも ここに もどる） */
+    showRaidMenu: () => {
+      getDb().catch(() => {});
+      st.raidOnly = true;
       showMenu();
     },
     /** 招待リンク（?room=1234）から 来たとき */
