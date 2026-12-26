@@ -21,8 +21,8 @@ function shoot(gap, dx, dy, s, stuck = false) {
   const boss = g.raid.bossPiece.body;
   Matter.Body.setAngle(me, 0);
   Matter.Body.setAngle(boss, 0);
-  const half = (b) => (b.bounds.max.y - b.bounds.min.y) / 2;
-  Matter.Body.setPosition(me, { x: boss.position.x, y: boss.position.y + half(boss) + half(me) + gap });
+  // ボスの 下の はしと 自分の 上の はしの 間を gap に する（王かんが ある ので、ボスは 上下で 長さが ちがう）
+  Matter.Body.setPosition(me, { x: boss.position.x, y: boss.bounds.max.y + (me.position.y - me.bounds.min.y) + gap });
   const run = () => { for (let k = 0; k < 2000 && ['moving', 'settling'].includes(g.phase); k++) g.step(PHYSICS.timeStep); };
   if (stuck) {
     g.raid.hp = g.raid.max = 1e5; // ボスが 小さく ならない ように（小さく なると すきまが できる）

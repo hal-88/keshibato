@@ -5,6 +5,7 @@
 // ・落ちた人は 1回 休んで もどってくる。全員が 同時に 落ちていたら 負け
 // ・ボスを 足す ときは BOSSES に 1つ 足す（技の 動きは logic/raid.js、絵は render/raidArt.js）
 import { T } from '../i18n.js';
+import { HIT_SHAPES } from './hitShapes.js';
 
 /**
  * ボスたち（この 順番に 出てくる。前の ボスを たおすと 次が えらべる）
@@ -141,6 +142,9 @@ export const BOSSES = [
     },
   },
 ];
+
+// 当たり判定の 外形（王かん・つのも 当たる。表は hitShapes.js）
+for (const b of BOSSES) if (HIT_SHAPES[b.eraser.id]) b.eraser.shape.hull = HIT_SHAPES[b.eraser.id];
 
 export const findBoss = (id) => BOSSES.find((b) => b.id === id) || null;
 

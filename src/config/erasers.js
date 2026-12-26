@@ -17,6 +17,7 @@
 
 // 消しゴムのレア度。weight は出やすさ（CPU が選ぶとき・ガチャ）
 import { T } from '../i18n.js';
+import { HIT_SHAPES } from './hitShapes.js';
 export const ERASER_RARITY = {
   normal: { label: T('ノーマル'), weight: 3 },
   rare: { label: T('レア'), weight: 1.2 },
@@ -1281,6 +1282,9 @@ export const SEKAI_ERASERS = GACHA_ERASERS.filter((e) => e.kind === 'sekai');
 export const SPECIAL_ERASERS = GACHA_ERASERS.filter((e) => e.kind === 'special');
 
 export const findEraser = (id) => ERASERS.find((e) => e.id === id);
+
+// 当たり判定の 外形（絵に 合わせた 形。hitShapes.js の 表に ある ものだけ。ない ものは shape が そのまま 当たり判定）
+for (const e of ERASERS) if (HIT_SHAPES[e.id]) e.shape.hull = HIT_SHAPES[e.id];
 
 // ボスの かけらの 育ち方：たおした 回数が この数に なると、見た目が 1つ 育つ（強さは 同じ）
 export const SHARD_STEPS = [1, 3, 5, 10];

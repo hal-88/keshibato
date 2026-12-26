@@ -21,13 +21,28 @@ import { drawRandomCard, drawChoiceCards, findCard } from '../config/cards.js';
 import { findEraser, REGULAR_ERASERS } from '../config/erasers.js';
 import {
   deskSize, isInsideDesk, distanceToEdge, eraserExtent, edgeClearance,
-  clampInside, shrinkShape, pointSegDist,
+  clampInside, shrinkShape, pointSegDist, outlineOf,
 } from './geometry.js';
 import { T } from '../i18n.js';
 import { Raid } from './raid.js';
 
-const { Engine, Bodies, Body, Composite, Events, Query, Detector } = Matter;
+const { Engine, Bodies, Body, Composite, Events, Query, Detector, Vertices, Bounds } = Matter;
 const BASE_DT = 1000 / 60;
+
+/**
+ * 体の 形を、絵の 外形に する（world＝机の 上の 座標の 点。画面の 時計回り）。体の 中心（絵の まん中）は 動かさない。
+ * Matter は 形の 重心を 体の 中心に 合わせて しまうので、ずらして もどす。回りにくさも 体の 中心の まわりで 計算し直す
+ */
+function setOutline(body, world) {
+  const c = Vertices.centre(world);
+  const d = { x: c.x - body.position.x, y: c.y - body.position.y };
+  Body.setVertices(body, world);
+  Vertices.translate(body.vertices, d);
+  Vertices.translate(body.vertices, body.position, -1);
+  Body.setInertia(body, Body._inertiaScale * Vertices.inertia(body.vertices, body.mass));
+  Vertices.translate(body.vertices, body.position);
+  Bounds.update(body.bounds, body.vertices, body.velocity);
+}
 
 // 相手のカードのうち、クロケシ（ガード）にきかないもの
 const GUARDED_CARDS = ['skip', 'swap', 'fan', 'quake', 'guruguru', 'reverse', 'shrinkbeam', 'tilt', 'shuffle'];
@@ -138,6 +153,8 @@ export class Game {
     for (const p of this.desk.features?.posts || []) {
       if (!isInsideDesk(this.desk, p.x, p.y)) continue;
       // 丸（ガスバーナー・ビーカーなど）か 四角（包丁。w・h・angle）
+      // 丸の 置物は 立った 絵（底が よこ長の だ円）なので、手前に 絵より 広い 当たり判定が ある。
+      // だ円には しない：スマホの 縦画面は 机を 90度 回して 見せるので、見る 人で 向きが 変わって しまう（2026-12-26 に ためした）
       const opt = { isStatic: true, angle: p.angle ?? 0 };
       const body = p.w != null ? Bodies.rectangle(p.x, p.y, p.w, p.h, opt) : Bodies.circle(p.x, p.y, p.r, opt);
       body.label = 'pencil'; // 当たったときの音は えんぴつと同じ（かたい）
@@ -246,7 +263,14 @@ export class Game {
       frictionStatic: 0.1,
     };
     let body;
-    if (s.type === 'rect') {
+    // 絵に 合わせた 外形（hitShapes.js）が あれば それを 当たり判定に する。なければ shape の 形
+    const tr = def.trait || {};
+    const pts = outlineOf(def, { covered: tr.id === 'cover', parts: tr.id === 'parts' || tr.id === 'daruma' ? tr.count ?? 3 : 0 });
+    if (pts) {
+      body = Body.create({ ...opts, position: { x, y } });
+      setOutline(body, pts.map(([px, py]) => ({ x: x + px, y: y + py })));
+      if (s.type === 'circle') body.circleRadius = s.radius; // 丸の 半径を 見る ところ（ボスの うで）の ために 残す
+    } else if (s.type === 'rect') {
       body = Bodies.rectangle(x, y, s.w, s.h, { ...opts, chamfer: s.chamfer ? { radius: s.chamfer } : undefined });
     } else if (s.type === 'polygon') {
       body = Bodies.polygon(x, y, s.sides, s.radius, opts);
@@ -823,6 +847,23 @@ export class Game {
     e.frictionMul = f.brake ?? 1;
     e.dicePower = f.power ?? 1;
     this._applyMass(e);
+  }
+
+  /** 状態で 絵が 変わる 消しゴム（カバーが 外れる・パーツが 取れる）：今の 絵に 合わせて 当たり判定の 形を 作り直す */
+  _refreshOutline(e) {
+    const h = e.def.shape.hull;
+    if (!h || Array.isArray(h)) return;
+    const pts = outlineOf(e.def, e);
+    const b = e.body;
+    const wasStatic = b.isStatic;
+    if (wasStatic) Body.setStatic(b, false);
+    const k = e.size || 1;
+    const c = Math.cos(b.angle);
+    const s = Math.sin(b.angle);
+    const { x, y } = b.position;
+    setOutline(b, pts.map(([px, py]) => ({ x: x + (px * c - py * s) * k, y: y + (px * s + py * c) * k })));
+    this._applyMass(e);
+    if (wasStatic) Body.setStatic(b, true);
   }
 
   /** 重さ = バランスの重さ × とくせい × カード（動かない間は、あとで反映） */
@@ -1960,6 +2001,11 @@ export class Game {
         Body.setVelocity(b, { x: b.velocity.x + e.spinNext.x, y: b.velocity.y + e.spinNext.y });
         e.spinNext = null;
       }
+      // カバー・パーツが 外れた：当たり判定の 形を 今の 絵に 合わせる（ぶつかりの 計算の 途中では 変えない）
+      if (e.outlineDirty) {
+        e.outlineDirty = false;
+        this._refreshOutline(e);
+      }
       if (e.hitScale) {
         // 当たり方（まん中・はし・回転）で 押される 強さが かわる。
         // 押される きょりは 前の まさつの ときと 同じに する：かわいた まさつでは「速さが 半分だと きょりは 4分の1」に なって
@@ -2573,6 +2619,7 @@ export class Game {
       case 'cover': // ガードン：強く当たるとカバーが外れる
         if (e.covered && power >= (t.breakPower ?? 7)) {
           e.covered = false;
+          e.outlineDirty = true;
           e.traitMass = t.afterMass ?? 0.8;
           e.frictionMul *= t.afterFriction ?? 0.85;
           this._applyMass(e);
@@ -2583,6 +2630,7 @@ export class Game {
       case 'parts': // ガッタイン：強く当たるとパーツが外れる
         if (e.parts > 0 && power >= (t.breakPower ?? 5) && this.time - e.lastBreakAt > 300) {
           e.parts--;
+          e.outlineDirty = true;
           e.lastBreakAt = this.time;
           e.traitMass *= t.massStep ?? 0.82;
           e.frictionMul *= t.frictionStep ?? 0.9;
@@ -2743,6 +2791,7 @@ export class Game {
       case 'daruma': // ダルマン：強く 当てられると 段が 抜けて 相手のほうへ 飛ぶ
         if (o && o.playerIndex !== e.playerIndex && e.parts > 0 && o.body.speed > e.body.speed && power >= (t.breakPower ?? 5) && this.time - e.lastBreakAt > 300) {
           e.parts--;
+          e.outlineDirty = true;
           e.lastBreakAt = this.time;
           e.traitMass *= t.massStep ?? 0.85;
           this._applyMass(e);
@@ -2999,8 +3048,8 @@ export class Game {
     const s = e.def.shape;
     const halfShape =
       s.type === 'rect'
-        ? { ...s, w: s.w * k, chamfer: Math.min(s.chamfer || 0, (s.w * k) / 2) }
-        : { ...s, radius: s.radius * Math.sqrt(k) };
+        ? { ...s, hull: undefined, w: s.w * k, chamfer: Math.min(s.chamfer || 0, (s.w * k) / 2) }
+        : { ...s, hull: undefined, radius: s.radius * Math.sqrt(k) };
     const halfDef = { ...e.def, shape: halfShape, look: { ...e.def.look, half: true } };
     const ext = eraserExtent(halfDef);
 
@@ -3817,6 +3866,7 @@ export class Game {
       this._spinState(e);
       if (e.dice) e.dicePower = traitOf(e).faces?.[e.dice - 1]?.power ?? 1;
       if (e.ghost) e.body.collisionFilter.mask = 0;
+      this._refreshOutline(e); // カバー・パーツの 状態に 合った 形に
       if (pk.size && pk.size !== 1) {
         Body.scale(e.body, pk.size, pk.size);
         e.size = pk.size;

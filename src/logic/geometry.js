@@ -80,6 +80,18 @@ export function pointSegDist(px, py, x1, y1, x2, y2) {
   return Math.hypot(px - (x1 + vx * t), py - (y1 + vy * t));
 }
 
+/**
+ * 当たり判定の 外形（絵の 外がわを 輪ゴムで かこんだ 形。[[x, y], …] 絵と 同じ 座標）。なければ null（shape の 形を そのまま 使う）。
+ * 表は src/config/hitShapes.js。カバー・パーツの ように 状態で 絵が 変わる 消しゴムは、state（消しゴムの 今の 状態）で えらぶ
+ */
+export function outlineOf(def, state = null) {
+  const h = def.shape.hull;
+  if (!h) return null;
+  if (Array.isArray(h)) return h;
+  const v = state ? state[h.by] : undefined;
+  return h.states[String(v)] ?? h.states[h.first];
+}
+
 // 消しゴムの「中心から一番遠いところ」までのおおよその長さ
 export function eraserExtent(def) {
   const s = def.shape;
