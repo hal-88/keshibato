@@ -97,6 +97,11 @@ export function startRandomMatch(opts) {
           if (ok) {
             mine = null;
             await db.remove(`${Q}/${db.uid}`).catch(() => {});
+            if (stopped) {
+              // 消して いる 間に「やめる」を 押した：部屋から ぬける（やめたのに 対戦の 画面に 行かない ように）
+              await leaveRoom(code);
+              return;
+            }
             opts.onMatched({ code, host: true });
             return;
           }

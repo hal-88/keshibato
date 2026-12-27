@@ -316,6 +316,7 @@ export class Game {
       clear: false,
       splitDone: false,
       absorbNext: 0,
+      weakNext: 0, // 当てた 側の「当てる 力が 弱い」（ソフトメン・ボスの かけら）。absorbNext と かけ合わせる
       pushNext: null,
       hitScale: 0, // 当たり方の 倍率（つぎの コマで 速さに かける。0 は なし）
       spinNext: null, // 回転で 当てられた：少し あとで うつる 回転と よこへの はじき
@@ -488,7 +489,7 @@ export class Game {
       const along = dx * ux + dy * uy;
       const side = Math.abs(dx * uy - dy * ux);
       if (along <= 0 || side > me + ext) continue;
-      hits.push({ along, ext, foe: !!o.def && o.playerIndex !== e.playerIndex });
+      hits.push({ along, ext, foe: !!o.def && this.isFoe(e.playerIndex, o.playerIndex) });
     }
     if (!hits.length) return 0;
     hits.sort((a, b) => a.along - b.along);
@@ -647,7 +648,7 @@ export class Game {
     const R = t.range ?? 95;
     let n = 0;
     for (const o of this._allPieces()) {
-      if (!o.alive || o.playerIndex === e.playerIndex || o.body.isStatic) continue;
+      if (!o.alive || !this.isFoe(e.playerIndex, o.playerIndex) || o.body.isStatic) continue;
       const dx = o.body.position.x - p.x;
       const dy = o.body.position.y - p.y;
       const d = Math.hypot(dx, dy) || 1;
@@ -802,7 +803,7 @@ export class Game {
     const c = e.body.position;
     let n = 0;
     for (const o of this._allPieces()) {
-      if (!o.alive || o.playerIndex === e.playerIndex || o.body.isStatic) continue;
+      if (!o.alive || !this.isFoe(e.playerIndex, o.playerIndex) || o.body.isStatic) continue;
       const dx = c.x - o.body.position.x;
       const dy = c.y - o.body.position.y;
       const d = Math.hypot(dx, dy);
@@ -826,7 +827,7 @@ export class Game {
     if (t.id !== 'steam' || !e.alive) return false;
     const R = t.range ?? 170;
     return this._allPieces().some(
-      (o) => o.alive && o.playerIndex !== e.playerIndex && Math.hypot(o.body.position.x - e.body.position.x, o.body.position.y - e.body.position.y) < R,
+      (o) => o.alive && this.isFoe(e.playerIndex, o.playerIndex) && Math.hypot(o.body.position.x - e.body.position.x, o.body.position.y - e.body.position.y) < R,
     );
   }
 
@@ -1971,7 +1972,7 @@ export class Game {
     let best = null;
     let bestD = Infinity;
     for (const o of this._allPieces()) {
-      if (!o.alive || o.playerIndex === e.playerIndex) continue;
+      if (!o.alive || !this.isFoe(e.playerIndex, o.playerIndex)) continue;
       const d = Math.hypot(o.body.position.x - me.x, o.body.position.y - me.y);
       if (d < bestD) {
         best = o;
@@ -1989,7 +1990,17 @@ export class Game {
   // ぶつかったときに決めた「すいこむ」「はね返す」を、つぎのコマで反映する。ブルブルのしんどうもここ
   _applyTraitsBeforeStep(dt) {
     for (const e of this._allPieces()) {
-      if (!e.alive || e.body.isStatic) continue;
+      if (!e.alive || e.body.isStatic) {
+        // 重りで 動かない 間（や 落ちた あと）に 当てられた 分は ここで 捨てる。
+        // 残して おくと、動ける ように なった とたんに 勝手に 動いたり、次に 弾く 強さが 変わったり する
+        e.absorbNext = 0;
+        e.weakNext = 0;
+        e.pushNext = null;
+        e.spinNext = null;
+        e.hitScale = 0;
+        e.hitFrom = 0;
+        continue;
+      }
       const b = e.body;
       if (
         e.spinNext &&
@@ -2020,13 +2031,17 @@ export class Game {
         e.hitScale = 0;
         e.hitFrom = 0;
       }
-      if (e.absorbNext) {
+      if (e.absorbNext || e.weakNext) {
         // とくせいの「いきおいを 吸う・よく 飛ぶ」も、前の 数字の 上で かける（きょりの 変わり方が 前と 同じ）
+        // absorbNext＝当てられた 側の とくせい、weakNext＝当てた 側の「当てる 力が 弱い」。両方 あれば かけ合わせる
+        // （同じ 入れ物に 入れると、どちらの 消しゴムが 先に 作られたかで 片方が 消えて いた）
+        const k = (e.absorbNext || 1) * (e.weakNext || 1);
         const sp = b.speed;
-        const r = sp > 0 ? kickSpeed(unkickSpeed(sp) * e.absorbNext) / sp : e.absorbNext;
+        const r = sp > 0 ? kickSpeed(unkickSpeed(sp) * k) / sp : k;
         Body.setVelocity(b, { x: b.velocity.x * r, y: b.velocity.y * r });
-        Body.setAngularVelocity(b, b.angularVelocity * e.absorbNext);
+        Body.setAngularVelocity(b, b.angularVelocity * k);
         e.absorbNext = 0;
+        e.weakNext = 0;
       }
       if (e.pushNext) {
         // 「押す 速さ」は 前の まさつで 決めた 数字なので、同じ きょりだけ 押せる ように 換算する
@@ -2115,7 +2130,7 @@ export class Game {
       if (et.id === 'spinner' && et.color === 'green' && motion && e.body.speed > 0.5 && this._spinning(e)) {
         const R = et.range ?? 110;
         for (const o of this._allPieces()) {
-          if (!o.alive || o.playerIndex === e.playerIndex || o.body.isStatic) continue;
+          if (!o.alive || !this.isFoe(e.playerIndex, o.playerIndex) || o.body.isStatic) continue;
           const dx = o.body.position.x - e.body.position.x;
           const dy = o.body.position.y - e.body.position.y;
           const d = Math.hypot(dx, dy);
@@ -2129,7 +2144,7 @@ export class Game {
       if (et.id === 'magnet' && (this.phase === 'moving' || this.phase === 'settling') && this._movingMs < (et.maxMs ?? 3500)) {
         const R = et.range ?? 150;
         for (const o of this._allPieces()) {
-          if (!o.alive || o.playerIndex === e.playerIndex || o.body.isStatic || o.body.speed < 0.4) continue;
+          if (!o.alive || !this.isFoe(e.playerIndex, o.playerIndex) || o.body.isStatic || o.body.speed < 0.4) continue;
           const dx = e.body.position.x - o.body.position.x;
           const dy = e.body.position.y - o.body.position.y;
           const d = Math.hypot(dx, dy);
@@ -2416,7 +2431,7 @@ export class Game {
    */
   _defend(pair, e, o, power) {
     // ふでばこ（カード）：1回だけ 当たりを ふせぐ
-    if (e.shield && e.alive && o.playerIndex !== e.playerIndex && o.body.speed > e.body.speed + 0.3 && power >= 1.5) {
+    if (e.shield && e.alive && this.isFoe(e.playerIndex, o.playerIndex) && o.body.speed > e.body.speed + 0.3 && power >= 1.5) {
       e.shield = false;
       pair.isActive = false;
       const b = findCard('pencase')?.params?.bounce ?? 0.35;
@@ -2431,7 +2446,7 @@ export class Game {
     }
     const t = traitOf(e);
     if (!['dodge', 'ghost', 'mirror', 'homerun'].includes(t.id) || e.defUsed || !e.alive) return false;
-    if (o.playerIndex === e.playerIndex || power < (t.minPower ?? 2.5)) return false;
+    if (!this.isFoe(e.playerIndex, o.playerIndex) || power < (t.minPower ?? 2.5)) return false;
     if (o.body.speed <= e.body.speed + 0.3) return false; // 当てられたほうのときだけ
     e.defUsed = true;
     pair.isActive = false; // このぶつかりは なし
@@ -2593,7 +2608,7 @@ export class Game {
     switch (t.id) {
       case 'spinner': {
         // ハンドスピナー
-        const foe = o && o.playerIndex !== e.playerIndex;
+        const foe = o && this.isFoe(e.playerIndex, o.playerIndex);
         // 緑：軽いので 当てられると 飛ばされやすい（回っていても いなくても）
         if (t.color === 'green' && foe && o.body.speed > e.body.speed && power >= 3) e.absorbNext = t.fly ?? 1.15;
         if (!this._spinning(e) || !foe) break;
@@ -2663,27 +2678,27 @@ export class Game {
         }
         break;
       case 'confuse': // フルーツン：当たった相手は、次に弾く向きが反対
-        if (o && o.playerIndex !== e.playerIndex && power > 2 && !o.confused) {
+        if (o && this.isFoe(e.playerIndex, o.playerIndex) && power > 2 && !o.confused) {
           o.confused = true;
           this._emit('trait', { type: 'confuse', playerIndex: o.playerIndex, x: o.body.position.x, y: o.body.position.y });
         }
         break;
       case 'tail': // キョウリュウ：自分の番に当てたら、しっぽで もう1回（1番に1回）
-        if (o && o.playerIndex !== e.playerIndex && this._isShooter(e) && !this.turn.tailDone && power > 2) {
+        if (o && this.isFoe(e.playerIndex, o.playerIndex) && this._isShooter(e) && !this.turn.tailDone && power > 2) {
           this.turn.tailDone = true;
           e.tailAt = this.time + (t.delayMs ?? 220);
           e.tailTarget = o;
         }
         break;
       case 'corner': // マッサラ：最初に 相手に当てた 一撃だけ 超強力
-        if (o && o.playerIndex !== e.playerIndex && this._isShooter(e) && !e.cornerUsed && power > 2 && !o.body.isStatic) {
+        if (o && this.isFoe(e.playerIndex, o.playerIndex) && this._isShooter(e) && !e.cornerUsed && power > 2 && !o.body.isStatic) {
           e.cornerUsed = true;
           addPush(o, away(), Math.min(t.max ?? 9, (t.push ?? 0.8) * power));
           this._emit('trait', { type: 'corner', playerIndex: e.playerIndex, x, y });
         }
         break;
       case 'topple': // トロフィン：前と後ろは 押されにくい。横から当てられると 倒れて転がる
-        if (o && o.playerIndex !== e.playerIndex && o.body.speed > e.body.speed) {
+        if (o && this.isFoe(e.playerIndex, o.playerIndex) && o.body.speed > e.body.speed) {
           const c = Math.cos(-e.body.angle);
           const sn = Math.sin(-e.body.angle);
           const lx = (x - pos.x) * c - (y - pos.y) * sn;
@@ -2702,17 +2717,17 @@ export class Game {
         break;
       case 'shagai': { // シャガイン：羊は やわらか、ヤギは はね返す
         const f = this._shagaiFace(e);
-        if (!o || o.playerIndex === e.playerIndex) break;
+        if (!o || !this.isFoe(e.playerIndex, o.playerIndex)) break;
         if (f.soft && o.body.speed > e.body.speed) e.absorbNext = f.soft;
         if (f.bounce && !o.body.isStatic) addPush(o, away(), Math.min(4, f.bounce * power));
         break;
       }
       case 'capoeira': // カポエ：自分の番に 当たると 回しげりで まわりの 相手 全員を 押す
-        if (o && o.playerIndex !== e.playerIndex && this._isShooter(e) && !this.turn.capoDone && power > 2) {
+        if (o && this.isFoe(e.playerIndex, o.playerIndex) && this._isShooter(e) && !this.turn.capoDone && power > 2) {
           this.turn.capoDone = true;
           const R = t.range ?? 120;
           for (const x2 of this._allPieces()) {
-            if (!x2.alive || x2.playerIndex === e.playerIndex || x2.body.isStatic) continue;
+            if (!x2.alive || !this.isFoe(e.playerIndex, x2.playerIndex) || x2.body.isStatic) continue;
             const dx = x2.body.position.x - pos.x;
             const dy = x2.body.position.y - pos.y;
             const d = Math.hypot(dx, dy) || 1;
@@ -2724,20 +2739,20 @@ export class Game {
         }
         break;
       case 'takraw': // タクロー：宙返り キックの 最初の 一撃は 2倍
-        if (o && o.playerIndex !== e.playerIndex && this._isShooter(e) && this.turn.takraw && !this.turn.takrawHit && !o.body.isStatic) {
+        if (o && this.isFoe(e.playerIndex, o.playerIndex) && this._isShooter(e) && this.turn.takraw && !this.turn.takrawHit && !o.body.isStatic) {
           this.turn.takrawHit = true;
           addPush(o, away(), Math.min(t.max ?? 7, (t.push ?? 0.9) * power));
           this._emit('trait', { type: 'takrawHit', playerIndex: e.playerIndex, x, y });
         }
         break;
       case 'boomerang': // ブーメ：回りながら 当たって、相手を 押す
-        if (o && o.playerIndex !== e.playerIndex && this._isShooter(e) && !o.body.isStatic) addPush(o, away(), Math.min(t.max ?? 4, (t.push ?? 0.3) * power));
+        if (o && this.isFoe(e.playerIndex, o.playerIndex) && this._isShooter(e) && !o.body.isStatic) addPush(o, away(), Math.min(t.max ?? 4, (t.push ?? 0.3) * power));
         break;
       case 'knight': // ナイトン：曲がる前に 当たったら もう 曲がらない
-        if (o && o.playerIndex !== e.playerIndex && this._isShooter(e) && this.turn.knight) this.turn.knight.done = true;
+        if (o && this.isFoe(e.playerIndex, o.playerIndex) && this._isShooter(e) && this.turn.knight) this.turn.knight.done = true;
         break;
       case 'pinata': // ピニャ：強く 当てられると 割れて、お菓子と カードが 出る（1試合1回）
-        if (o && o.playerIndex !== e.playerIndex && !e.pinataBroken && o.body.speed > e.body.speed && power >= (t.breakPower ?? 5)) {
+        if (o && this.isFoe(e.playerIndex, o.playerIndex) && !e.pinataBroken && o.body.speed > e.body.speed && power >= (t.breakPower ?? 5)) {
           e.pinataBroken = true;
           e.traitMass *= t.afterMass ?? 0.8;
           this._applyMass(e);
@@ -2751,13 +2766,13 @@ export class Game {
         }
         break;
       case 'beanbag': // オテダマ：当てられても ポテッと その場で 止まる
-        if (o && o.playerIndex !== e.playerIndex && o.body.speed > e.body.speed) e.absorbNext = t.catch ?? 0.45;
+        if (o && this.isFoe(e.playerIndex, o.playerIndex) && o.body.speed > e.body.speed) e.absorbNext = t.catch ?? 0.45;
         break;
       case 'marble': // コロビー：当てた相手を まっすぐ 強く はじく
-        if (o && o.playerIndex !== e.playerIndex && this._isShooter(e) && !o.body.isStatic) addPush(o, away(), Math.min(t.max ?? 5, (t.push ?? 0.3) * power));
+        if (o && this.isFoe(e.playerIndex, o.playerIndex) && this._isShooter(e) && !o.body.isStatic) addPush(o, away(), Math.min(t.max ?? 5, (t.push ?? 0.3) * power));
         break;
       case 'ink': // ハゴイタン：当てた相手の 顔に 墨で ×
-        if (o && o.playerIndex !== e.playerIndex && this._isShooter(e) && power >= (t.minPower ?? 2)) {
+        if (o && this.isFoe(e.playerIndex, o.playerIndex) && this._isShooter(e) && power >= (t.minPower ?? 2)) {
           const oe = this.erasers[o.playerIndex];
           if (oe && !oe.inked) {
             oe.inked = true;
@@ -2766,12 +2781,12 @@ export class Game {
         }
         break;
       case 'top': // コマワール：回っている間は 当たった相手を はじき飛ばす
-        if (o && o.playerIndex !== e.playerIndex && this._isShooter(e) && e.topFlicks <= (t.turns ?? 3) && !o.body.isStatic) {
+        if (o && this.isFoe(e.playerIndex, o.playerIndex) && this._isShooter(e) && e.topFlicks <= (t.turns ?? 3) && !o.body.isStatic) {
           addPush(o, away(), Math.min(t.max ?? 5, (t.push ?? 0.35) * power));
         }
         break;
       case 'menko': // メンコン：強く 当てた相手を ひっくり返す（1試合1回）。当てられると 弱い
-        if (o && o.playerIndex !== e.playerIndex) {
+        if (o && this.isFoe(e.playerIndex, o.playerIndex)) {
           if (this._isShooter(e) && !e.menkoUsed && power >= (t.minPower ?? 6) && o.alive) {
             e.menkoUsed = true;
             this.players[o.playerIndex].skipNext = true;
@@ -2782,14 +2797,14 @@ export class Game {
         }
         break;
       case 'kendama': // ケンダマン：少し おくれて 玉が もう1回 当たる
-        if (o && o.playerIndex !== e.playerIndex && this._isShooter(e) && !this.turn.tailDone && power > 2) {
+        if (o && this.isFoe(e.playerIndex, o.playerIndex) && this._isShooter(e) && !this.turn.tailDone && power > 2) {
           this.turn.tailDone = true;
           e.tailAt = this.time + (t.delayMs ?? 200);
           e.tailTarget = o;
         }
         break;
       case 'daruma': // ダルマン：強く 当てられると 段が 抜けて 相手のほうへ 飛ぶ
-        if (o && o.playerIndex !== e.playerIndex && e.parts > 0 && o.body.speed > e.body.speed && power >= (t.breakPower ?? 5) && this.time - e.lastBreakAt > 300) {
+        if (o && this.isFoe(e.playerIndex, o.playerIndex) && e.parts > 0 && o.body.speed > e.body.speed && power >= (t.breakPower ?? 5) && this.time - e.lastBreakAt > 300) {
           e.parts--;
           e.outlineDirty = true;
           e.lastBreakAt = this.time;
@@ -2801,10 +2816,10 @@ export class Game {
         }
         break;
       case 'hajiki': // ハジキング：平たくて 軽いので 当てられると 弱い
-        if (o && o.playerIndex !== e.playerIndex && o.body.speed > e.body.speed && power >= 3) e.absorbNext = t.weak ?? 1.2;
+        if (o && this.isFoe(e.playerIndex, o.playerIndex) && o.body.speed > e.body.speed && power >= 3) e.absorbNext = t.weak ?? 1.2;
         break;
       case 'milkpack': // ギュウニュウ：当てられると 牛乳が こぼれて、倒れて 転がる
-        if (o && o.playerIndex !== e.playerIndex && o.body.speed > e.body.speed && power >= (t.minPower ?? 3)) {
+        if (o && this.isFoe(e.playerIndex, o.playerIndex) && o.body.speed > e.body.speed && power >= (t.minPower ?? 3)) {
           this._spillMilk(e, t);
           if (e.toppleUntil < this.time) this._emit('trait', { type: 'topple', playerIndex: e.playerIndex, x: pos.x, y: pos.y });
           e.toppleUntil = this.time + (t.ms ?? 1000);
@@ -2839,16 +2854,16 @@ export class Game {
         break;
       case 'chalkspot': // コクバーンのかけら：フェルトが やわらかいので 当てる力が 弱い
       case 'nebaspot': // ネリゴンのかけら：やわらかいので 当てる力が 弱い
-        if (o && this.isFoe(e.playerIndex, o.playerIndex) && this._isShooter(e) && !o.body.isStatic) o.absorbNext = t.hitScale ?? 0.8;
+        if (o && this.isFoe(e.playerIndex, o.playerIndex) && this._isShooter(e) && !o.body.isStatic) o.weakNext = t.hitScale ?? 0.8;
         break;
       case 'noodle': // ソフトメン：細いので 当てる力が 弱い
-        if (o && o.playerIndex !== e.playerIndex && this._isShooter(e) && !o.body.isStatic) {
-          o.absorbNext = t.hitScale ?? 0.7;
+        if (o && this.isFoe(e.playerIndex, o.playerIndex) && this._isShooter(e) && !o.body.isStatic) {
+          o.weakNext = t.hitScale ?? 0.7;
           if (this.turn.curve?.turnsLeft != null) this.turn.curve.budgetMs = 0; // 当たったら もう 曲がらない（自分から 落ちないように）
         }
         break;
       case 'janken': // カラアゲ：1試合に1回 おかわりじゃんけん
-        if (o && o.playerIndex !== e.playerIndex && !e.jankenUsed && o.body.speed > e.body.speed && power >= (t.minPower ?? 3)) {
+        if (o && this.isFoe(e.playerIndex, o.playerIndex) && !e.jankenUsed && o.body.speed > e.body.speed && power >= (t.minPower ?? 3)) {
           e.jankenUsed = true;
           const win = Math.random() < 0.5;
           e.absorbNext = win ? 0.01 : t.lose ?? 1.6;
@@ -2856,22 +2871,22 @@ export class Game {
         }
         break;
       case 'sticky': // ナットウ：自分の番に 当てた相手と くっつく
-        if (o && o.playerIndex !== e.playerIndex && this._isShooter(e) && !this.turn.stuck && power >= (t.minPower ?? 2) && !o.body.isStatic && o.alive) {
+        if (o && this.isFoe(e.playerIndex, o.playerIndex) && this._isShooter(e) && !this.turn.stuck && power >= (t.minPower ?? 2) && !o.body.isStatic && o.alive) {
           this.turn.stuck = { a: e, b: o, until: this.time + (t.ms ?? 1500) };
           this._emit('trait', { type: 'sticky', playerIndex: e.playerIndex, x, y });
         }
         break;
       case 'jiggle': // プリン：当てられると 大きく ゆれる
-        if (o && o.playerIndex !== e.playerIndex && o.body.speed > e.body.speed && power >= (t.minPower ?? 2.5) && !e.wobbly) {
+        if (o && this.isFoe(e.playerIndex, o.playerIndex) && o.body.speed > e.body.speed && power >= (t.minPower ?? 2.5) && !e.wobbly) {
           e.wobbly = true;
           this._emit('trait', { type: 'wobble', playerIndex: e.playerIndex, x: pos.x, y: pos.y });
         }
         break;
       case 'curry': // カレーライス：お皿が 平たくて、強く 当てられると 飛ばされやすい
-        if (o && o.playerIndex !== e.playerIndex && o.body.speed > e.body.speed && power >= (t.minPower ?? 5)) e.absorbNext = t.fly ?? 1.35;
+        if (o && this.isFoe(e.playerIndex, o.playerIndex) && o.body.speed > e.body.speed && power >= (t.minPower ?? 5)) e.absorbNext = t.fly ?? 1.35;
         break;
       case 'medal': // キンメダル：当てた相手を くるっと 回す
-        if (o && o.playerIndex !== e.playerIndex && e.body.speed >= o.body.speed && !o.body.isStatic) {
+        if (o && this.isFoe(e.playerIndex, o.playerIndex) && e.body.speed >= o.body.speed && !o.body.isStatic) {
           // 回す 向きは、相手が 自分の 進む 線の どちら側に いるかで きまる（ランダムでは ない）
           const mv = e.body.velocity;
           const side = mv.x * (o.body.position.y - pos.y) - mv.y * (o.body.position.x - pos.x) >= 0 ? 1 : -1;
@@ -2881,7 +2896,7 @@ export class Game {
         break;
       case 'hanamaru': // ハナマルン：1試合に1回、当てた相手に はなまる（次の番 動けない）
         // スタンプなので、ポンと やさしく当てたときだけ（強すぎると はなまるに ならない）
-        if (o && o.playerIndex !== e.playerIndex && this._isShooter(e) && !e.stampUsed && power > 1.5 && power <= (t.maxPower ?? 6) && o.alive) {
+        if (o && this.isFoe(e.playerIndex, o.playerIndex) && this._isShooter(e) && !e.stampUsed && power > 1.5 && power <= (t.maxPower ?? 6) && o.alive) {
           e.stampUsed = true;
           o.happy = true;
           this.players[o.playerIndex].skipNext = true;

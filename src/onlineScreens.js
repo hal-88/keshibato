@@ -504,6 +504,7 @@ export function setupOnline(ui) {
   // ---------- 🎲 ランダムマッチ ----------
   let searching = null; // さがしている 間の { cancel }
   function showRandomSearch() {
+    searching?.cancel(); // 前の 相手さがしが 残って いたら やめる（2つ 同時に 動かさない）
     const el = screen(
       `<h2 class="head">${T(`{0} ランダムマッチ`, ic('dice'))}</h2>
        ${testBadge()}
@@ -839,10 +840,15 @@ export function setupOnline(ui) {
     );
     if (w != null) whenFonts(() => drawEraserPreview(el.querySelector('.result-eraser'), players[w].eraser));
     bindResultActions(el, result, players, { headline: plain(headline) }); // 📤 結果をシェア・🎬 ふりかえる
-    el.querySelector('[data-act=again]')?.addEventListener('click', async () => {
-      await session.leave();
-      showRandomSearch();
-    });
+    // 1回だけ（すばやく 2回 押すと、相手さがしが 2つ 同時に 動いて しまうので）
+    el.querySelector('[data-act=again]')?.addEventListener(
+      'click',
+      async () => {
+        await session.leave();
+        showRandomSearch();
+      },
+      { once: true },
+    );
     bindRoomButtons(session, el);
   }
 
