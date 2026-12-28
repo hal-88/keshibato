@@ -7,6 +7,7 @@
 //   settling  … じしんなどで動いている（止まったら同じ人がそのまま弾く）
 //   shrinking … サドンデスで机がけずれて、落ちる消しゴムを待っている
 //   over      … 決着
+//   endBreak  … カーリングだけ：エンドの 点を 見せて いる（nextEnd() で 次の エンドへ）
 //
 // 消しゴムのかたまり（piece）
 //   this.erasers[i] … i 番目の人の「メイン」の消しゴム
@@ -25,6 +26,7 @@ import {
 } from './geometry.js';
 import { T } from '../i18n.js';
 import { Raid } from './raid.js';
+import { Curling } from './curling.js';
 
 const { Engine, Bodies, Body, Composite, Events, Query, Detector, Vertices, Bounds } = Matter;
 const BASE_DT = 1000 / 60;
@@ -65,9 +67,12 @@ export class Game {
    * @param {object} opts.desk    desks.js の1項目
    * @param {Array}  opts.players [{ name, type: 'human'|'cpu', eraser, color, card }]
    * @param {boolean} opts.raid  レイド（みんな 対 ボス）。players の いちばん 最後が ボス（raid.js）
+   * @param {boolean} opts.curling  カーリング（curling.js）。desk は config/curling.js の 机。とくせいは 使わない・カードは curling.js が 配る
    */
-  constructor({ desk, players, firstTurn = 0, raid = false }) {
+  constructor({ desk, players, firstTurn = 0, raid = false, curling = false }) {
     this.desk = { ...desk, shape: { ...desk.shape } }; // サドンデスで形が変わるのでコピー
+    // カーリング：とくせいは なし。カードは エンドごとに curling.js が 配る（わたされた カードは 使わない）。もとの 設定は 変えない
+    if (curling) players = players.map((p) => ({ ...p, eraser: { ...p.eraser, trait: null }, card: null }));
     this.players = players.map((p, i) => ({
       ...p,
       index: i,
@@ -80,6 +85,7 @@ export class Game {
       velocityIterations: 8,
     });
     this.raid = raid ? new Raid(this) : null;
+    this.curling = curling ? new Curling(this) : null;
     this._nextPid = 1; // 消しゴム1つずつの番号（オンラインで同じものを指すため）
     this.erasers = this.players.map((p, i) => {
       const pos = this._startPosition(i, this.players.length);
@@ -119,6 +125,7 @@ export class Game {
     this._movingMs = 0;
     Events.on(this.engine, 'collisionStart', (ev) => this._onCollision(ev));
     this.raid?.setup();
+    this.curling?.setup();
   }
 
   // ---- イベント ----
@@ -235,6 +242,7 @@ export class Game {
   /** はじめの席。1人目は画面の下（手前）で、そこから時計回り（2人なら 手前と むこう） */
   _startPosition(i, n) {
     if (this.raid) return this.raid.seat(i);
+    if (this.curling) return this.curling.seat(i);
     const { w, h } = deskSize(this.desk);
     const two = n === 2; // ななめの席・たての広がりは 2人のときだけ（3〜4人だと つまってしまう）
     const a = Math.PI / 2 + (i / n) * Math.PI * 2 + (two ? this.desk.seatTilt ?? 0 : 0) + (this.desk.seatTiltAll ?? 0);
@@ -1200,6 +1208,7 @@ export class Game {
 
   /** 分かれた消しゴムのうち、弾くほうをえらぶ（えらんだほうがメインになる） */
   selectPiece(playerIndex, piece) {
+    if (this.curling) return; // カーリング：机に 残って いる 消しゴムは もう 弾けない
     if (!piece || !piece.isExtra || piece.playerIndex !== playerIndex) return;
     const main = this.erasers[playerIndex];
     this.extras = this.extras.map((x) => (x === piece ? main : x));
@@ -1311,7 +1320,7 @@ export class Game {
     const p = this.players[i];
     const def = p.card.def;
     const e = this.erasers[i];
-    const prm = def.params || {};
+    const prm = { ...def.params, ...this.curling?.cardPrm(def.id) }; // カーリングの ときだけ 変える 数字（config/curling.js の cardParams）
     let target = -1;
 
     if (def.place === 'seat') {
@@ -3204,6 +3213,10 @@ export class Game {
       Composite.remove(this.engine.world, e.body);
       fell = true;
       const i = e.playerIndex;
+      if (this.curling) {
+        this.curling.onFall(e); // カーリング：落ちても 負けでは ない（その 消しゴムが 0点に なるだけ）
+        continue;
+      }
 
       if (e.isExtra) {
         // かけらが落ちた（まだメインが残っている）
@@ -3417,6 +3430,7 @@ export class Game {
 
   _checkOver() {
     if (this.raid) return this._checkRaidOver();
+    if (this.curling) return this.curling.checkOver();
     const alive = this.erasers.filter((e) => e.alive);
     if (alive.length > 1) return false;
     this.phase = 'over';
@@ -3445,6 +3459,11 @@ export class Game {
     return true;
   }
 
+  /** カーリング：エンドの 点を 見おわった。次の エンドへ（battle.js・sim から 呼ぶ） */
+  nextEnd() {
+    return this.curling?.nextEnd() ?? false;
+  }
+
   /** レイドの ボスの 番：予告した 技を 出す（battle.js・sim から 呼ぶ） */
   bossAct() {
     return this.raid?.act() ?? false;
@@ -3454,6 +3473,7 @@ export class Game {
   _finishShot() {
     this._zeroAll();
     this.turn.steer = null;
+    this.curling?.afterShot();
     if (this._checkOver()) return;
     const cur = this.erasers[this.turnIndex];
     if (cur.alive && this.turn.extraFlicks > 0) {
@@ -3553,6 +3573,7 @@ export class Game {
   }
 
   _advance() {
+    if (this.curling) return this.curling.advance();
     const n = this.erasers.length;
     let next = this.turnIndex;
     if (this.raid?.isBoss(next) && this.turn.flicked) this.raid.endBossTurn();
@@ -4027,6 +4048,7 @@ export class Game {
       players: this.players,
       result: this.result,
       raid: this.raid?.view() ?? null,
+      curling: this.curling?.view() ?? null,
       pendingShrink: this.pendingShrink,
       waxZones: this.waxZones,
       curveActive: this.canSteer(this.turnIndex),

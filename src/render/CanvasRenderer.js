@@ -8,6 +8,7 @@ import { drawIcon } from '../ui/icons.js';
 import { T, FONT } from '../i18n.js';
 import { getShake } from '../ui/motion.js';
 import { GAME } from '../config/game.js';
+import { CURLING, stonePoints } from '../config/curling.js';
 import { DeskArt, FloorArt } from './deskArt.js';
 import { EraserLayer, deskEnv, drawSpinMarks, getRelief } from './gl/eraserRelief.js';
 import { pace } from './gl/pace.js';
@@ -94,7 +95,8 @@ export class CanvasRenderer {
     const wh = ds.h + WORLD_MARGIN * 2;
     const portrait = rect.height > rect.width * 1.05;
     const swap = portrait && ds.w > ds.h; // 机を90度回す（たてとよこが入れかわる）
-    const rot = (swap ? Math.PI / 2 : 0) + (this.flip ? Math.PI : 0);
+    // カーリング：たて向きの 画面では、弾く 場所が 手前（下）・まとが 奥（上）に なる 向きに 回す
+    const rot = (swap ? Math.PI / 2 : 0) + (this.flip ? Math.PI : 0) + (swap && desk.curling ? Math.PI : 0);
     const vw = swap ? wh : ww;
     const vh = swap ? ww : wh;
     this.view = {
@@ -301,6 +303,7 @@ export class CanvasRenderer {
     }
 
     this._drawDesk(ctx, state.desk);
+    if (state.desk.curling) this._drawCurlingSheet(ctx, state.desk.curling);
     this._drawStageUnder(ctx, state.desk.features);
     for (const zone of state.waxZones) this._drawWax(ctx, zone, now);
     // ねて いる 置物（本・包丁）は ここで。立って いる ものは かげだけ 先に、本体は 消しゴムと 奥から 順に
@@ -322,7 +325,8 @@ export class CanvasRenderer {
     if (state.phase === 'aim' && cur && cur.alive) {
       const color = state.players[cur.playerIndex].color;
       const pulse = 0.5 + 0.5 * Math.sin(now / 220);
-      const mine = [cur, ...state.extras.filter((x) => x.playerIndex === cur.playerIndex)];
+      // カーリング：机に 残って いる 消しゴムは もう 弾けないので、光るのは 弾く 場所の 1こだけ
+      const mine = state.desk.curling ? [cur] : [cur, ...state.extras.filter((x) => x.playerIndex === cur.playerIndex)];
       ctx.save();
       ctx.globalAlpha = 0.25 + 0.25 * pulse;
       ctx.fillStyle = color;
@@ -390,7 +394,11 @@ export class CanvasRenderer {
       if (state.players[e.playerIndex]?.kira && alpha > 0.5) drawKira(ctx, e.def, e.x + jx, e.y + jy, e.angle, e.size * air, now);
       ctx.restore();
       // 分かれたかけらには、持ち主の色の輪
-      if (e.isExtra) this._drawPieceRing(ctx, e, state.players[e.playerIndex].color);
+      if (state.desk.curling) {
+        // カーリング：机に 残って いる 消しゴムは ぜんぶ、だれのか わかる 色の 輪（弾く 場所で 待って いる ものは 光る 輪が ある）
+        const waiting = state.phase === 'aim' && e.pid === state.erasers[state.turnIndex]?.pid;
+        if (!waiting) this._drawStoneRing(ctx, e, state.players[e.playerIndex].color);
+      } else if (e.isExtra) this._drawPieceRing(ctx, e, state.players[e.playerIndex].color);
       if (e.effects.hold) this._drawHoldRing(ctx, e, now);
     }
 
@@ -1792,6 +1800,101 @@ export class CanvasRenderer {
     ctx.restore();
   }
 
+  /** カーリング：だれの 消しゴムか（白い ふち＋持ち主の 色の 輪。まとの 色に まけない ように） */
+  _drawStoneRing(ctx, e, color) {
+    const r = eraserExtent(e.def) * e.size + 5;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, r, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.lineWidth = 7;
+    ctx.stroke();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /** カーリングの 机の しるし：まと（輪が 3つ・内がわほど 高い 点）・こえる 線・弾く 場所 */
+  _drawCurlingSheet(ctx, s) {
+    const { x, y, r } = s.house;
+    const INK = 'rgba(58,48,38,0.6)';
+    const fills = ['#ffd95a', '#ffffff', '#bfe3f7']; // 内がわから（持ち主の 色＝赤・青・緑・むらさき と かぶらない 色）
+    ctx.save();
+    for (let i = r.length - 1; i >= 0; i--) {
+      ctx.beginPath();
+      ctx.arc(x, y, r[i], 0, Math.PI * 2);
+      ctx.globalAlpha = 0.85;
+      ctx.fillStyle = fills[i] || '#fff';
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = i === r.length - 1 ? 3 : 2;
+      ctx.stroke();
+    }
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    ctx.arc(x, y, 4, 0, Math.PI * 2);
+    ctx.fill();
+    // 輪ごとの 点（輪の 手前がわに。机を 回して 見て いても 字は まっすぐ）
+    ctx.font = `900 20px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    r.forEach((rad, i) => {
+      const mid = ((i ? r[i - 1] : 0) + rad) / 2;
+      ctx.save();
+      ctx.translate(x - (i ? mid : 0), y + (i ? 0 : mid * 1.1));
+      ctx.rotate(-this.view.rot);
+      ctx.fillText(String(CURLING.points[i] ?? ''), 0, 0);
+      ctx.restore();
+    });
+    // こえる 線（ここより 手前で 止まると 外される）
+    const hy = this.deskHalf.y;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([12, 9]);
+    ctx.beginPath();
+    ctx.moveTo(s.hog, -hy + 8);
+    ctx.lineTo(s.hog, hy - 8);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // 弾く 場所
+    ctx.lineWidth = 2.5;
+    ctx.globalAlpha = 0.7;
+    ctx.beginPath();
+    ctx.arc(s.hack.x, s.hack.y, 34, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /** カーリング：まとに 入って いる 消しゴムの 右上に、今の 点の しるし（画面の 上に かく） */
+  _drawStonePoints(ctx, state) {
+    const z = this.zoomScale;
+    ctx.save();
+    ctx.font = `900 14px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const e of [...state.erasers, ...state.extras]) {
+      if (!e.alive) continue;
+      const pts = stonePoints(state.desk.curling, e.x, e.y);
+      if (!pts) continue;
+      const p = this.worldToScreen(e.x, e.y);
+      const k = eraserExtent(e.def) * e.size * z * 0.72;
+      const bx = p.x + k;
+      const by = p.y - k;
+      ctx.beginPath();
+      ctx.arc(bx, by, 11, 0, Math.PI * 2);
+      ctx.fillStyle = state.players[e.playerIndex].color;
+      ctx.fill();
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.fillText(String(pts), bx, by + 1);
+    }
+    ctx.restore();
+  }
+
   _drawPieceRing(ctx, e, color) {
     ctx.save();
     ctx.strokeStyle = color;
@@ -2325,9 +2428,11 @@ export class CanvasRenderer {
     ctx.font = `800 13px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    if (state.desk.curling) this._drawStonePoints(ctx, state);
     for (const e of state.erasers) {
       if (!e.alive || this._hidden(e)) continue;
       if (state.blackout && e.playerIndex !== state.turnIndex) continue;
+      if (state.desk.curling && e.playerIndex !== state.turnIndex) continue; // カーリング：名前の 札は 今 弾く 人の 1こだけ（ほかは 色の 輪で 見分ける）
       const player = state.players[e.playerIndex];
       const p = this.worldToScreen(e.x, e.y);
       const isTurn = state.phase === 'aim' && state.turnIndex === e.playerIndex;

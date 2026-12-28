@@ -23,6 +23,7 @@ import { countryLine } from './ui/flags.js';
 import { cardHTML } from './ui/cardView.js';
 import { GAME } from './config/game.js';
 import { RAID, BOSSES, findBoss, withBoss } from './config/raid.js';
+import { CURLING } from './config/curling.js';
 import { raidResultView, raidPrizeHTML } from './ui/raidResult.js';
 import { createBattle } from './battle.js';
 import { drawEraserPic, drawEraserPreview } from './render/eraserPic.js';
@@ -51,6 +52,7 @@ const MODES = [
   { id: 'local', icon: 'friends', name: T('1台でみんなで'), desc: T('2〜4人で<br>交代で 遊ぶ'), cls: 'om-join', enabled: true },
   { id: 'online', icon: 'globe', name: T('オンライン'), desc: T('友だちや<br>だれかと 対戦'), cls: 'om-random', enabled: true },
   { id: 'raid', icon: 'crown', name: T('レイドバトル'), desc: T('1〜4人で 力を合わせて 巨大ボスに いどむ'), cls: 'om-raid', enabled: true },
+  { id: 'curling', icon: 'curling', name: T('カーリング'), desc: T('2〜4人で まとの 中心を ねらって 弾く'), cls: 'om-curl', enabled: true },
 ];
 
 const app = document.getElementById('app');
@@ -65,6 +67,11 @@ const setup = {
     slots: GAME.playerNames.map((name, i) => ({ name, type: i < 2 ? 'human' : 'cpu', level: 'normal' })),
   },
   local: {
+    count: 2,
+    slots: GAME.playerNames.map((name, i) => ({ name, type: i < 2 ? 'human' : 'cpu', level: 'normal' })),
+  },
+  // カーリングの 参加者（1台でみんなで とは べつに おぼえる）
+  curling: {
     count: 2,
     slots: GAME.playerNames.map((name, i) => ({ name, type: i < 2 ? 'human' : 'cpu', level: 'normal' })),
   },
@@ -385,7 +392,7 @@ function showModeSelect() {
   el.querySelectorAll('.om-tile:not(.disabled)').forEach((b) => {
     b.onclick = () => {
       setup.mode = b.dataset.id;
-      if (setup.mode === 'local') showPlayerSetup();
+      if (setup.mode === 'local' || setup.mode === 'curling') showPlayerSetup();
       else if (setup.mode === 'raid') showRaidMenu();
       else if (setup.mode === 'online') online.showMenu();
       else if (setup.mode === 'tournament') pickTournamentEraser();
@@ -474,15 +481,17 @@ function showBossSelect() {
 // ---------- 2.5 だれが遊ぶ？（1台でみんなで・レイド） ----------
 function showPlayerSetup() {
   const isRaid = setup.mode === 'raid';
-  const L = isRaid ? setup.raid : setup.local;
+  const isCurling = setup.mode === 'curling';
+  const L = isRaid ? setup.raid : isCurling ? setup.curling : setup.local;
   const counts = [];
-  const [minP, maxP] = isRaid ? [RAID.minPlayers, RAID.maxPlayers] : [GAME.minPlayers, GAME.maxPlayers];
+  const [minP, maxP] = isRaid ? [RAID.minPlayers, RAID.maxPlayers] : isCurling ? [CURLING.minPlayers, CURLING.maxPlayers] : [GAME.minPlayers, GAME.maxPlayers];
   for (let n = minP; n <= maxP; n++) counts.push(n);
   // レイドは 1人でも 遊べる。だれも「人」が いないと 消しゴムを 選ぶ人が いなく なるので 1番目を 人に する
   if (isRaid && !L.slots.slice(0, L.count).some((s) => s.type === 'human')) L.slots[0].type = 'human';
   const el = screen(
     `<h2 class="head">${isRaid ? T(`だれが いどむ？`) : T(`だれが 遊ぶ？`)}</h2>
      ${isRaid ? `<p class="note">${T('みんなは 味方。力を 合わせて {0}を たおそう', findBoss(setup.raid.bossId).eraser.name)}</p>` : ''}
+     ${isCurling ? `<p class="note">${T('消しゴムカーリング：順番に 弾いて、まとの 中心に 近い ところで 止めよう')}</p>` : ''}
      <div class="count-row">
        <span>${T(`人数`)}</span>
        ${counts.map((n) => `<button class="count-btn ${n === L.count ? 'on' : ''}" data-n="${n}">${T(`{0}人`, n)}</button>`).join('')}
@@ -542,6 +551,7 @@ function showPlayerSetup() {
   });
   el.querySelector('[data-act=back]').onclick = isRaid ? showBossSelect : showModeSelect;
   el.querySelector('[data-act=next]').onclick = () => {
+    if (isCurling) return pickErasers(makePlayers()); // カーリングの 机は いつも 同じ
     if (!isRaid) return showDeskSelect(); // レイドの 机は いつも「巨人の机」
     if (!L.slots.slice(0, L.count).some((s) => s.type === 'human')) return showPlayerSetup();
     pickErasers(makePlayers());
@@ -622,7 +632,7 @@ function makePlayers() {
       { name: 'CPU', type: 'cpu', level: 'normal', color: GAME.playerColors[1] },
     ];
   }
-  const L = setup.mode === 'raid' ? setup.raid : setup.local;
+  const L = setup.mode === 'raid' ? setup.raid : setup.mode === 'curling' ? setup.curling : setup.local;
   return L.slots.slice(0, L.count).map((s, i) => {
     const name = s.name.trim().slice(0, GAME.nameMaxLength) || GAME.playerNames[i];
     return {
@@ -689,6 +699,7 @@ function pickErasers(players, k = 0) {
     for (const p of players) {
       if (p.type === 'cpu') p.eraser = cpuPickEraser();
     }
+    if (setup.mode === 'curling') return startBattle(players); // カーリングは カードなし
     showCardDeal(players);
     return;
   }
@@ -696,7 +707,7 @@ function pickErasers(players, k = 0) {
   const p = players[i];
   const last = k === humans.length - 1;
   showEraserSelect({
-    title: setup.mode === 'local' || setup.mode === 'raid' ? `<span style="color:${p.color}">${esc(p.name)}</span>${T(`の 消しゴムを 選ぼう`)}` : T('消しゴムを 選ぼう'),
+    title: setup.mode === 'local' || setup.mode === 'raid' || setup.mode === 'curling' ? `<span style="color:${p.color}">${esc(p.name)}</span>${T(`の 消しゴムを 選ぼう`)}` : T('消しゴムを 選ぼう'),
     selectedId: collection.owns(setup.eraserIds[i]) ? setup.eraserIds[i] : collection.ownedErasers()[0].id,
     goLabel: last ? T('これで戦う！') : T('次の人へ →'),
     onPick: (id) => {
@@ -704,7 +715,7 @@ function pickErasers(players, k = 0) {
       p.eraser = findEraser(id);
       pickErasers(players, k + 1);
     },
-    onBack: () => (k === 0 ? (setup.mode === 'raid' ? showPlayerSetup() : showDeskSelect()) : pickErasers(players, k - 1)),
+    onBack: () => (k === 0 ? (setup.mode === 'raid' || setup.mode === 'curling' ? showPlayerSetup() : showDeskSelect()) : pickErasers(players, k - 1)),
   });
 }
 
@@ -1030,6 +1041,17 @@ function startBattle(players) {
     });
     return;
   }
+  if (setup.mode === 'curling') {
+    battle = createBattle(el, {
+      desk: CURLING.desk,
+      players,
+      curling: true,
+      firstTurn: Math.floor(Math.random() * players.length), // 1エンド目に 最初に 弾く 人（ルーレットで 見せる）
+      onEnd: showCurlingResult,
+      onQuit: showTitle,
+    });
+    return;
+  }
   battle = createBattle(el, {
     desk: findDesk(setup.deskId),
     players,
@@ -1195,6 +1217,48 @@ function showResult(result, players) {
   on('change', () => pickErasers(makePlayers()));
   on('title', showTitle);
   on('bracket', () => (tour && champion(tour.br) != null ? showChampion() : showBracket()));
+}
+
+// ---------- カーリングの 結果（エンドごとの 点と 合計） ----------
+function showCurlingResult(result, players) {
+  const C = result.curling;
+  const w = result.winner;
+  const headline = w == null ? T('引き分け！') : T(`{0}の<br>勝ち！`, esc(players[w].name));
+  const sub = w == null ? T('点が 同じ！') : C.tiebreak ? T('同点！ 最後に まとの 中心に いちばん 近かった') : T('合計 {0}点で 勝った！', C.totals[w]);
+  // 引き分けの ときは、同じ 点の 人は みんな 1位
+  const rankOf = (r) => (w == null && C.totals[result.ranking[r]] === C.totals[result.ranking[0]] ? 1 : r + 1);
+  const el = screen(
+    `<div class="result ${w == null ? 'draw' : 'win named'}">
+       <div class="result-title" ${w != null ? `style="color:${players[w].color}"` : ''}>${headline}</div>
+       ${w != null ? '<canvas class="result-eraser"></canvas>' : ''}
+       <p class="result-sub">${sub}</p>
+       <ol class="ranking curl-ranking">
+         ${result.ranking
+           .map(
+             (pi, r) => `
+           <li style="--c:${players[pi].color}">
+             <span class="rank">${T(`{0}位`, rankOf(r))}</span>
+             <span class="rname">${esc(players[pi].name)}</span>
+             <span class="reraser">${C.ends.map((e) => e[pi]).join(' ＋ ')}</span>
+             <b class="rpts">${T('{0}点', C.totals[pi])}</b>
+           </li>`,
+           )
+           .join('')}
+       </ol>
+       ${resultActionsHTML(result)}
+       <div class="row">
+         <button class="btn big primary" data-act="again">${T(`もう一度`)}</button>
+         <button class="btn" data-act="change">${T(`消しゴムを変える`)}</button>
+         <button class="btn ghost" data-act="title">${T(`タイトルへ`)}</button>
+       </div>
+     </div>`,
+  );
+  bindResultActions(el, result, players, { headline: plain(headline), sub: plain(sub) });
+  if (w != null && players[w].type === 'human') confetti(el);
+  if (w != null) whenFonts(() => drawEraserPreview(el.querySelector('.result-eraser'), players[w].eraser));
+  el.querySelector('[data-act=again]').onclick = () => startBattle(lastPlayers);
+  el.querySelector('[data-act=change]').onclick = () => pickErasers(makePlayers());
+  el.querySelector('[data-act=title]').onclick = showTitle;
 }
 
 // ---------- レイドの 結果（みんなで 勝つか、みんなで 負けるか） ----------

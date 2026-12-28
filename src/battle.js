@@ -9,7 +9,8 @@ import { Game } from './logic/Game.js';
 import { CanvasRenderer } from './render/CanvasRenderer.js';
 import { pace } from './render/gl/pace.js';
 import { FlickInput } from './input/FlickInput.js';
-import { planCpuShot, planCpuCard, chooseCpuPiece, cpuSteer } from './ai/cpu.js';
+import { planCpuShot, planCpuCard, chooseCpuPiece, cpuSteer, planCurlingShot, planCurlingTurn, cpuSteerTo } from './ai/cpu.js';
+import { CURLING } from './config/curling.js';
 import { GAME } from './config/game.js';
 import { PHYSICS } from './config/physics.js';
 import { ONLINE } from './config/online.js';
@@ -47,9 +48,10 @@ const STREAM_EVENTS = new Set([
  *               cpuOwner … この端末が CPU の番も 計算して 送る（トーナメントの 人と CPU の試合）
  *               spectator … 観戦（myIndex は -1。見ているだけ）
  *               gid, members … レイドだけ（試合の 番号・はじめの 参加者の 一覧）
+ * @param curling カーリング（まとに 近い ところで 止める。desk は config/curling.js の 机）
  * @param raid   レイド（みんなで ボスを たおす）。players の いちばん 最後が ボス（config/raid.js の withBoss）
  */
-export function createBattle(root, { desk, players, onEnd, onQuit, label = '', hideCpuCards = false, online = null, firstTurn = 0, raid = false }) {
+export function createBattle(root, { desk, players, onEnd, onQuit, label = '', hideCpuCards = false, online = null, firstTurn = 0, raid = false, curling = false }) {
   root.innerHTML = `
     <div class="hud">
       <div class="turn-badge" data-el="turn"></div>
@@ -82,7 +84,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
   const canvas = root.querySelector('canvas.board');
   const stageEl = root.querySelector('.stage');
 
-  const game = new Game({ desk, players, firstTurn, raid });
+  const game = new Game({ desk, players, firstTurn, raid, curling });
   if (online?.state) game.importState(online.state);
   const renderer = new CanvasRenderer(canvas);
   // 名場面リプレイ：画面の様子と 演出を 記録しておく（落ちた場面を あとで 動画に できる）
@@ -106,11 +108,14 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
   let raf = 0;
   let cpuAim = null;
   let cpuSteerTarget = -1;
+  let cpuCurlAim = null; // カーリングの CPU が ねらった 場所（カーブの カードで 寄せる）
+  let curlDealPending = false; // カーリング：次の エンドの カードを 見せてから 番を はじめる
   let slow = null; // スロー演出 { start, idx }
   let hitStopUntil = 0; // ヒットストップ：強く ぶつかった しゅんかん、この 時間まで 物理を 止める
   let prevSnap = null; // 物理の 1コマ前の 位置（コマの 間を なめらかに かく ため）
   let overlayOpen = false;
   let overShown = false;
+  let hideWaiting = false; // カーリング：だれが 先か 決まるまで、弾く 場所の 消しゴムを かくす
   const flickedOnce = new Set(); // 一度でも弾いた人（はじめての人にだけ説明を出す）
   const timers = new Set();
   const later = (ms, fn) => {
@@ -181,8 +186,10 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     const p = game.players[game.turnIndex];
     $('turn').textContent = text || T(`{0}の番`, p.name);
     $('turn').style.background = p.color;
-    $('count').innerHTML = game.raid ? T('{0}周目', game.raid.lap) : T(`{0}ターン {1}`, label ? label + ' ' : '', game.turnCount); // label は アイコン入りの HTML
-    $('sd').classList.toggle('show', game.turnCount >= (game.raid ? game.raid.suddenDeath : GAME.suddenDeath).startTurn);
+    $('count').innerHTML = game.curling
+      ? `<span class="end-frac">${T('エンド {0}', `<b>${game.curling.end + 1}</b><i>/${CURLING.ends}</i>`)}</span>` // エンド 1/2
+      : game.raid ? T('{0}周目', game.raid.lap) : T(`{0}ターン {1}`, label ? label + ' ' : '', game.turnCount); // label は アイコン入りの HTML
+    $('sd').classList.toggle('show', !game.curling && game.turnCount >= (game.raid ? game.raid.suddenDeath : GAME.suddenDeath).startTurn);
     updateEbar();
     updateRaidBar();
   }
@@ -235,13 +242,32 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
   }
 
   // 上の 帯：みんなの 消しゴムと 能力（タップで くわしく）
+  const curlScore = []; // カーリング：前に 出した 点（変わったら 数字を はねさせる）
+  const curlBumpAt = [];
   function updateEbar() {
+    const cv = game.curling?.view(); // カーリング：のこりの 数（丸）と、今の 点（合計 ＋ この エンドで 今 まとに 入って いる 点）
+    $('ebar').classList.toggle('curl', !!cv);
+    $('ebar').classList.toggle('many', !!cv && game.players.length >= 4); // 4人：せまい 画面では 絵を はぶく
     $('ebar').innerHTML = game.players
       .map((p, i) => {
         if (game.raid?.isBoss(i)) return ''; // ボスは 体力の 帯に 出る
         const e = game.erasers[i];
         const def = e?.def || p.eraser;
         const t = def.trait;
+        if (cv) {
+          const score = cv.totals[i] + cv.now[i]; // 今 エンドが 終わったら 何点に なるか
+          if (curlScore[i] != null && curlScore[i] !== score) curlBumpAt[i] = performance.now();
+          curlScore[i] = score;
+          const since = performance.now() - (curlBumpAt[i] ?? -1e9); // かき直しても、はねる 動きは 続きから
+          const dots = Array.from({ length: cv.per }, (_, k) => `<i class="${k < cv.left[i] ? 'on' : ''}"></i>`).join('');
+          // この エンドの カード（もう 使ったら うすく）
+          const cd = p.card ? `<span class="cs-card ${p.card.used ? 'used' : ''}" style="--type:${CARD_TYPES[p.card.def.type].color}">${ic(p.card.def.icon)}</span>` : '';
+          return `<button class="ebar-chip curl ${i === game.turnIndex && !hideWaiting ? 'now' : ''}" data-i="${i}" style="--c:${p.color}">
+            <canvas class="ebar-pic" width="76" height="56"></canvas>
+            <span class="cs-who"><b>${esc(p.name)}</b><span class="cs-left"><span class="cs-dots">${dots}</span><em>${T('のこり {0}こ', cv.left[i])}</em>${cd}</span></span>
+            <strong class="cs-score ${since < 500 ? 'bump' : ''}" style="--d:-${Math.max(0, Math.round(since))}ms">${T('{0}点', `<b>${score}</b>`)}</strong>
+          </button>`;
+        }
         return `<button class="ebar-chip ${i === game.turnIndex ? 'now' : ''} ${e && !e.alive ? 'out' : ''}" data-i="${i}" style="--c:${p.color}">
             <canvas class="ebar-pic" width="76" height="56"></canvas>
             <b>${esc(p.name)}</b><span>${esc(def.name)}</span><small>${game.raid && e && !e.alive ? (game.raid.noRevive ? T('脱落') : T('お休み中')) : t ? `${ic('sparkle')}${esc(t.name)}` : T('とくせい なし')}</small>
@@ -274,7 +300,9 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     box.dataset.i = String(i);
     box.style.top = `${$('ebar').offsetTop + $('ebar').offsetHeight + 4}px`; // 帯の すぐ下
     box.style.setProperty('--c', game.players[i].color);
-    box.innerHTML = `<b>${esc(def.name)}</b>${t ? `　${ic('sparkle')}${esc(t.name)}<br>${esc(t.desc)}` : T('　とくせい なし')}`;
+    const pc = game.players[i].card; // カーリング：この エンドの カード
+    const cardLine = game.curling && pc ? `<br>${ic(pc.def.icon)}<b>${esc(pc.def.name)}</b>${pc.used ? T('（もう 使った）') : ''}　${esc(pc.def.desc)}` : '';
+    box.innerHTML = game.curling ? `<b>${esc(def.name)}</b>　${T('カーリングでは とくせいは お休み')}${cardLine}` : `<b>${esc(def.name)}</b>${t ? `　${ic('sparkle')}${esc(t.name)}<br>${esc(t.desc)}` : T('　とくせい なし')}`;
     box.classList.add('show');
     clearTimeout(box._t);
     box._t = setTimeout(() => box.classList.remove('show'), 5000);
@@ -312,7 +340,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
   }
   function closeOverlay() {
     overlayOpen = false;
-    $('overlay').classList.remove('show');
+    $('overlay').classList.remove('show', 'side');
     $('overlay').innerHTML = '';
   }
 
@@ -353,7 +381,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
       setHint(T('混乱中！ 5回に1回くらい、反対に 弱く 飛んじゃうよ'), '', 'berry');
     } else if (game.spinStopped(game.turnIndex)) {
       setHint(T('回転が 止まっている！ 横から 引いて 弾くと 回し直せるよ'), '', 'spinner');
-    } else if (game.extrasOf(game.turnIndex).length) {
+    } else if (!game.curling && game.extrasOf(game.turnIndex).length) {
       setHint(T('2つに分かれているよ。弾くほうを 触ってね'));
     } else {
       setHint(flickedOnce.has(game.turnIndex) ? '' : T('ひっぱれ！'), 'pull'); // 試合の 最初の 自分の番だけ、この1語（説明は 初回ガイドで）
@@ -529,6 +557,18 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
   function runCpu(idx, p, allowCard) {
     const cfg = GAME.cpu[p.level || 'normal'];
     laterTurn(cfg.thinkMs, () => {
+      if (game.curling) {
+        // カーリング：どう 弾くかを 先に 決めて、その 手に 合う ときだけ カードを 使う（1エンドに 1回だけ なので）
+        if (game.phase !== 'aim' || game.turnIndex !== idx) return;
+        const plan = allowCard ? planCurlingTurn(game, idx, p.level) : { card: false, shot: planCurlingShot(game, idx, p.level) };
+        if (!plan.card) return cpuShoot(idx, cfg, plan.shot);
+        announceCard(idx, () => {
+          game.useCard(idx, {});
+          if (game.phase !== 'aim' || game.turnIndex !== idx) return;
+          laterTurn(500, () => cpuShoot(idx, cfg, plan.shot));
+        });
+        return;
+      }
       if (allowCard) {
         const params = planCpuCard(game, idx, cfg);
         if (params) {
@@ -547,11 +587,12 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     });
   }
 
-  function cpuShoot(idx, cfg) {
+  function cpuShoot(idx, cfg, given = null) {
     if (game.phase !== 'aim' || game.turnIndex !== idx) return;
-    chooseCpuPiece(game, idx); // パカッターが分かれていたら、弾くほうをえらぶ
-    const plan = planCpuShot(game, idx, cfg);
+    if (!game.curling) chooseCpuPiece(game, idx); // パカッターが分かれていたら、弾くほうをえらぶ
+    const plan = given || (game.curling ? planCurlingShot(game, idx, game.players[idx].level) : planCpuShot(game, idx, cfg));
     cpuSteerTarget = plan.target ?? -1;
+    cpuCurlAim = game.curling ? plan : null;
     const start = performance.now();
     const token = turnToken;
     cpuAim = { playerIndex: idx, dirX: plan.dirX, dirY: plan.dirY, strength: 0, spin: plan.spin || 0 };
@@ -717,6 +758,109 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     const p = game.players[playerIndex];
     toast(T(`{0}は お休み…`, p.name), p.color, 'skip');
   });
+
+  // ---- カーリング ----
+  // 弾いた 消しゴムが 止まった：入った 点を その 場に 出す（エンドの 最後の 1こは、すぐ あとの 点の 発表に まかせる）
+  on('curlShot', ({ playerIndex, alive, points, x, y }) => {
+    updateEbar();
+    if (!alive || game.curling.thrown >= game.curling.total) return;
+    const p = game.players[playerIndex];
+    if (points > 0) {
+      sfx.card();
+      renderer.addEffect({ type: 'text', x, y: y - 30, text: T('{0}点！', points), color: p.color, stroke: true, size: 30, dur: 1300 });
+    } else {
+      renderer.addEffect({ type: 'text', x, y: y - 30, text: T('まとの 外…'), color: '#fff', stroke: true, size: 22, dur: 1200 });
+    }
+  });
+  // 線を こえずに 止まった 消しゴムを 外した
+  on('curlOut', ({ x, y }) => {
+    sfx.puff();
+    renderer.addEffect({ type: 'ring', x, y, color: '#fff', dur: 500, r: 16, grow: 40 });
+    renderer.addEffect({ type: 'text', x, y, text: T('とどかず…'), color: '#fff', stroke: true, size: 22, dur: 1200 });
+  });
+  on('curlFall', ({ playerIndex, shooter }) => {
+    const p = game.players[playerIndex];
+    const sp = game.players[shooter];
+    sfx.fall();
+    const text = shooter === playerIndex || !sp ? T('{0}の 消しゴムが 落ちた', p.name) : T('{0}が {1}の 消しゴムを 落とした', sp.name, p.name);
+    toast(text, p.color);
+    replay.knockout(performance.now(), { text, fallen: playerIndex, shooter, color: p.color });
+    updateEbar();
+  });
+  on('endOver', (info) => showEndOver(info));
+
+  // エンドの おわり：まとの 中の 消しゴムに 点を 出してから、みんなの 点の 表（最後の エンドは そのまま 結果へ）
+  function showEndOver({ end, points, totals, stones, last }) {
+    updateEbar();
+    setHint('');
+    stones.forEach((st, k) =>
+      later(300 + k * 200, () => {
+        sfx.tap();
+        renderer.addEffect({ type: 'text', x: st.x, y: st.y - 28, text: `+${st.points}`, color: game.players[st.playerIndex].color, stroke: true, size: 30, dur: 1600 });
+      }),
+    );
+    if (last) return;
+    $('turn').textContent = T('第{0}エンド おわり', end + 1);
+    $('turn').style.background = '#444';
+    later(300 + stones.length * 200 + 900, () => {
+      $('overlay').classList.add('side'); // まとが 見える ように、表は 弾く 場所の がわ（あいて いる ほう）に 出す
+      const ov = openOverlay(`
+        <div class="announce curl-end">
+          <div class="announce-title">${T('第{0}エンド おわり', end + 1)}</div>
+          <table class="curl-table">
+            ${game.players
+              .map(
+                (p, i) => `<tr style="--c:${p.color}"><th>${esc(p.name)}</th><td class="ce-now">＋${points[i]}</td><td class="ce-total">${T('合計 {0}点', totals[i])}</td></tr>`,
+              )
+              .join('')}
+          </table>
+          <p class="raid-intro-note">${T('次は 弾く 順番が 逆に なるよ')}</p>
+          <button class="btn big primary" data-act="ok">${T('第{0}エンドへ', end + 2)}</button>
+        </div>`);
+      sfx.card();
+      ov.querySelector('[data-act=ok]').onclick = () => {
+        sfx.tap();
+        closeOverlay();
+        curlDealPending = true; // 次の エンドの カードを 見せてから（下の 'turn'）
+        game.nextEnd();
+      };
+    });
+  }
+
+  // エンドの はじめ：この エンドの カードを 見せる（1人 1枚・この エンドの 間に 1回だけ 使える）
+  function showCurlDeal(done) {
+    const cards = game.players.map((p) => p.card?.def || null);
+    if (!cards.some(Boolean)) return done();
+    // ひとが はじめて 手に 入れた カードは NEW＋図鑑へ（CPU の カードは 対象外）
+    const human = game.players.map((p) => p.type === 'human');
+    const fresh = cards.map((c, i) => !!c && human[i] && !collection.hasSeenCard(c.id));
+    collection.markCardsSeen(cards.filter((c, i) => c && human[i]).map((c) => c.id));
+    const ov = openOverlay(`
+      <div class="announce curl-deal">
+        <div class="announce-title">${T('第{0}エンドの カード', game.curling.end + 1)}</div>
+        <div class="deal n${cards.length}">${game.players
+          .map(
+            (p, i) => `<div class="deal-slot" style="--delay:${i * 0.12}s">
+              <div class="deal-name" style="background:${p.color}">${esc(p.name)}</div>
+              ${cards[i] ? flipCardHTML(cards[i], '', { isNew: fresh[i] }) : ''}
+            </div>`,
+          )
+          .join('')}</div>
+        <div class="announce-note">${T('この エンドの 間に 1回だけ 使えるよ')}</div>
+        <button class="btn big primary" data-act="ok">${T('はじめる')}</button>
+      </div>`);
+    ov.querySelectorAll('.flip').forEach((f, k) =>
+      later(450 + k * 300, () => {
+        f.classList.add('open');
+        sfx.flip();
+      }),
+    );
+    ov.querySelector('[data-act=ok]').onclick = () => {
+      sfx.tap();
+      closeOverlay();
+      done();
+    };
+  }
 
   on('fall', ({ playerIndex, gone }) => {
     const p = game.players[playerIndex];
@@ -1003,6 +1147,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
   });
 
   on('card', ({ playerIndex, card, params, target }) => {
+    if (game.curling) updateEbar(); // 上の 帯の カードの しるしを「使った」に
     const me = posOf(playerIndex);
     const color = CARD_TYPES[card.type].color;
     sfx.card();
@@ -1199,6 +1344,11 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     if (online) commitState();
     if (raidOnline) beginDrive();
     updateHud();
+    if (curlDealPending) {
+      curlDealPending = false;
+      showCurlDeal(() => onTurnStart());
+      return;
+    }
     onTurnStart();
   });
   game.on('over', (result) => {
@@ -1219,7 +1369,8 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
       else if (game.players[w].type === 'human') sfx.win();
       else sfx.lose();
     });
-    laterTurn(GAME.resultDelayMs, () => {
+    // カーリング：最後の エンドの 点が 出おわるのを 待つ
+    laterTurn(result.curling ? GAME.resultDelayMs + 2200 : GAME.resultDelayMs, () => {
       result.replay = replay.finish(); // 試合の ふりかえり（結果画面から 見られる）
       result.turns = game.turnCount;
       result.deskName = desk.name;
@@ -1505,6 +1656,7 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     closeOverlay();
     cpuAim = null;
     cpuSteerTarget = -1;
+    cpuCurlAim = null;
     slow = null;
     prevSnap = null;
     raidSeen = null;
@@ -1730,6 +1882,8 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     // CPU のカーブ：ねらった相手のほうへ曲げる
     const cur = game.players[game.turnIndex];
     if ((cur.type === 'cpu' || (raidOnline && isMyTurn() && drive.auto)) && game.canSteer(game.turnIndex) && cpuSteerTarget >= 0) cpuSteer(game, game.turnIndex, cpuSteerTarget);
+    // カーリングの CPU の カーブ：ねらった 場所へ 寄せる（まとに 置く 手なら、行きすぎる 前に ブレーキ）
+    if (cur.type === 'cpu' && cpuCurlAim && game.canSteer(game.turnIndex)) cpuSteerTo(game, game.turnIndex, cpuCurlAim.tx, cpuCurlAim.ty, !cpuCurlAim.takeout);
 
     if (isMyTurn()) {
       // 自分で計算する（オンラインでは、自分の番のときだけ）
@@ -1757,6 +1911,11 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     $('hint').classList.toggle('dragging', !!input.drag); // 引っぱっている間は「ひっぱれ！」を かくす
     stageEl.classList.toggle('aiming', !!input.drag); // 引っぱっている間は 下の ボタンを かくす（強さバーと 重ならないように）
     const st = online && !isMyTurn() && (remoteView || frameBuf.length || pendingState) ? advanceRemote() : blendState(game.getState(), isMyTurn() ? acc / STEP : 1);
+    if (hideWaiting) {
+      // 見た目だけ（ゲームの 中身は 変えない）：弾く 場所で 待って いる 消しゴムを「いない」ことに する
+      const cur = st.erasers[st.turnIndex];
+      if (cur) Object.assign(cur, { alive: false, fallProgress: 1 });
+    }
     st.viewer = viewerIndex; // とうめい（カード）：自分のは うすく見える
     st.online = !!online;
     // せきがえ中は、もう決めた場所を いつも見せる（さわっていないときも）
@@ -1897,6 +2056,27 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     };
   }
 
+  // ---- カーリングの はじめ：ルールを 3つ 読んでから ----
+  function showCurlingIntro(done) {
+    const steps = [
+      ['curling', T('まとの 中心に 近いほど 高い 点（{0}点・{1}点・{2}点）', ...CURLING.points)],
+      ['warn', T('机から 落ちたら 0点。相手のを はじき出しても いい')],
+      ['trophy', T('1人 {0}こずつ 弾いて、{1}エンドの 合計で 勝負', game.curling.per, CURLING.ends)],
+    ];
+    const ov = openOverlay(`
+      <div class="announce raid-intro curl-intro">
+        <div class="announce-title">${T('消しゴムカーリング')}</div>
+        <ol class="raid-steps">${steps.map(([i, t]) => `<li>${ic(i)}<span>${t}</span></li>`).join('')}</ol>
+        <p class="raid-intro-note">${T('とくせいは お休み。カードは 1エンドに 1回だけ！')}</p>
+        <button class="btn big primary" data-act="ok">${T('はじめる')}</button>
+      </div>`);
+    ov.querySelector('[data-act=ok]').onclick = () => {
+      sfx.tap();
+      closeOverlay();
+      done();
+    };
+  }
+
   // ---- レイドの はじめ：1回目は ルールを 3つだけ 読む。2回目からは 名前だけ ----
   const RAID_KEY = 'keshigomu-guide-raid';
   function showRaidIntro(done) {
@@ -1947,6 +2127,9 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
     };
   }
 
+  // カーリング：はじめの 説明・だれが 先かの ルーレットが 終わるまで、弾く 場所の 消しゴムは 見せない（だれが 先か わかって しまう）
+  const curlFresh = !!game.curling && game.turnCount === 1 && game.time === 0;
+  hideWaiting = curlFresh && game.players.length > 1;
   updateHud();
   const begin = () => {
     if (game.raid) {
@@ -1954,15 +2137,28 @@ export function createBattle(root, { desk, players, onEnd, onQuit, label = '', h
       showRaidIntro(() => onTurnStart());
       return;
     }
-    if (game.turnCount === 1 && game.time === 0 && game.players.length > 1) {
-      // ルーレットが止まるまで、左上の「○○のばん」で答えがわからないようにする
+    const start = () => {
+      // （説明を 読んで いる 間も ゲームの 時計は 進むので、カーリングは「はじめてか」を 先に おぼえた curlFresh で 見る）
+      if (((game.turnCount === 1 && game.time === 0) || curlFresh) && game.players.length > 1) {
+        // ルーレットが止まるまで、左上の「○○のばん」で答えがわからないようにする
+        $('turn').textContent = T('だれが 先？');
+        $('turn').style.background = '#888';
+        showRoulette(() => {
+          hideWaiting = false;
+          updateHud();
+          if (curlFresh) showCurlDeal(() => onTurnStart()); // カーリング：1エンド目の カードを 見せてから
+          else onTurnStart();
+        });
+      } else {
+        hideWaiting = false;
+        onTurnStart();
+      }
+    };
+    if (curlFresh) {
       $('turn').textContent = T('だれが 先？');
       $('turn').style.background = '#888';
-      showRoulette(() => {
-        updateHud();
-        onTurnStart();
-      });
-    } else onTurnStart();
+      showCurlingIntro(start);
+    } else start();
   };
   if (game.phase === 'over') showOver(game.result);
   else if (game.turnCount === 1 && game.time === 0 && needGuide()) {

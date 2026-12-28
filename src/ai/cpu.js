@@ -7,6 +7,7 @@
 // カード：ターンの最初に「使うと得しそうなら」使う
 
 import { PHYSICS } from '../config/physics.js';
+import { CURLING, stonePoints } from '../config/curling.js';
 import { nearestEdgeDir, eraserExtent, pointSegDist } from '../logic/geometry.js';
 
 const rand = (a) => (Math.random() * 2 - 1) * a;
@@ -510,4 +511,117 @@ export function planCpuCard(game, me, cfg) {
     default:
       return chance() ? {} : null;
   }
+}
+
+/**
+ * カーリングの CPU：どこへ どの 強さで 弾くか。
+ * 1. 相手の 消しゴムが 高い 点の ところに いて、道が あいて いれば、はじき出す（強さごとの 確率 takeout）
+ * 2. そうで なければ、まとの 中で「道が あいて いて・だれも いない」いちばん 点の 高い 場所へ 止める
+ * 3. 少しだけ、向きと 強さを ずらす（config/curling.js の cpu）
+ */
+export function planCurlingShot(game, me, level = 'normal', { jump = false } = {}) {
+  const C = CURLING.cpu[level] || CURLING.cpu.normal;
+  const sheet = game.desk.curling;
+  const my = game.erasers[me].body.position;
+  const phys = game.getEraserPhysics(me);
+  const decel = PHYSICS.kineticDecel * game.desk.frictionScale * (phys.brake ?? 1);
+  const speedFor = (d) => search((v) => slide(v, phys.frictionAir, decel, Infinity).dist >= d);
+  const stones = game.curling.stones().map((e) => ({
+    x: e.body.position.x, y: e.body.position.y, pi: e.playerIndex, r: game.pieceExtent(e), pts: game.curling.pointsOf(e),
+  }));
+  const R = phys.extent;
+  // (tx, ty) まで、とちゅうで だれにも 当たらずに 行けるか（skip は 数えない。ジャンプの カードを 使う ときは 手前の 消しゴムを 飛びこえる）
+  const over = jump ? CURLING.cpu.jumpOver ?? 30 : -Infinity;
+  const open = (tx, ty, skip = null) => stones.every((o) => o === skip || o.x < over || pointSegDist(o.x, o.y, my.x, my.y, tx, ty) > (o.r + R) * 0.8);
+  const { x: cx, y: cy } = sheet.house;
+
+  let tx = cx;
+  let ty = cy;
+  let dist;
+  let takeout = false;
+  let value = 0; // ねらった 場所の 点（カードを 使うか 決める ときに くらべる）
+  // 1. 相手を はじき出す
+  const foe = stones
+    .filter((o) => o.pi !== me && o.pts >= 2 && open(o.x, o.y, o))
+    .sort((a, b) => b.pts - a.pts || Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy))[0];
+  if (foe && Math.random() < C.takeout) {
+    tx = foe.x;
+    ty = foe.y;
+    takeout = true;
+    value = foe.pts;
+    dist = Math.hypot(tx - my.x, ty - my.y) + 230; // 当たった あとも 相手を 外へ 出す いきおいを 残す
+  } else {
+    // 2. 止める 場所：まん中から 外へ、順に さがす
+    const spots = [[0, 0]];
+    for (const rad of [30, 62, 96, 128]) for (let k = 0; k < 8; k++) spots.push([Math.cos((k * Math.PI) / 4) * rad, Math.sin((k * Math.PI) / 4) * rad]);
+    let best = null;
+    for (const [dx, dy] of spots) {
+      const x = cx + dx;
+      const y = cy + dy;
+      const free = stones.every((o) => Math.hypot(o.x - x, o.y - y) > (o.r + R) * 0.9);
+      if (!free || !open(x, y)) continue;
+      // 点が 高い 場所を。同じ 点なら、輪の まん中に 近い ほう（少し ずれても 点が 下がりにくい）
+      const score = stonePoints(sheet, x, y) * 100 - Math.hypot(dx, dy) * 0.3;
+      if (!best || score > best.score) best = { x, y, score };
+    }
+    if (best) {
+      tx = best.x;
+      ty = best.y;
+      value = stonePoints(sheet, tx, ty);
+    }
+    dist = Math.hypot(tx - my.x, ty - my.y);
+  }
+  const ang = Math.atan2(ty - my.y, tx - my.x) + (rand(C.angleDeg) * Math.PI) / 180;
+  const strength = Math.max(0.2, Math.min(1, phys.strengthOf(speedFor(dist)) * (1 + rand(C.power))));
+  return { dirX: Math.cos(ang), dirY: Math.sin(ang), strength, spin: 0, tx, ty, takeout, value };
+}
+
+/**
+ * カーリングの CPU の 1回の 番：カードを 使うか と、どう 弾くか。
+ * カードは 1エンドに 1回だけ なので、きく 場面まで とって おく（その エンドの 最後の 1こでは かならず 使う）
+ *   貫き・クッション … 相手を はじき出す 手の とき
+ *   ジャンプ … 手前の 消しゴムを 飛びこえると、もっと 点の 高い 場所へ とどく とき（はじき出す 手では 使わない。相手まで 飛びこえて しまう）
+ *   ほか（カーブ・ビッグ・ちびっこ・滑り止め・筆箱）… いつ 使っても 同じ なので、のこりの 中から 同じ 確率で
+ * @returns {{ card: boolean, shot: object }} shot は planCurlingShot の 答え
+ */
+export function planCurlingTurn(game, me, level = 'normal') {
+  const shot = planCurlingShot(game, me, level);
+  if (!game.canUseCard(me)) return { card: false, shot };
+  const id = game.players[me].card.def.id;
+  const left = game.curling.left(me); // この 1こも 入れた のこり
+  const last = left <= 1;
+  if (id === 'jump') {
+    const over = planCurlingShot(game, me, level, { jump: true });
+    if (!over.takeout && over.value > (shot.takeout ? 0 : shot.value)) return { card: true, shot: over };
+    return { card: last && !shot.takeout, shot };
+  }
+  if (id === 'pierce' || id === 'cushion') return { card: shot.takeout || last, shot };
+  return { card: last || Math.random() < 1 / left, shot };
+}
+
+/**
+ * カーリングの CPU の カーブ：ねらった 場所 (tx, ty) へ 寄せる。
+ * stop（そこで 止めたい＝まとに 置く 手）の ときは、行きすぎそうなら ブレーキを かける。毎コマ 呼ぶ
+ */
+export function cpuSteerTo(game, me, tx, ty, stop = true) {
+  if (!game.canSteer(me)) return;
+  const b = game.erasers[me].body;
+  const sp = Math.hypot(b.velocity.x, b.velocity.y);
+  if (sp < 0.3) return game.steer(me, 0, 0);
+  const ux = b.velocity.x / sp;
+  const uy = b.velocity.y / sp;
+  const dx = tx - b.position.x;
+  const dy = ty - b.position.y;
+  const D = Math.hypot(dx, dy) || 1;
+  const ahead = dx * ux + dy * uy; // ねらった 場所まで、あと どれだけ 前か
+  if (ahead <= 0) return stop ? game.steer(me, -ux, -uy) : game.steer(me, 0, 0); // 通りすぎた
+  const cross = (ux * dy - uy * dx) / D; // 進む 向きと ねらいの ずれ
+  if (Math.abs(cross) > 0.04) {
+    const s = Math.sign(cross);
+    return game.steer(me, -uy * s, ux * s);
+  }
+  if (!stop) return game.steer(me, 0, 0);
+  const phys = game.getEraserPhysics(me);
+  const room = slide(sp, phys.frictionAir, PHYSICS.kineticDecel * game.desk.frictionScale * (phys.brake ?? 1), Infinity).dist; // この まま すべる きょり
+  return room > ahead + 6 ? game.steer(me, -ux, -uy) : game.steer(me, 0, 0);
 }
