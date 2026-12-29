@@ -6,17 +6,18 @@
 // 4. 少しだけ、向きと強さをずらす
 // カード：ターンの最初に「使うと得しそうなら」使う
 
-import { PHYSICS } from '../config/physics.js';
+import { PHYSICS, rollEase, rollBrake } from '../config/physics.js';
 import { CURLING, stonePoints } from '../config/curling.js';
 import { nearestEdgeDir, eraserExtent, pointSegDist } from '../logic/geometry.js';
 
 const rand = (a) => (Math.random() * 2 - 1) * a;
 
 // 速さ v で弾いたとき、maxDist 進むまで（または止まるまで）をコマ送りで計算する
-function slide(v, fa, decel, maxDist) {
+// roll＝玉（おそく なると ブレーキが ゆるむ。physics.js の rollEase）
+function slide(v, fa, decel, maxDist, roll = false) {
   let dist = 0;
   while (v > 0 && dist < maxDist) {
-    v = Math.max(0, v - decel) * (1 - fa);
+    v = roll ? Math.max(0, v - rollBrake(decel, v)) * (1 - fa * rollEase(v)) : Math.max(0, v - decel) * (1 - fa);
     dist += v;
   }
   return { dist, speed: v };
@@ -77,20 +78,20 @@ function shotFor(game, me, best, margin) {
   const myDecel = decel * (myPhys.brake ?? 1);
   // 相手を (edge + margin) すべらせるのに必要な、相手の初速
   const need = best.edge + margin;
-  const vTarget = search((v) => slide(v, tPhys.frictionAir, decel * (tPhys.brake ?? 1), Infinity).dist >= need);
+  const vTarget = search((v) => slide(v, tPhys.frictionAir, decel * (tPhys.brake ?? 1), Infinity, tPhys.roll).dist >= need);
   // ぶつかったときの勢いの受け渡し（重さとはね返りから計算）
   const rest = Math.min(myPhys.rest ?? PHYSICS.restitution, tPhys.rest ?? PHYSICS.restitution); // はね返りは やわらかい ほうで きまる
   const vHit = (vTarget * (myPhys.mass + tPhys.mass)) / (myPhys.mass * (1 + rest));
   // ぶつかるまでに進む距離ぶん、減速を見こんで足す
   const gap = (myPhys.extent + eraserExtent(best.t.def) * best.t.size) * 0.6;
   const travel = Math.max(0, best.D - gap);
-  const v0 = search((v) => slide(v, myPhys.frictionAir, myDecel, travel).speed >= vHit);
+  const v0 = search((v) => slide(v, myPhys.frictionAir, myDecel, travel, myPhys.roll).speed >= vHit);
   const strength = myPhys.strengthOf(v0);
 
   // 自分が 落ちないか（まっすぐ 当たった として 計算）
   const fallAt = (s) => {
     const v = myPhys.speedOf(Math.min(1, s));
-    const at = slide(v, myPhys.frictionAir, myDecel, travel);
+    const at = slide(v, myPhys.frictionAir, myDecel, travel, myPhys.roll);
     const m1 = myPhys.mass;
     const m2 = tPhys.mass;
     // ぶつかった あとの 自分の 速さ（重い 相手なら はね返る＝0）
@@ -98,12 +99,12 @@ function shotFor(game, me, best, margin) {
     const hx = my.x + best.ux * travel;
     const hy = my.y + best.uy * travel;
     const room = game.distanceToEdge(hx, hy, best.ux, best.uy);
-    const coast = slide(after, myPhys.frictionAir, myDecel, Infinity).dist; // ぶつかった あとに すべる きょり（上の rest＝はね返り とは 別）
+    const coast = slide(after, myPhys.frictionAir, myDecel, Infinity, myPhys.roll).dist; // ぶつかった あとに すべる きょり（上の rest＝はね返り とは 別）
     const hitFall = coast - room;
     // 止まった 場所から 一番 近い ふちまで（近いと 次の 番に 押し出されやすい）
     const endClear = game.edgeClearance(hx + best.ux * Math.min(coast, room), hy + best.uy * Math.min(coast, room));
     // はずれた とき（相手に 当たらず そのまま すべる）
-    const missFall = slide(v, myPhys.frictionAir, myDecel, Infinity).dist - game.distanceToEdge(my.x, my.y, best.ux, best.uy);
+    const missFall = slide(v, myPhys.frictionAir, myDecel, Infinity, myPhys.roll).dist - game.distanceToEdge(my.x, my.y, best.ux, best.uy);
     return { hitFall, missFall, endClear };
   };
   return { strength, fallAt };
@@ -160,7 +161,7 @@ function raidDodge(game, me, cfg) {
     const ux = Math.cos(a);
     const uy = Math.sin(a);
     for (const st of [0.3, 0.4, 0.5, 0.65, 0.8, 1]) {
-      const d = slide(ph.speedOf(st), ph.frictionAir, decel, Infinity).dist;
+      const d = slide(ph.speedOf(st), ph.frictionAir, decel, Infinity, ph.roll).dist;
       const x = my.x + ux * d;
       const y = my.y + uy * d;
       if (game.distanceToEdge(my.x, my.y, ux, uy) < d + 50 || raid.inDanger(x, y, ph.extent + 12)) continue;
@@ -525,7 +526,7 @@ export function planCurlingShot(game, me, level = 'normal', { jump = false } = {
   const my = game.erasers[me].body.position;
   const phys = game.getEraserPhysics(me);
   const decel = PHYSICS.kineticDecel * game.desk.frictionScale * (phys.brake ?? 1);
-  const speedFor = (d) => search((v) => slide(v, phys.frictionAir, decel, Infinity).dist >= d);
+  const speedFor = (d) => search((v) => slide(v, phys.frictionAir, decel, Infinity, phys.roll).dist >= d);
   const stones = game.curling.stones().map((e) => ({
     x: e.body.position.x, y: e.body.position.y, pi: e.playerIndex, r: game.pieceExtent(e), pts: game.curling.pointsOf(e),
   }));
@@ -622,6 +623,6 @@ export function cpuSteerTo(game, me, tx, ty, stop = true) {
   }
   if (!stop) return game.steer(me, 0, 0);
   const phys = game.getEraserPhysics(me);
-  const room = slide(sp, phys.frictionAir, PHYSICS.kineticDecel * game.desk.frictionScale * (phys.brake ?? 1), Infinity).dist; // この まま すべる きょり
+  const room = slide(sp, phys.frictionAir, PHYSICS.kineticDecel * game.desk.frictionScale * (phys.brake ?? 1), Infinity, phys.roll).dist; // この まま すべる きょり
   return room > ahead + 6 ? game.steer(me, -ux, -uy) : game.steer(me, 0, 0);
 }

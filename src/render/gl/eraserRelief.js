@@ -2,6 +2,7 @@
 import { eraserExtent } from '../../logic/geometry.js';
 import { drawEraser } from '../drawEraser.js';
 import { drawWhirl, whirlAngle } from '../specialArt.js';
+import { isRoller } from '../roll.js';
 import { materialOf, stateOf } from './materials.js';
 import { getRelief, stamp, DAY } from './relief.js';
 import { thingModel } from './thingModels.js';
@@ -27,17 +28,21 @@ const uid = (o) => {
 export function eraserModel(rl, def, tv, now, dots = 0) {
   const st = stateOf(tv);
   const big = dots > 4.6;
-  return rl.model(`e${uid(def.look)}|${st}${big ? '|big' : ''}`, st, () => {
+  // 転がる 玉（roll.js）：1こずつ 向きが ちがうので、もとも 1こずつ 持つ。向きが 変わった コマだけ 絵を かき直す（形は そのまま）
+  const roll = (tv && tv.roll) || null;
+  const m = rl.model(`e${uid(def.look)}|${st}${big ? '|big' : ''}${roll ? `|r${roll.id}` : ''}`, st, () => {
     const mat = materialOf(def, tv);
+    if (isRoller(def) && def.shape.type === 'circle') mat.ball = def.shape.radius; // 玉は 本当の 球として 描く（shaders.js の「玉」）
     const still = tv && { ...tv, squish: 0, ...(mat.spin ? { spinning: false, topTired: true } : null) };
     const half = eraserExtent(def) + 12;
-    return {
+    const spec = {
       half,
       res: big ? Math.min(8, 1500 / (half * 2)) : half > 90 ? 3 : 4,
       fine: big,
       mat,
       raise: mat.raise,
       live: mat.live,
+      rollV: roll ? roll.v : 0,
       draw: (c) => {
         drawEraser(c, def, 0, 0, 0, { shadow: false, flat: true, tv: still });
         if (!mat.hole) return;
@@ -49,7 +54,13 @@ export function eraserModel(rl, def, tv, now, dots = 0) {
         c.globalCompositeOperation = 'source-over';
       },
     };
+    return spec;
   }, now);
+  if (roll && m.spec.rollV !== roll.v) {
+    m.spec.rollV = roll.v;
+    rl.repaint(m, now);
+  }
+  return m;
 }
 
 /**
@@ -103,6 +114,7 @@ export class EraserLayer {
    */
   eraser(def, x, y, angle, opt = {}) {
     const { tv = null, now = 0 } = opt;
+    if (isRoller(def)) angle = -this.rot; // 転がる 玉：絵は 回さず、いつも 画面に まっすぐ（光は 左上から）
     const sq = tv && tv.squish > 0 ? [1 + 0.22 * tv.squish, 1 - 0.18 * tv.squish] : undefined;
     const model = eraserModel(this.rl, def, tv, now, opt.hi ? this.s * (opt.scale ?? 1) : 0);
     // くるくる 回る もの：立体の もとは 止まった 絵の まま、置く 向きを 回す（しるしの 線は whirl() で かさねる）

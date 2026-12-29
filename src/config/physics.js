@@ -24,6 +24,24 @@ export const PHYSICS = {
   kineticDecel: 0.25,
   frictionAir: 0.0169,
 
+  // ---- 玉の 止まり方（2026-12-29）----
+  // 丸い 玉は すべるのでは なく 転がるので、ピタッと 止まらず、最後に ゆっくり コロコロ 進んで 止まる。
+  //   ids   … 玉の 消しゴム（絵が 転がる ものと 同じ 7つ。絵の ほうは render/roll.js の ROLLERS）
+  //   below … この 速さより おそく なったら 玉の 止まり方に する（1コマに 進む きょり）
+  //   tail  … 止まる 直前の ブレーキの 倍率（小さいほど 長く コロコロ する）
+  // below より 速い ところから 止まるまでの きょりは ふつうの 消しゴムと 同じ（とちゅうで 少し 強く ブレーキを かけて 合わせる。
+  // 強さは 下の rollEase が 自動で 計算）。かわるのは 止まり方：全力で 止まるまで 44 → 54コマ、最後の 15 を 進むのに 12 → 21コマ（ユキダマン）。
+  // 弱く 押された ときだけ ふつうより 少し 遠くまで 転がる（速さ 5 で +3・3 で +7・2 で +6。よく すべる 机では もう少し）。
+  // 外から 押され つづけて いる 間（傾きの カード など）は ゆるめない（Game.js の _applyDeskBrake。いつまでも 止まらなく なる ため）。
+  // 強さ（CPU どうし。なし → あり）：2人 平均 51.4 → 50.7%・4人 平均 17.4 → 16.1%。
+  // below 9・tail 0.1 に すると もっと 長く 転がるが、コロビー 65 → 60%・ペタン 53 → 48% と 弱く なる。below 5・tail 0.1 なら 強さは 変わらない
+  rolling: {
+    ids: ['koromaru', 'petan', 'yukidaman', 'boccia', 'takuro', 'reitoumikan', 'korobee'],
+    below: 7,
+    tail: 0.12,
+    minBrake: 0.02, // ブレーキの 下限（1コマごとに 速さから 引く）。ワックス・こおりの 上で いつまでも 止まらない のを ふせぐ
+  },
+
   // スピード → まさつの 倍率（小さいほど よく すべる）。kineticDecel と frictionAir の 両方に かける
   speedToFriction: { 1: 1.104, 2: 1.052, 3: 1, 4: 0.958, 5: 0.927 },
 
@@ -130,6 +148,60 @@ export function kickSpeed(p, from = 0) {
   let x = Math.max(from + p, Math.sqrt(2 * c * want));
   for (let i = 0; i < 8; i++) x -= ((slideDist(x, k, c) - want) * (c + k * x)) / x;
   return Math.max(0, x - from);
+}
+
+// ---- 玉の 止まり方（PHYSICS.rolling）----
+/** 速さ v から 止まるまでに 進む きょり（1コマずつ。Game.js の _applyDeskBrake と 同じ 順）。grip が あれば 玉の 止まり方 */
+function rollDist(v, grip = null) {
+  const R = PHYSICS.rolling;
+  let d = 0;
+  for (let n = 0; n < 3000 && v > 0; n++) {
+    let g = 1;
+    if (grip !== null && v < R.below) {
+      const x = v / R.below;
+      g = R.tail + (1 - R.tail) * x + 4 * grip * x * (1 - x);
+    }
+    v = Math.max(0, v - PHYSICS.kineticDecel * g) * (1 - PHYSICS.frictionAir * g);
+    d += v;
+  }
+  return d;
+}
+let gripMemo = { key: '', grip: 0 };
+/** とちゅうで 強める ブレーキの 大きさ：below から 止まるまでの きょりが ふつうと 同じに なる 値を さがす */
+function rollGrip() {
+  const R = PHYSICS.rolling;
+  const key = `${R.below},${R.tail},${PHYSICS.kineticDecel},${PHYSICS.frictionAir}`;
+  if (gripMemo.key !== key) {
+    const want = rollDist(R.below);
+    let lo = 0;
+    let hi = 4;
+    for (let i = 0; i < 40; i++) {
+      const m = (lo + hi) / 2;
+      if (rollDist(R.below, m) > want) lo = m;
+      else hi = m;
+    }
+    gripMemo = { key, grip: (lo + hi) / 2 };
+  }
+  return gripMemo.grip;
+}
+
+/**
+ * 玉の 止まり方：速さ v の ときに、机の ブレーキ（kineticDecel・frictionAir の 両方）へ かける 倍率。
+ * below より 速ければ 1（ふつうと 同じ）。おそく なると いったん 少し 強く（1.2倍 くらい）、止まる 直前は tail まで 弱く なる
+ */
+export function rollEase(v) {
+  const R = PHYSICS.rolling;
+  if (!(v < R.below)) return 1;
+  const x = Math.max(0, v) / R.below;
+  return R.tail + (1 - R.tail) * x + 4 * rollGrip() * x * (1 - x);
+}
+
+/**
+ * 玉の、速さに 関係なく かかる ブレーキ（1コマごとに 速さから 引く 量）。decel＝ふつうの 消しゴムなら かかる 量、k＝1コマの 長さの 倍率。
+ * rollEase で ゆるめるが、minBrake より 下には しない（もとから それより 小さい ときは もとの まま）
+ */
+export function rollBrake(decel, v, k = 1) {
+  return Math.max(decel * rollEase(v), Math.min(decel, PHYSICS.rolling.minBrake * k));
 }
 
 /** kickSpeed の 逆：今の まさつでの 速さ v を、前の まさつでの 数字に もどす（CPU が 弾く 強さを 決める ときに 使う） */

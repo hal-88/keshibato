@@ -25,6 +25,7 @@ uniform float uH;     // いちばん 高い ところ
 uniform vec3 uShp;    // 高さ, 角の 丸み, ふくらみの 割合
 uniform vec2 uV;      // 高さ 1 あたり、下が どちらへ ずれて 見えるか
 uniform vec3 uL;      // 光の くる 向き
+uniform float uBall;  // 玉（本当の 球）の 半径。0 なら ふつうの 形。球は 式で じかに 描く（下の「玉」）
 in vec2 vP;
 out vec4 o;
 vec2 rotIn(vec2 p) { return vec2(uR.x * p.x + uR.y * p.y, -uR.y * p.x + uR.x * p.y) / uSq; }
@@ -35,6 +36,8 @@ vec4 dat(vec2 l) {
   vec2 k = clamp(l, vec2(-uHalf * 0.985), vec2(uHalf * 0.985));
   vec4 t = texture(uDat, uv(k));
   float d = t.x + length(l - k);
+  // 玉：球の ところは 式で 描くので、形の データからは ぬく（のこるのは 玉の 外に かいた もの＝のこり回数の 点 など）
+  if (uBall > 0.0) d = max(d, uBall + 1.2 - length(l));
   float q = 1.0 - min(1.0, max(0.0, -d) / uShp.y);
   float box = uShp.x - uShp.y + uShp.y * sqrt(1.0 - q * q);
   float h = mix(box, sqrt(max(0.0, t.z)) * uShp.x, uShp.z) + t.y;
@@ -77,9 +80,72 @@ vec3 env(vec3 r, float sharp) {
   return c + uSun * w * mix(0.55, 1.9, sharp) * mix(1.0, bar, sharp) * uWin;
 }
 
+// 光を 当てて 色を 出す（ふつうの 形と 玉で 同じ 計算）
+void shadeOut(vec3 c, vec4 base, vec3 N3, float occ, float ao, float glossMap, float side, float lowr, float cov) {
+  float ndl = dot(N3, uL);
+  float dif = max(ndl, 0.0) / uL.z * (1.0 - occ * 0.85);
+  // 光が 半分 回りこむ（やわらかい ゴム）
+  dif = mix(dif, max(0.0, (ndl + 0.35) / (uL.z + 0.35)) * (1.0 - occ * 0.6), 0.45);
+  vec3 amb = mix(uBnc, uSky, N3.z * 0.5 + 0.5);
+  vec3 col = c * (amb * 0.5 * ao + uSun * dif * 0.52);
+
+  // つや・映りこみ
+  vec3 E = normalize(vec3(uV, 1.0));
+  vec3 R = reflect(-E, N3);
+  float ne = max(dot(N3, E), 0.0);
+  float gl = clamp(uM0.x * glossMap, 0.0, 1.5);
+  float mx = max(base.r, max(base.g, base.b)), mn = min(base.r, min(base.g, base.b));
+  float metal = max(uM0.z, uAuto * (1.0 - smoothstep(0.07, 0.17, mx - mn)) * smoothstep(0.3, 0.5, mx));
+  float fr = 0.028 + 0.5 * pow(1.0 - max(ne, 0.12), 5.0);
+  vec3 H3 = normalize(uL + E);
+  // たいらな 面に いつも のる 分は 引く（もとの 色が 白っぽく ならない ように）
+  float sp = max(0.0, pow(max(dot(N3, H3), 0.0), uM0.y) - pow(H3.z, uM0.y) * 0.9) * (1.0 - occ);
+  float sharp = clamp(gl, 0.0, 1.0);
+  vec3 en = env(R, sharp * sharp);
+  col += (en * fr * 1.6 + uSun * sp * 0.32) * gl * ao;
+  if (metal > 0.0) {
+    vec3 mc = c * (en * 1.35 + 0.12) + uSun * sp * 0.5 * mix(vec3(1.0), c, 0.5);
+    col = mix(col, mc * mix(0.75, 1.0, ao) + c * dif * 0.3, metal * 0.85);
+  }
+  col = mix(col, vec3(1.0), uFlash);
+  float al = cov;
+  if (uM1.z > 0.0) {
+    al *= mix(1.0, clamp(base.a + fr * 0.7 + sp * gl * 0.5 + side * (0.2 + 0.3 * lowr), 0.0, 1.0), uM1.z);
+  }
+  // 明るすぎる ところを なめらかに おさえる
+  col *= 0.95;
+  col = mix(col, 1.0 - 0.2 * exp(-(col - 0.8) / 0.2), step(0.8, col));
+  o = vec4(pow(col, vec3(1.0 / 2.2)) * al, al);
+}
+
 void main() {
   vec2 l0 = rotIn(vP / uS);
   vec2 vl = rotIn(uV);
+  if (uBall > 0.0) {
+    // ---- 玉：机に のった 球（半径 uBall・まん中の 高さも uBall）を、目から 見た 丸として 式で 描く ----
+    // 高さの データだと「半分の 球＋側面の 帯」に なって 球に 見えない。高さで ずらす だけの 見せ方を そのまま 球に 当てても、
+    // たてに 13% のびて たまごに 見える。そこで ふちは「球の まん中の 高さで 見た 半径 uBall の 円」に して、面の 向きだけ 球から 取る
+    vec2 q = l0 - vl * (uH - uBall); // 球の まん中の 高さでの、まん中からの ずれ
+    float d2 = dot(q, q);
+    float cv = clamp((uBall - sqrt(d2)) * uS + 0.5, 0.0, 1.0);
+    if (cv > 0.0) {
+      vec3 D = normalize(vec3(vl, 1.0)); // 目の ほうへ 向かう 向き
+      vec3 e1 = normalize(vec3(1.0, 0.0, 0.0) - D * D.x);
+      vec3 e2 = cross(D, e1);
+      vec3 nb = normalize(e1 * q.x + e2 * q.y + D * sqrt(max(0.0, uBall * uBall - d2)));
+      float up = nb.z; // 上を 向いて いる 度合い（下の 半分は 机の かげで 少し 暗く する）
+      // 絵は そのまま 丸に はる（もようの まん中が 球の まん中に 見える・りんかくの 線が ふちに 来る）
+      vec4 bb = alb(q);
+      vec3 cb = pow(bb.rgb, vec3(2.2));
+      float eb = max(0.45, 1.0 / uS);
+      vec2 db = vec2(lum(q + vec2(eb, 0)) - lum(q - vec2(eb, 0)), lum(q + vec2(0, eb)) - lum(q - vec2(0, eb)));
+      nb = normalize(nb - (e1 * db.x + e2 * db.y) * uM0.w * (1.0 - uM1.z * 0.85));
+      cb *= 1.0 + (noise(q * 2.6) * 0.6 + noise(q * 7.0) * 0.4 - 0.5) * uM1.y;
+      float aob = mix(0.6, 1.0, smoothstep(-1.0, 0.25, up));
+      shadeOut(cb, bb, normalize(vec3(rotOut(nb.xy), nb.z)), 0.0, aob, 1.0, 0.0, 0.0, cv);
+      return;
+    }
+  }
   const int N = 24;
   float stp = uH * 0.9995 / float(N);
   float z = uH * 0.9995, zp = z, best = 1e3, bz = 0.0;
@@ -116,6 +182,7 @@ void main() {
     }
     z = 0.5 * (a + b);
     l = l0 - vl * (uH - z);
+    if (uBall > 0.0 && length(l) < uBall + 2.2) { o = vec4(0.0); return; } // 玉の ぬいた あとの ふちは かかない（うすい 輪に なる）
     t = dat(l);
     float e1 = uM1.w * 0.6;
     float sl = length(vec2(dat(l + vec2(e1, 0)).y - dat(l - vec2(e1, 0)).y, dat(l + vec2(0, e1)).y - dat(l - vec2(0, e1)).y)) / (2.0 * e1);
@@ -184,41 +251,8 @@ void main() {
     vec4 s = dat(q);
     if (s.x < 0.0) occ = max(occ, smoothstep(0.25, 1.4, s.y - (z + dz)));
   }
-  float ndl = dot(N3, uL);
-  float dif = max(ndl, 0.0) / uL.z * (1.0 - occ * 0.85);
-  // 光が 半分 回りこむ（やわらかい ゴム）
-  dif = mix(dif, max(0.0, (ndl + 0.35) / (uL.z + 0.35)) * (1.0 - occ * 0.6), 0.45);
-  vec3 amb = mix(uBnc, uSky, N3.z * 0.5 + 0.5);
   float ao = mix(1.0, mix(0.42, 1.0, smoothstep(0.0, uH * 0.75, z)), side) * cav;
-  vec3 col = c * (amb * 0.5 * ao + uSun * dif * 0.52);
-
-  // つや・映りこみ
-  vec3 E = normalize(vec3(uV, 1.0));
-  vec3 R = reflect(-E, N3);
-  float ne = max(dot(N3, E), 0.0);
-  float gl = clamp(uM0.x * t.z, 0.0, 1.5);
-  float mx = max(base.r, max(base.g, base.b)), mn = min(base.r, min(base.g, base.b));
-  float metal = max(uM0.z, uAuto * (1.0 - smoothstep(0.07, 0.17, mx - mn)) * smoothstep(0.3, 0.5, mx));
-  float fr = 0.028 + 0.5 * pow(1.0 - max(ne, 0.12), 5.0);
-  vec3 H3 = normalize(uL + E);
-  // たいらな 面に いつも のる 分は 引く（もとの 色が 白っぽく ならない ように）
-  float sp = max(0.0, pow(max(dot(N3, H3), 0.0), uM0.y) - pow(H3.z, uM0.y) * 0.9) * (1.0 - occ);
-  float sharp = clamp(gl, 0.0, 1.0);
-  vec3 en = env(R, sharp * sharp);
-  col += (en * fr * 1.6 + uSun * sp * 0.32) * gl * ao;
-  if (metal > 0.0) {
-    vec3 mc = c * (en * 1.35 + 0.12) + uSun * sp * 0.5 * mix(vec3(1.0), c, 0.5);
-    col = mix(col, mc * mix(0.75, 1.0, ao) + c * dif * 0.3, metal * 0.85);
-  }
-  col = mix(col, vec3(1.0), uFlash);
-  float al = cov;
-  if (uM1.z > 0.0) {
-    al *= mix(1.0, clamp(base.a + fr * 0.7 + sp * gl * 0.5 + side * (0.2 + 0.3 * lowr), 0.0, 1.0), uM1.z);
-  }
-  // 明るすぎる ところを なめらかに おさえる
-  col *= 0.95;
-  col = mix(col, 1.0 - 0.2 * exp(-(col - 0.8) / 0.2), step(0.8, col));
-  o = vec4(pow(col, vec3(1.0 / 2.2)) * al, al);
+  shadeOut(c, base, N3, occ, ao, t.z, side, lowr, cov);
 }`;
 
 export const SHADE = `${COMMON}
@@ -231,13 +265,20 @@ void main() {
   for (int i = 0; i < 18; i++) {
     float zz = uH * (float(i) + 0.4) / 18.0;
     float z = uSh.y + zz;
-    vec4 t = dat(l0 + ll * z);
     float w = 0.45 + z * uSh.w;
-    float in1 = (1.0 - smoothstep(-w, w, t.x)) * smoothstep(-0.5 - zz * 0.14, 0.5, t.y - zz);
+    float in1;
+    if (uBall > 0.0) {
+      in1 = 1.0 - smoothstep(-w, w, length(vec3(l0 + ll * z, zz - uBall)) - uBall); // 玉：球の 中か どうか
+    } else {
+      vec4 t = dat(l0 + ll * z);
+      in1 = (1.0 - smoothstep(-w, w, t.x)) * smoothstep(-0.5 - zz * 0.14, 0.5, t.y - zz);
+    }
     occ = max(occ, in1);
   }
   float d0 = max(dat(l0).x, 0.0);
   float ao = 0.42 * pow(max(0.0, 1.0 - d0 / (4.0 + uH * 0.55)), 2.6) / (1.0 + uSh.y * 0.35);
+  // 玉は 机に 1点で ふれて いる：まん中の 下だけ こく
+  if (uBall > 0.0) ao = 0.5 * pow(max(0.0, 1.0 - length(l0) / (uBall * 1.05)), 1.5) / (1.0 + uSh.y * 0.35);
   float a = 1.0 - (1.0 - occ * uSh.x) * (1.0 - ao * uSh.x * 2.0);
   a *= 1.0 - uSh.z * 0.55;
   o = vec4(uTint * a, a);

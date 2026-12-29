@@ -12,6 +12,7 @@ import { CURLING, stonePoints } from '../config/curling.js';
 import { DeskArt, FloorArt } from './deskArt.js';
 import { EraserLayer, deskEnv, drawSpinMarks, getRelief } from './gl/eraserRelief.js';
 import { pace } from './gl/pace.js';
+import { RollTracker, isRoller } from './roll.js';
 import { drawBoard, drawTray, drawPuddle, drawNeba, drawChalk, drawSink, drawBooks, drawDict, drawGroove, drawBurner, drawMilkBottle, drawGasTap, drawBeaker, drawFlask, drawKnife } from './stageArt.js';
 
 // 立って いる 置物の 絵（stageArt.js）
@@ -74,6 +75,7 @@ export class CanvasRenderer {
     this._warnArt = { key: '', fill: null, line: null }; // レイドの 予告の 大きな 形（_warnShape）
     this._prevLand = new Map(); // 着地の ほこりを 1回だけ 出す
     this._floatFx = new Map(); // ふわっと 浮く ときの 風の 輪を 出した 時間
+    this.rolls = new RollTracker(); // 玉（コロビー）が 転がった 向き（見た目だけ）
     this.shakeUntil = 0;
     this.shakePower = 0;
     this.shakeMs = 1;
@@ -291,7 +293,8 @@ export class CanvasRenderer {
         this.layer.stamp(ctx, fall.job.body, 1 - p);
         continue;
       }
-      drawEraser(ctx, e.def, e.x, e.y, artAngle(e, this.flip), { scale: e.size * (1 - 0.55 * p), alpha: 1 - p, shadow: false, tv: artState(e), solid: this._solid() });
+      const art = this._artOf(e);
+      drawEraser(ctx, e.def, e.x, e.y, art.angle, { scale: e.size * (1 - 0.55 * p), alpha: 1 - p, shadow: false, tv: art.tv, solid: this._solid() });
     }
     for (const j of state.junk || []) {
       if (j.alive || j.fallProgress >= 1) continue;
@@ -474,8 +477,23 @@ export class CanvasRenderer {
     return out;
   }
 
+  /**
+   * 絵の 向きと ようす。転がる 玉（コロビー）は 絵を 回さず、転がった 向き（roll）を わたす。
+   * 進んだ きょりは 画面の 向きで 数える（机を 回して 見て いても、光は 左上・転がる 向きは 見た まま）
+   */
+  _artOf(e) {
+    const tv = artState(e);
+    if (!isRoller(e.def)) return { angle: artAngle(e, this.flip), tv };
+    const rot = this.view.rot || 0;
+    const c = Math.cos(rot);
+    const s = Math.sin(rot);
+    const roll = this.rolls.step(e.pid, e.x * c - e.y * s, e.x * s + e.y * c, e.angle, e.def.shape.radius * (e.size || 1));
+    return { angle: -rot, tv: { ...tv, roll } };
+  }
+
   /** いまの 1つの 消しゴムの 見え方（ふるえ・すけ具合・空中の 高さ・大きさ） */
   _pose(e, state, now) {
+    const art = this._artOf(e);
     // ブルブル：いつも少しふるえている
     const jx = e.trait.vibrating ? Math.sin(now / 23 + e.playerIndex) * 0.9 : 0;
     const jy = e.trait.vibrating ? Math.cos(now / 29 + e.playerIndex) * 0.9 : 0;
@@ -498,8 +516,8 @@ export class CanvasRenderer {
       jx, jy, alpha, flying, floaty, h, air, land, lift, swayX,
       up: Math.max(0, (floaty ? 92 : 46) * h - swayY * 1.8), // 机からの 高さ（立体の とき）
       scale: e.size * this._popScale(e.pid, now),
-      angle: artAngle(e, this.flip) + (e.boss ? this._bossTurn(now) : 0),
-      tv: artState(e),
+      angle: art.angle + (e.boss ? this._bossTurn(now) : 0),
+      tv: art.tv,
     };
   }
 
@@ -514,7 +532,8 @@ export class CanvasRenderer {
     for (const p of state.pencils) if (!p.alive && p.fallProgress < 1) out.set(p, { job: pencil(p, falling(p.fallProgress)) });
     for (const e of [...state.erasers, ...state.debris]) {
       if (e.alive || e.fallProgress >= 1) continue;
-      out.set(e, { job: layer.eraser(e.def, e.x, e.y, artAngle(e, this.flip), { scale: e.size, tv: artState(e), ...falling(e.fallProgress) }) });
+      const art = this._artOf(e);
+      out.set(e, { job: layer.eraser(e.def, e.x, e.y, art.angle, { scale: e.size, tv: art.tv, ...falling(e.fallProgress) }) });
     }
     for (const j of state.junk || []) if (!j.alive && j.fallProgress < 1) out.set(j, { job: junk(j, falling(j.fallProgress)) });
     this._order = this._drawOrder(state, true);

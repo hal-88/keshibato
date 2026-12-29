@@ -16,7 +16,7 @@
 //   this.junk       … 外れたパーツ・カバー（だれのものでもない。机の上にころがっていて、ぶつかれる）
 
 import Matter from 'matter-js';
-import { PHYSICS, kickSpeed, unkickSpeed } from '../config/physics.js';
+import { PHYSICS, kickSpeed, unkickSpeed, rollEase, rollBrake } from '../config/physics.js';
 import { GAME } from '../config/game.js';
 import { drawRandomCard, drawChoiceCards, findCard } from '../config/cards.js';
 import { findEraser, REGULAR_ERASERS } from '../config/erasers.js';
@@ -301,6 +301,7 @@ export class Game {
       maxSpeed: PHYSICS.powerToMaxSpeed[def.stats.power] * PHYSICS.flickSpeedScale,
       baseFrictionAir: frictionAir,
       baseBrake: slideMul, // 机の ブレーキ（kineticDecel）に かける、この 消しゴムの 倍率
+      rolls: PHYSICS.rolling.ids.includes(def.id), // 丸い 玉：最後に ゆっくり 転がって 止まる（physics.js の rolling）
       baseMass: PHYSICS.balanceToMass[def.stats.balance] * massScale, // 重さはバランスだけで決める
       size: 1,
       // 重さ・すべりの倍率（とくせい・カード）
@@ -2240,7 +2241,25 @@ export class Game {
       if (e.frozen) local *= e.frozen; // 白の スピナーに こおらされた
       // ---- 机との まさつ（かわいた まさつ。数字は physics.js の kineticDecel・frictionAir・spin）----
       const S = PHYSICS.spin;
-      b.frictionAir = Math.min(0.5, e.baseFrictionAir * local);
+      // 玉：おそく なると ブレーキが ゆるんで、ゆっくり 転がって 止まる（進む ほうだけ。回転の ブレーキは そのまま）。
+      // ただし 外から 押され つづけて いて おそく ならない とき（傾きの カード・風 など）は ゆるめない。
+      // ゆるめた ブレーキより 押す 力の ほうが 強いと、いつまでも 止まらなく なる（傾きで 9秒 転がり つづけた）
+      let rolling = false;
+      if (e.rolls) {
+        const sp = b.speed;
+        const prev = e.rollPrev ?? 0;
+        e.rollPrev = sp;
+        if (sp > prev + 0.4) {
+          // 弾いた・ぶつかった（急に 速く なった）→ また 転がる
+          e.rollStall = 0;
+          e.rollGrip = false;
+        } else if (sp > 0.02 && sp >= prev - 0.001) {
+          if ((e.rollStall = (e.rollStall || 0) + 1) >= 4) e.rollGrip = true; // 4コマ つづけて おそく ならない＝押されて いる
+        } else if (e.rollStall > 0) e.rollStall--;
+        rolling = !e.rollGrip;
+      }
+      const ease = rolling ? rollEase(b.speed) : 1;
+      b.frictionAir = Math.min(0.5, e.baseFrictionAir * local * ease);
       const brake = k * this.desk.frictionScale * local * (e.baseBrake ?? 1);
 
       let vx = b.velocity.x;
@@ -2260,7 +2279,8 @@ export class Game {
       const rim = Math.abs(w) * R; // 回って いる ふちの 速さ
       if (s > 0) {
         const share = rim > 0 ? s / Math.hypot(s, rim * (S.glide ?? 0)) : 1;
-        const r = Math.max(0, s - PHYSICS.kineticDecel * brake * share) / s;
+        const dec = PHYSICS.kineticDecel * brake * share;
+        const r = Math.max(0, s - (rolling ? rollBrake(dec, s, k) : dec)) / s;
         Body.setVelocity(b, { x: vx * r, y: vy * r });
       }
       if (w !== 0) {
@@ -4139,6 +4159,7 @@ export class Game {
       strengthOf: (v) => unkickSpeed(v) / max, // はじめの 速さ v を 出す ための 強さ
       frictionAir: fa,
       brake: local * (e.baseBrake ?? 1), // ブレーキの強さの倍率（PHYSICS.kineticDecel × 机の すべりやすさ に かける）
+      roll: !!e.rolls, // 玉の 止まり方（rollEase）を する か
       mass: e.body.isStatic ? Infinity : e.body.mass,
       rest: e.body.plugin?.rest ?? e.body.restitution, // はね返り（素材）
       extent: this.extentOf(i),

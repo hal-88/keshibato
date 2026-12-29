@@ -6,6 +6,7 @@ import { ERASER_ART } from './eraserArt.js';
 import { SPECIAL_ART } from './specialArt.js';
 import { RAID_ART } from './raidArt.js';
 import { FONT } from '../i18n.js';
+import { isRoller } from './roll.js';
 
 export function roundRectPath(ctx, x, y, w, h, r) {
   r = Math.max(0, Math.min(r, w / 2, h / 2));
@@ -132,8 +133,8 @@ export function drawEraser(ctx, def, x, y, angle, { scale = 1, alpha = 1, shadow
       ctx.drawImage(sp.shade, dx + lx * 1.6 - sp.half, dy + ly * 1.6 - sp.half, d, d);
       ctx.globalAlpha = a0;
     }
-    // 厚み：すけて いる ときは 重ねると こく なるので 少しだけ
-    const n = a0 < 0.95 ? 2 : Math.ceil(T / 0.7);
+    // 厚み：すけて いる ときは 重ねると こく なるので 少しだけ。玉は 厚みを かかない（円ばんでは なく 球に 見せる）
+    const n = isRoller(def) ? 0 : a0 < 0.95 ? 2 : Math.ceil(T / 0.7);
     for (let i = n; i >= 1; i--) ctx.drawImage(sp.dark, (dx * i) / n - sp.half, (dy * i) / n - sp.half, d, d);
   } else if (shadow) {
     ctx.fillStyle = look.art ? 'rgba(50, 30, 10, 0.18)' : 'rgba(50, 30, 10, 0.28)';

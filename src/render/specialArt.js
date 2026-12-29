@@ -4,8 +4,9 @@
 
 import { roundRectPath } from './drawEraser.js';
 import { T, FONT } from '../i18n.js';
+import { REST, drawRolled, fibPts, ringPts, sphDots, sphPath, turn, unturn } from './roll.js';
 
-const rr = (ctx, x, y, w, h, r) => {
+const rr =(ctx, x, y, w, h, r) => {
   ctx.beginPath();
   roundRectPath(ctx, x, y, w, h, r);
 };
@@ -90,6 +91,112 @@ export function drawWhirl(ctx, def, a) {
     ctx.stroke();
   }
 }
+
+// ---- コロビー（ビー玉）の 中身：ねじれた 3まいの 羽根と 小さな あわ ----
+// R＝玉の 向き（3×3。roll.js）。転がると 羽根が 回りこんで 見え方が 変わる
+const VANES = [[[255, 112, 67], 0], [[255, 238, 88], (Math.PI * 2) / 3], [[139, 212, 80], (Math.PI * 4) / 3]];
+const BUBBLES = [[0.14, 0.62, 0.3, 1.5], [-0.52, -0.24, 0.42, 1.2], [0.4, -0.46, -0.42, 1.3], [-0.22, 0.36, -0.58, 1.1], [0.6, 0.24, 0.26, 1]];
+function drawMarbleCore(ctx, r, R) {
+  const L = r * 0.68; // じくの 半分の 長さ
+  const W = r * 0.52; // 羽根の はば（玉の 表面の 近くまで。転がると はしへ 回りこむ）
+  const N = 16;
+  const at = (x, y, z) => [R[0] * x + R[1] * y + R[2] * z, R[3] * x + R[4] * y + R[5] * z, R[6] * x + R[7] * y + R[8] * z];
+  const quads = [];
+  for (const [rgb, phase] of VANES) {
+    let a0 = null;
+    let b0 = null;
+    for (let i = 0; i <= N; i++) {
+      const t = (i / N) * 2 - 1;
+      const w = W * (1 - t * t) ** 0.6;
+      const ph = phase + t * 1.25; // ねじれ
+      const a = at(t * L, 0, 0);
+      const b = at(t * L, Math.cos(ph) * w, Math.sin(ph) * w);
+      if (a0) {
+        // 面の 向き：こちらを 向いて いる ほど 明るい・おくに ある ほど 少し 暗い
+        const ux = b0[0] - a0[0];
+        const uy = b0[1] - a0[1];
+        const uz = b0[2] - a0[2];
+        const vx = a[0] - a0[0];
+        const vy = a[1] - a0[1];
+        const vz = a[2] - a0[2];
+        const nx = uy * vz - uz * vy;
+        const ny = uz * vx - ux * vz;
+        const nz = ux * vy - uy * vx;
+        const face = Math.abs(nz) / (Math.hypot(nx, ny, nz) || 1);
+        const z = (a0[2] + b0[2] + a[2] + b[2]) / 4;
+        const k = (0.8 + 0.2 * face) * (0.94 + (0.06 * z) / r);
+        quads.push({ z, p: [a0, b0, b, a], color: `rgb(${Math.round(rgb[0] * k)},${Math.round(rgb[1] * k)},${Math.round(rgb[2] * k)})` });
+      }
+      a0 = a;
+      b0 = b;
+    }
+  }
+  quads.sort((p, q) => p.z - q.z);
+  ctx.lineWidth = 0.5;
+  ctx.lineJoin = 'round';
+  for (const q of quads) {
+    ctx.beginPath();
+    ctx.moveTo(q.p[0][0], q.p[0][1]);
+    for (let i = 1; i < 4; i++) ctx.lineTo(q.p[i][0], q.p[i][1]);
+    ctx.closePath();
+    ctx.fillStyle = ctx.strokeStyle = q.color;
+    ctx.fill();
+    ctx.stroke(); // となりの 面との すき間を うめる
+  }
+  // あわ：玉の 表面の 近く。転がると はしから はしへ 動く（おくに 回ると うすく）
+  for (const [x, y, z, size] of BUBBLES) {
+    const p = at(x * r, y * r, z * r);
+    ctx.fillStyle = `rgba(255,255,255,${p[2] > 0 ? 0.8 : 0.3})`;
+    circle(ctx, p[0], p[1], size * (p[2] > 0 ? 1 : 0.8));
+    ctx.fill();
+  }
+}
+
+// ---- 転がる 玉の もよう（表面の 点。roll.js の 道具で かく） ----
+const SNOW_DOTS = fibPts(30);
+const MIKAN_DOTS = fibPts(46);
+// ペタンの みぞ：ならんだ 輪 3本と、それを 横切る 輪 1本
+const PETAN_RINGS = [ringPts([0, 1, 0], -0.42), ringPts([0, 1, 0], 0), ringPts([0, 1, 0], 0.42), ringPts([1, 0, 0], 0)];
+// タクローの あみ目：大きな 輪 6本（正二十面体の じく）
+const PHI = (1 + Math.sqrt(5)) / 2;
+const TAKRAW_RINGS = [[0, 1, PHI], [0, -1, PHI], [1, PHI, 0], [-1, PHI, 0], [PHI, 0, 1], [PHI, 0, -1]].map((a) => ringPts(a, 0, 48));
+// ボールの ぬい目（野球の ボールと 同じ、ぐるっと ひとつながりの 線）
+const SEAM = (() => {
+  const out = [];
+  const n = 96;
+  for (let i = 0; i < n; i++) {
+    const t = (i / n) * Math.PI * 4;
+    const th = Math.PI / 2 - (Math.PI / 2 - 0.42) * Math.cos(t);
+    const ph = t / 2 + 0.42 * Math.sin(2 * t);
+    out.push([Math.sin(th) * Math.cos(ph), Math.sin(th) * Math.sin(ph), Math.cos(th)]);
+  }
+  return out;
+})();
+// みかんの へた：止まって いる ときに まん中より 少し 左上に 見える 向き。おしりは その 反対
+const MIKAN_TOP = unturn(REST, [-0.26, -0.3, 0.92]);
+const MIKAN_STEM = (() => {
+  const base = ringPts(MIKAN_TOP, 0, 10); // へたの まわりの 向き 10こ
+  const n = Math.hypot(...MIKAN_TOP);
+  const top = MIKAN_TOP.map((v) => v / n);
+  return base.map((p, i) => {
+    const a = i % 2 ? 0.1 : 0.25; // ぎざぎざ（中心からの 角度）
+    return [top[0] * Math.cos(a) + p[0] * Math.sin(a), top[1] * Math.cos(a) + p[1] * Math.sin(a), top[2] * Math.cos(a) + p[2] * Math.sin(a)];
+  });
+})();
+/** 玉の 中だけに かく。ふちの すぐ 内がわは あけて おく（立体の 絵は ふちの 色を 側面に のばすので、もようが すじに なる） */
+const inBall = (ctx, r, draw) => {
+  ctx.save();
+  circle(ctx, 0, 0, r - 2.6);
+  ctx.clip();
+  draw();
+  ctx.restore();
+};
+/** 表面の 線を まとめて かく */
+const sphLines = (ctx, R, r, list, closed = true) => {
+  ctx.beginPath();
+  for (const pts of list) sphPath(ctx, R, r, pts, closed);
+  ctx.stroke();
+};
 
 export const SPECIAL_ART = {
   // キラリン：ラメ入り。キラキラが またたく
@@ -918,8 +1025,8 @@ export const SPECIAL_ART = {
     line(ctx, 'rgba(0,0,0,0.3)', 1.2);
   },
 
-  // ユキダマン：雪玉（大きいほど つぶつぶ）
-  snowball(ctx, s, look) {
+  // ユキダマン：雪玉（大きいほど つぶつぶ）。つぶは 転がると 回りこむ（roll.js）
+  snowball(ctx, s, look, tv) {
     const r = s.radius;
     circle(ctx, 0, 0, r);
     const g = ctx.createRadialGradient(-r * 0.35, -r * 0.35, 1, 0, 0, r);
@@ -929,17 +1036,12 @@ export const SPECIAL_ART = {
     ctx.fill();
     line(ctx, 'rgba(120,170,210,0.7)', 1.3);
     ctx.fillStyle = 'rgba(150,190,225,0.55)';
-    for (let i = 0; i < 14; i++) {
-      const a = i * 2.39996;
-      const d = r * Math.sqrt(((i * 37) % 100) / 100) * 0.85;
-      circle(ctx, Math.cos(a) * d, Math.sin(a) * d, 1.6);
-      ctx.fill();
-    }
+    inBall(ctx, r, () => drawRolled(ctx, tv, (R) => sphDots(ctx, R, r, SNOW_DOTS, 1.7)));
     sparkle(ctx, -r * 0.4, -r * 0.4, 3);
   },
 
-  // ボッチャ：赤い 革の ボール（ぬい目）
-  boccia(ctx, s, look) {
+  // ボッチャ：赤い 革の ボール（ぬい目）。ぬい目は 転がると 回りこむ（roll.js）
+  boccia(ctx, s, look, tv) {
     const r = s.radius;
     circle(ctx, 0, 0, r);
     const g = ctx.createRadialGradient(-r * 0.3, -r * 0.3, 1, 0, 0, r);
@@ -948,19 +1050,11 @@ export const SPECIAL_ART = {
     ctx.fillStyle = g;
     ctx.fill();
     line(ctx, 'rgba(90,0,0,0.5)', 1.3);
-    ctx.save();
-    circle(ctx, 0, 0, r - 1);
-    ctx.clip(); // ぬい目は ボールの 中だけ
-    ctx.strokeStyle = 'rgba(255,255,255,0.75)';
-    ctx.setLineDash([2, 2]);
-    ctx.lineWidth = 1;
-    for (const k of [-1, 1]) {
-      ctx.beginPath();
-      ctx.arc(k * r * 0.95, 0, r * 0.6, 0, Math.PI * 2);
-      ctx.stroke();
-    }
+    ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+    ctx.setLineDash([2.4, 2]);
+    ctx.lineWidth = 1.2;
+    inBall(ctx, r, () => drawRolled(ctx, tv, (R) => sphLines(ctx, R, r, [SEAM])));
     ctx.setLineDash([]);
-    ctx.restore();
   },
 
   // モルッキー：木の 棒（はしに 数字）
@@ -1092,21 +1186,18 @@ export const SPECIAL_ART = {
     const r = s.radius;
     circle(ctx, 0, 0, r);
     fill(ctx, look.body);
+    // あみ目：玉を ぐるっと 回る 帯 6本。転がると 回りこむ（roll.js）
     ctx.strokeStyle = 'rgba(120,70,0,0.7)';
     ctx.lineWidth = 1.5;
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, r * 0.95, r * 0.38, a, 0, Math.PI * 2);
-      ctx.stroke();
-    }
+    inBall(ctx, r, () => drawRolled(ctx, tv, (R) => sphLines(ctx, R, r, TAKRAW_RINGS)));
     circle(ctx, 0, 0, r);
     line(ctx, 'rgba(100,60,0,0.7)', 1.5);
-    // のこり回数
+    // のこり回数：玉の 下の ほうに のせる（転がっても 動かない。前は 玉の 外・下に かいて いたが、球に すると 机に はなれて 落ちて 見えた）
     const left = tv ? tv.takrawLeft ?? 3 : 3;
     for (let i = 0; i < 3; i++) {
-      circle(ctx, -6 + i * 6, r + 4, 2.2);
-      fill(ctx, i < left ? '#ff7043' : 'rgba(0,0,0,0.2)');
+      circle(ctx, -6 + i * 6, r * 0.62, 2.4);
+      fill(ctx, i < left ? '#ff5722' : 'rgba(90,50,0,0.45)');
+      line(ctx, 'rgba(255,255,255,0.85)', 0.9);
     }
   },
 
@@ -1114,10 +1205,7 @@ export const SPECIAL_ART = {
   // ペタン：鉄の 玉（まんなか ボーナスの ときは 光る）
   petanque(ctx, s, look, tv) {
     const r = s.radius;
-    if (tv && tv.center) {
-      circle(ctx, 0, 0, r + 5);
-      fill(ctx, 'rgba(255,213,79,0.55)');
-    }
+    // まんなか ボーナスの ときは、玉の ふちに 金色の 輪（下で かく。前は 玉の まわりに 黄色い 丸を かいて いたが、球に すると 机の 上の 輪に なって 変だった）
     circle(ctx, 0, 0, r);
     const g = ctx.createRadialGradient(-r * 0.35, -r * 0.35, 1, 0, 0, r);
     g.addColorStop(0, '#ffffff');
@@ -1125,13 +1213,13 @@ export const SPECIAL_ART = {
     g.addColorStop(1, '#546e7a');
     ctx.fillStyle = g;
     ctx.fill();
-    // みぞ
+    // みぞ：転がると 回りこむ（roll.js）
     ctx.strokeStyle = 'rgba(55,71,79,0.6)';
     ctx.lineWidth = 1.5;
-    for (const k of [-0.45, 0, 0.45]) {
-      ctx.beginPath();
-      ctx.ellipse(0, 0, r * 0.95, r * Math.abs(k) + 2, 0, 0, Math.PI * 2);
-      ctx.stroke();
+    inBall(ctx, r, () => drawRolled(ctx, tv, (R) => sphLines(ctx, R, r, PETAN_RINGS)));
+    if (tv && tv.center) {
+      circle(ctx, 0, 0, r - 1.8);
+      line(ctx, 'rgba(255,214,64,0.95)', 2.6);
     }
     circle(ctx, 0, 0, r);
     line(ctx, 'rgba(38,50,56,0.6)', 1.3);
@@ -1424,8 +1512,9 @@ export const SPECIAL_ART = {
     line(ctx, 'rgba(120,20,20,0.45)', 1.3);
   },
 
-  // コロビー：ビー玉。ガラスと 中の 色の すじ
-  marble(ctx, s, look) {
+  // コロビー：ビー玉。ガラスと 中の ねじれた 羽根。
+  // 絵は 回さず（光は いつも 左上）、転がった 向き tv.roll.R で 中身だけ 変わる（roll.js）
+  marble(ctx, s, look, tv) {
     const r = s.radius;
     circle(ctx, 0, 0, r);
     const g = ctx.createRadialGradient(-r * 0.35, -r * 0.35, 1, 0, 0, r);
@@ -1434,16 +1523,10 @@ export const SPECIAL_ART = {
     g.addColorStop(1, 'rgba(0,120,170,0.85)');
     ctx.fillStyle = g;
     ctx.fill();
-    // 中の すじ
-    ctx.lineWidth = 3;
-    for (const [c, k] of [['#ff7043', 1], ['#ffee58', -1]]) {
-      ctx.strokeStyle = c;
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.6, k * r * 0.1);
-      ctx.bezierCurveTo(-r * 0.2, k * -r * 0.5, r * 0.2, k * r * 0.5, r * 0.6, k * -r * 0.1);
-      ctx.stroke();
-    }
-    circle(ctx, -r * 0.35, -r * 0.4, r * 0.22);
+    // 中身（速く 転がって いる 間は 残像つき）
+    drawRolled(ctx, tv, (R) => drawMarbleCore(ctx, r, R));
+    // ガラスの 光（中身の 上に かぶる。玉が 転がっても 動かない）
+    circle(ctx, -r * 0.36, -r * 0.42, r * 0.18);
     fill(ctx, 'rgba(255,255,255,0.85)');
     circle(ctx, 0, 0, r);
     line(ctx, 'rgba(0,90,130,0.6)', 1.3);
@@ -1955,24 +2038,25 @@ export const SPECIAL_ART = {
     ctx.fillStyle = g;
     ctx.fill();
     line(ctx, 'rgba(160,80,0,0.5)', 1.3);
-    // つぶつぶ
-    ctx.fillStyle = 'rgba(200,100,0,0.35)';
-    for (let i = 0; i < 22; i++) {
-      const a = i * 2.39996;
-      const d = r * Math.sqrt(((i * 37) % 100) / 100) * 0.9;
-      circle(ctx, Math.cos(a) * d, Math.sin(a) * d, 1);
-      ctx.fill();
-    }
-    // へた
-    ctx.fillStyle = '#558b2f';
-    ctx.beginPath();
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2;
-      const rr2 = i % 2 ? 2.5 : 6;
-      i ? ctx.lineTo(Math.cos(a) * rr2, Math.sin(a) * rr2) : ctx.moveTo(Math.cos(a) * rr2, Math.sin(a) * rr2);
-    }
-    ctx.closePath();
-    ctx.fill();
+    // つぶつぶ・へた・おしり：転がると 回りこむ（roll.js）。へたが うらへ 回ると おしりの 点が 見える
+    inBall(ctx, r, () =>
+      drawRolled(ctx, tv, (R) => {
+        ctx.fillStyle = 'rgba(200,100,0,0.35)';
+        sphDots(ctx, R, r, MIKAN_DOTS, 1);
+        ctx.fillStyle = 'rgba(170,85,0,0.55)';
+        sphDots(ctx, R, r, [MIKAN_TOP.map((v) => -v)], 1.8);
+        if (turn(R, MIKAN_TOP)[2] > 0.12) {
+          ctx.fillStyle = '#558b2f';
+          ctx.beginPath();
+          MIKAN_STEM.forEach((p, i) => {
+            const q = turn(R, p);
+            i ? ctx.lineTo(q[0] * r, q[1] * r) : ctx.moveTo(q[0] * r, q[1] * r);
+          });
+          ctx.closePath();
+          ctx.fill();
+        }
+      }),
+    );
     // 霜（溶けると うすくなる）
     if (melt < 1) {
       circle(ctx, 0, 0, r);

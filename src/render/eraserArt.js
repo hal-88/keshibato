@@ -4,6 +4,10 @@
 
 import { roundRectPath } from './drawEraser.js';
 import { T, FONT } from '../i18n.js';
+import { drawRolled, ringPts, sphPath } from './roll.js';
+
+// ころまるの 白い 帯（玉を ぐるっと 回る 輪 2本。十字に 交わる）
+const BALL_BANDS = [ringPts([0, 0, 1]), ringPts([1, 0, 0])];
 
 const rr = (ctx, x, y, w, h, r) => {
   ctx.beginPath();
@@ -93,8 +97,8 @@ export const ERASER_ART = {
     ctx.fillRect(w / 2 - 14, -h / 2 + 5, 4, h - 10);
   },
 
-  // ころまる：ボール
-  ball(ctx, s, look) {
+  // ころまる：ボール。白い 線は 転がると 回りこむ（roll.js）
+  ball(ctx, s, look, tv) {
     const r = s.radius;
     circle(ctx, 0, 0, r);
     const g = ctx.createRadialGradient(-r * 0.35, -r * 0.35, r * 0.1, 0, 0, r);
@@ -104,10 +108,18 @@ export const ERASER_ART = {
     ctx.fillStyle = g;
     ctx.fill();
     line(ctx);
-    // ころがるのがわかる線
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 0.65, -0.6, 1.2);
-    line(ctx, 'rgba(255,255,255,0.7)', 2);
+    // ころがるのがわかる線：玉を ぐるっと 回る 白い 帯 2本（十字に 交わる）
+    ctx.save();
+    circle(ctx, 0, 0, r - 2.6); // ふちの すぐ 内がわは あけて おく（立体の 側面に すじが 出ない ように）
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+    ctx.lineWidth = 2.4;
+    drawRolled(ctx, tv, (R) => {
+      ctx.beginPath();
+      for (const pts of BALL_BANDS) sphPath(ctx, R, r, pts, true);
+      ctx.stroke();
+    });
+    ctx.restore();
   },
 
   // フルーツン：いちごのにおい（いちごの絵のケース）

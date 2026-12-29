@@ -130,6 +130,11 @@ export class Relief {
     this.models.delete(key);
   }
 
+  /** 絵だけ かき直す（形は そのまま。転がる 玉の もよう） */
+  repaint(m, now) {
+    this._paint(m, now);
+  }
+
   _paint(m, now) {
     const { gl } = this;
     const { half, res, draw } = m.spec;
@@ -203,7 +208,7 @@ export class Relief {
     }
     const unit = (half * 2) / n;
     const { data, maxH, edge } = buildRelief(alpha, n, unit, mat, spec.raise);
-    m.H = maxH;
+    m.H = mat.ball ? Math.max(maxH, mat.ball * 2) : maxH; // 玉（本当の 球）：机から てっぺんまで 半径の 2倍
     m.edge = edge;
     m.unit = unit;
     m.box = x1 >= x0 ? [x0 * unit - half, y0 * unit - half, (x1 + 1) * unit - half, (y1 + 1) * unit - half] : [0, 0, 0, 0];
@@ -356,6 +361,7 @@ export class Relief {
         gl.uniform3f(u.uL, j.L[0], j.L[1], j.L[2]);
         const t = m.mat;
         gl.uniform3f(u.uShp, t.h, m.edge, t.puff || 0);
+        gl.uniform1f(u.uBall, t.ball || 0);
         if (kind === 'body') {
           gl.uniform4f(u.uM0, t.gloss ?? 0.3, t.shin ?? 24, t.metal ?? 0, t.emboss ?? 0.5);
           gl.uniform4f(u.uM1, t.push ?? 1.7, t.grain ?? 0.08, t.clear ?? 0, m.unit * 0.9);
